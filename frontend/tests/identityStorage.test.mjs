@@ -262,12 +262,16 @@ test('bound session renews near expiry or after cookie expiry using central toke
 });
 
 test('renewal never exchanges on wrong account, upstream failure, stale generation or invalid token reply', async () => {
-  for (const initial of [identityReply(bob), new Response(null, { status: 503 })]) {
+  for (const [initial, expected] of [
+    [identityReply(bob), 'blocked'],
+    // Upstream failure is transient, not a sign-out; it still never exchanges.
+    [new Response(null, { status: 503 }), 'unavailable'],
+  ]) {
     let calls = 0;
     const result = await resolveGameStorageScope(STARADVS_PROTECTED_ORIGIN, async () => {
       calls++; return initial;
     }, { subject: alice, current: () => true });
-    assert.deepEqual(result, { mode: 'blocked' });
+    assert.deepEqual(result, { mode: expected });
     assert.equal(calls, 1);
   }
   for (const central of [Response.json({ token: 'synthetic' }), Response.json({ token: null })]) {
@@ -294,3 +298,36 @@ test('renewal never exchanges on wrong account, upstream failure, stale generati
   assert.deepEqual(result, { mode: 'blocked' });
   assert.equal(calls, 3);
 });
+
+test('transient renewal trouble is unavailable; only real Identity answers deny', async () => {
+  const renewal = { subject: alice, current: () => true };
+  const run = async (...replies) => {
+    let calls = 0;
+    const result = await resolveGameStorageScope(STARADVS_PROTECTED_ORIGIN, async () => {
+      const reply = replies[calls++];
+      if (reply instanceof Error) throw reply;
+      return reply;
+    }, renewal);
+    return { mode: result.mode, calls };
+  };
+  // Dropped connection on the Worker check.
+  assert.deepEqual(await run(new TypeError('network')), { mode: 'unavailable', calls: 1 });
+  // Cookie expired, Identity briefly down or throttled.
+  assert.deepEqual(await run(new Response(null, { status: 401 }), new Response(null, { status: 502 })),
+    { mode: 'unavailable', calls: 2 });
+  assert.deepEqual(await run(new Response(null, { status: 401 }), new Response(null, { status: 429 })),
+    { mode: 'unavailable', calls: 2 });
+  // Worker could not reach freshness while exchanging.
+  assert.deepEqual(await run(new Response(null, { status: 401 }), Response.json({ token: 't' }),
+    new Response(null, { status: 503 })), { mode: 'unavailable', calls: 3 });
+  // A real central sign-out and a rejected exchange still deny.
+  assert.deepEqual(await run(new Response(null, { status: 401 }), new Response(null, { status: 401 })),
+    { mode: 'blocked', calls: 2 });
+  assert.deepEqual(await run(new Response(null, { status: 401 }), Response.json({ token: 't' }),
+    new Response(null, { status: 401 })), { mode: 'blocked', calls: 3 });
+  // The very first bootstrap still fails closed on a network error.
+  assert.deepEqual(await resolveGameStorageScope(STARADVS_PROTECTED_ORIGIN, async () => {
+    throw new TypeError('network');
+  }), { mode: 'blocked' });
+});
+

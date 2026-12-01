@@ -134,3 +134,22 @@
   .identity-gate-actions > a,
   .identity-gate-actions > button { transition: none; }
 }
+/* Non-blocking: the game stays visible while Identity is briefly unreachable. */
+.identity-gate-reconnecting {
+  position: fixed;
+  z-index: 9999;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid #52634c;
+  border-radius: 999px;
+  background: rgba(9, 25, 35, .92);
+  color: #d7c19a;
+  font: 600 13px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+@media (max-width: 700px) {
+  .identity-gate-reconnecting { top: 74px; font-size: 12px; white-space: nowrap; }
+}
