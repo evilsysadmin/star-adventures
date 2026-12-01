@@ -314,7 +314,7 @@ export function GroundSquadSelection({
   const groupFrame=followSquad&&!legacyGroupFollow&&groupPoints.length>1
     ? groundRealtimeGroupFrame(groupPoints,aspect,baseCameraHeight,compact,compact?820:GROUND_FULL_SURFACE_HEIGHT)
     : null;
-  const viewCenter=sectorMode ? sectorCenter : groupFrame?.center??cameraCenter;
+  const baseViewCenter=sectorMode ? sectorCenter : groupFrame?.center??cameraCenter;
   const cameraHeight=groupFrame?.height??baseCameraHeight;
   const cameraWidth = Math.round(cameraHeight * aspect);
   // An officer-centered camera leaves most of the actually known colony to
@@ -336,7 +336,23 @@ export function GroundSquadSelection({
   const followLead=followSquad&&!groupFrame&&!legacyFollow
     ? Math.max(-maxLead,Math.min(maxLead,(knownX-cameraCenter.x)*.55))
     : 0;
-  const cameraX = cameraWidth >= fullWidth
+  // Arrow keys pan the camera to inspect DISCOVERED ground (Away Team).
+  // Camera-only: the pan is bounded to the explored tiles' projected box, so
+  // it never reveals fog, and it never changes picking or any game state.
+  const exploredBox=(()=>{
+    let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+    for(const position of displayedFog.explored){
+      const [x,y]=position.split(',').map(Number);
+      if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+      const p=tile(x,y);
+      left=Math.min(left,p.x);right=Math.max(right,p.x);
+      top=Math.min(top,p.y);bottom=Math.max(bottom,p.y);
+    }
+    return Number.isFinite(left)?{left,right,top,bottom}:null;
+  })();
+  const panEnabled=followSquad||sectorMode;
+  const viewCenter=baseViewCenter;
+  const cameraX0 = cameraWidth >= fullWidth
     ? fullFrame.left+Math.round((fullWidth-cameraWidth)/2)
     : Math.max(fullFrame.left, Math.min(fullFrame.left+fullWidth-cameraWidth,
         Math.round(viewCenter.x-cameraWidth/2+followLead)));
@@ -345,12 +361,58 @@ export function GroundSquadSelection({
   // tapped, so compact framing may rise above the map edge: the HUD then
   // covers backdrop, not playable cells. Camera-only; picking is unchanged.
   const hudInset = compact ? GROUND_COMPACT_HUD_INSET : 0;
-  const cameraY = Math.max(fullFrame.top-hudInset, Math.min(fullFrame.top+fullHeight-cameraHeight,
+  const cameraY0 = Math.max(fullFrame.top-hudInset, Math.min(fullFrame.top+fullHeight-cameraHeight,
     Math.round(viewCenter.y-cameraHeight*.56)));
+  // The pan offsets the already-clamped camera box, then is clamped again:
+  // to the frame (no empty margins) and so the view centre stays over
+  // explored ground (or where it already was). Pan 0 is exactly the
+  // unpanned camera; a pan the frame cannot honour is never stored.
+  const clampPan=(pan:Point):Point=>{
+    if(!exploredBox)return {x:0,y:0};
+    const axis=(start:number,offset:number,size:number,frameLow:number,frameHigh:number,
+      knownLow:number,knownHigh:number)=>{
+      const centre=start+size/2;
+      const low=Math.max(frameLow,Math.min(centre,knownLow)-size/2);
+      const high=Math.min(frameHigh-size,Math.max(centre,knownHigh)-size/2);
+      if(low>high)return 0;
+      return Math.max(Math.min(low,start),Math.min(Math.max(high,start),start+offset))-start;
+    };
+    return {
+      x:axis(cameraX0,pan.x,cameraWidth,fullFrame.left,fullFrame.left+fullWidth,
+        exploredBox.left,exploredBox.right),
+      y:axis(cameraY0,pan.y,cameraHeight,fullFrame.top-hudInset,fullFrame.top+fullHeight,
+        exploredBox.top,exploredBox.bottom),
+    };
+  };
+  const [cameraPan,setCameraPan]=useState<Point>({x:0,y:0});
+  const appliedPan=panEnabled?clampPan(cameraPan):{x:0,y:0};
+  const panRef=useRef({clampPan,panEnabled});panRef.current={clampPan,panEnabled};
+  const cameraX=Math.round(cameraX0+appliedPan.x), cameraY=Math.round(cameraY0+appliedPan.y);
   const cameraView = !followSquad&&!sectorMode
     ? fullFrame.left+' '+fullFrame.top+' '+fullWidth+' '+fullHeight
     : cameraX+' '+cameraY+' '+cameraWidth+' '+cameraHeight;
   const [moveMode, setMoveMode] = useState(false);
+  const panKeysRef=useRef({disabled,moveMode});panKeysRef.current={disabled,moveMode};
+  useEffect(()=>{
+    const PAN:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const onKey=(event:globalThis.KeyboardEvent)=>{
+      if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
+      const {disabled:off,moveMode:armed}=panKeysRef.current;
+      // An armed «Mover» keeps arrows for its keyboard destination cursor.
+      if(off||armed||!panRef.current.panEnabled)return;
+      const target=event.target as HTMLElement|null;
+      if(target&&(target.isContentEditable||/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)))return;
+      if(event.key==='Home'||event.key==='c'||event.key==='C'){
+        event.preventDefault();setCameraPan({x:0,y:0});return;
+      }
+      const step=PAN[event.key];
+      if(!step)return;
+      event.preventDefault();
+      setCameraPan(pan=>panRef.current.clampPan({x:pan.x+step[0]*60,y:pan.y+step[1]*30}));
+    };
+    window.addEventListener('keydown',onKey);
+    return ()=>window.removeEventListener('keydown',onKey);
+  },[]);
   const [queueFor,setQueueFor]=useState<string[]|null>(null);
   const [moveNotice, setMoveNotice] = useState('Selecciona un oficial o todo el equipo para dar una orden.');
   const [orderedIds,setOrderedIds]=useState<string[]>([]);
@@ -522,6 +584,8 @@ export function GroundSquadSelection({
       (realtime?groundMoveTargetLabel(destination,selected.length):x+':'+y) :
       append?'No se pudo añadir el destino; se conserva la ruta anterior.':
       'No existe una formación segura: casilla ocupada o destino bloqueado.');
+    // A confirmed order recentres the camera on the crew that now walks.
+    if(success)setCameraPan({x:0,y:0});
     return success;
   };
   const onBoardKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
@@ -757,6 +821,7 @@ export function GroundSquadSelection({
     </div>}
     <div className="ground-squad-viewport" ref={viewportRef}>
       <svg ref={svg} data-testid="ground-squad-board" viewBox={cameraView}
+        data-camera-pan={Math.round(appliedPan.x)+','+Math.round(appliedPan.y)}
         data-group-follow={groupFrame?'on':'off'}
         data-group-frame-fits={groupFrame?(groupFrame.fits?'true':'false'):undefined}
         className={focused ? 'ground-squad-board-focused' : undefined} tabIndex={0}
@@ -1276,6 +1341,8 @@ export function GroundSquadSelection({
       Con la selección hecha, la casilla decide la orden: suelo libre, mover;
       una estación (o su placa), usarla, acercándose primero si hace falta.
       El clic derecho también mueve. Con teclado, «Mover», flechas y Enter.
+      Sin «Mover» armado, las flechas desplazan la cámara por el terreno ya
+      descubierto; C o Inicio la recentra en el equipo.
       La niebla negra indica terreno desconocido; el terreno gris oscuro es un recuerdo
       y solo las casillas iluminadas están a la vista del equipo.
       La sonda científica y el puesto de socorro admiten acciones del oficial adyacente,
