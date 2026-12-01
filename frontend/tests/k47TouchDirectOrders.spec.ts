@@ -160,20 +160,16 @@ for(const width of [390,430]){
   await expect(venn).toHaveAttribute('data-world-x','4.000');
   expect(await page.evaluate(()=>localStorage.getItem(
     'shadowops.star-adventures.ground-realtime.v1'))).toBeNull();
-  await tapCell(page,3,5);
-  await expect(venn).toHaveAttribute('data-world-x','4.000',
-    {timeout:1500});
-  // In classic mode a floor tap deselects (by design). Select a real officer
-  // again before using the *explicit* Mover action. The beta alone bypasses
-  // this extra tap; never mistake an empty selection for a movement bug.
-  await expect(page.getByTestId('ground-selection-status'))
-    .toContainText('Ningún oficial seleccionado');
-  await page.getByTestId('ground-select-venn').tap();
-  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
-  await move.tap();
-  await expect(move).toHaveAttribute('aria-pressed','true');
+  // Classic mode now shares the Away Team default order: with an officer
+  // selected, a floor tap moves directly and keeps the selection.
   await tapCell(page,3,5);
   await expect(venn).toHaveAttribute('data-grid-x','3');
+  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+  // The explicit Mover action remains for keyboard and assistive use.
+  await move.tap();
+  await expect(move).toHaveAttribute('aria-pressed','true');
+  await tapCell(page,4,5);
+  await expect(venn).toHaveAttribute('data-grid-x','4');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
 }
