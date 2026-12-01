@@ -3,6 +3,7 @@ import {GroundRescueBayDeck} from './GroundRescueBayDeck';
 import {GroundServiceCorridor} from './GroundServiceCorridor';
 import {GroundServiceYard} from './GroundServiceYard';
 import {GroundColonyWidePlaza} from './GroundColonyWidePlaza';
+import {groundGravel as gravel,groundPavingTones,groundSlabJoints} from '../groundPaving';
 import {GroundNorthIndustrialRetainingWall} from './GroundNorthIndustrialRetainingWall';
 
 // Original vector set dressing in the approved colony/away-team direction.
@@ -63,6 +64,14 @@ export function GroundColonyFloor({explored,visible,separatePlatform=false}:
     data-fog={visible.has(id)?'visible':'remembered'}
     transform={`translate(${p.x} ${p.y})`} opacity={fade(visible,id)}>
     {colony?<>
+     {(()=>{const tones=groundPavingTones(cell.x,cell.y);return <g
+      data-testid={'ground-paving-'+id}>
+      <path d={tones.light} fill="#9fb2a3" opacity=".10"/>
+      <path d={tones.dark} fill="#0f1d20" opacity=".16"/>
+      <path d={groundSlabJoints} fill="none" stroke="#0e1b1f" strokeWidth="1.1" opacity=".30"/>
+      <path d={groundSlabJoints} fill="none" stroke="#c9d3bd" strokeWidth=".5" opacity=".07"
+       transform="translate(0 .9)"/>
+     </g>;})()}
      <path d="M-32 0 0 -16 32 0 0 16Z"
       fill="none" stroke="#bac5ad" strokeWidth="1" strokeOpacity=".11" />
      <path d="M-24 0 -5 -10M9 9 27 0M-4 12 13 4"
@@ -74,6 +83,9 @@ export function GroundColonyFloor({explored,visible,separatePlatform=false}:
      {landing&&<path d="M-20 7 -8 1M-12 10 0 4M4 -7 16 -1"
       stroke="#c7a66a" strokeWidth="3" strokeOpacity=".8" />}
     </>:<>
+     {gravel(cell.x,cell.y).map((g,n)=><ellipse key={n} cx={g.p[0]} cy={g.p[1]}
+      rx={g.r*1.6} ry={g.r} fill={g.light?'#a9a88a':'#142427'}
+      opacity={g.light?.22:.35}/>)}
      <path d={variant%2===0?'M-27 -2 -17 -7 -5 -2 8 -10':'M-22 5 -9 -2 5 4 23 -4'}
       fill="none" stroke="#1a3132" strokeWidth="2.4" opacity=".6" />
      <path d="M-16 8 -8 4M11 -9 19 -4" stroke="#b2ac87"

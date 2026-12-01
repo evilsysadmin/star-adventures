@@ -1,4 +1,5 @@
 import world from '../../../content/scenes/meridian.json';
+import {groundPavingTones,groundSlabJoints} from '../groundPaving';
 
 // One continuous service-campus apron across the expanded eastern sector.
 // All drawing is beneath mission entities, officers and fog; no SVG object
@@ -75,6 +76,12 @@ export function GroundColonyWidePlaza({explored,visible}:Vision){
           data-fog={lit?'visible':'remembered'} opacity={lit?1:.32}>
           <path d={d} fill="url(#ground-wide-plaza-metal)"/>
           <path d={d} fill="url(#ground-wide-plaza-wear)"/>
+          <g transform={'translate('+point(p.x,p.y).x+' '+point(p.x,p.y).y+')'}>
+            <path d={groundPavingTones(p.x,p.y).light} fill="#b7bea6" opacity=".10"/>
+            <path d={groundPavingTones(p.x,p.y).dark} fill="#14252a" opacity=".16"/>
+            <path d={groundSlabJoints} fill="none" stroke="#142629"
+              strokeWidth="1.1" opacity=".30"/>
+          </g>
           {((p.x+p.y)%5===0)&&<path d={d} stroke="#c2bc9a"
             strokeWidth=".75" opacity=".19" fill="none"/>}
           {((p.x*7+p.y)%8===0)&&<circle
