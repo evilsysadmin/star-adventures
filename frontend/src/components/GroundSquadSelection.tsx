@@ -1044,6 +1044,18 @@ export function GroundSquadSelection({
         data-testid="ground-queue-next" disabled={disabled||selected.length<1||selected.length>3}
         aria-pressed={queueFor!==null}
         onClick={event=>{
+          if(queueFor!==null){
+            // This only leaves the one-shot queueing mode. Existing routes
+            // stay authoritative, so a mistaken tap can never cancel a team
+            // that is already travelling.
+            setQueueFor(null);
+            setMoveMode(false);
+            setLastNotice('move');
+            setMoveNotice('Añadir destino cancelado; las rutas actuales se conservan.');
+            event.currentTarget.closest('details')?.removeAttribute('open');
+            svg.current?.focus({preventScroll:true});
+            return;
+          }
           setQueueFor([...selected]);
           setMoveMode(true);
           setLastNotice('move');
@@ -1052,7 +1064,7 @@ export function GroundSquadSelection({
             :{x:position.x,y:position.y});
           event.currentTarget.closest('details')?.removeAttribute('open');
           svg.current?.focus({preventScroll:true});
-        }}>{selected.length===1?'Añadir destino al oficial':'Añadir destino a la formación'}</button>}
+        }}>{queueFor!==null?'Cancelar destino en cola':selected.length===1?'Añadir destino al oficial':'Añadir destino a la formación'}</button>}
       {onWideTrial && <button type="button" className="ground-realtime-toggle"
         data-testid="wide-trial-enter" disabled={disabled} onClick={onWideTrial}>
         Explorar K-47 exterior · mapa grande 32×20 (beta)
