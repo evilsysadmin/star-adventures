@@ -100,6 +100,22 @@ export function useGroundRealtime({
     }catch{return false;}
   },[paused,surface,showSquad,legacy,replace,save]);
 
+  // Dry run of the exact order above: nothing is replaced or saved. Used
+  // only to show the player whether a hovered destination is reachable.
+  const preview=useCallback((point:Point,selection:string[]):{ok:boolean;paths:Point[][]}=>{
+    const current=stateRef.current;
+    if(paused||!surface||!showSquad||selection.length<1||selection.length>3||!legacy||!current)
+      return {ok:false,paths:[]};
+    try{
+      const next=(selection.length===1
+        ? orderGroundRealtimeWorld(world,current,selection[0],point)
+        : orderGroundRealtimeFormation(world,current,selection,point)) as RealtimeSurface;
+      const paths=next.motion.officers.filter(o=>selection.includes(o.id)&&o.route.length)
+        .map(o=>[{x:o.x,y:o.y},...o.route]);
+      return {ok:paths.length>0,paths};
+    }catch{return {ok:false,paths:[]};}
+  },[paused,surface,showSquad,legacy]);
+
   // Apply the entire selection to one authoritative snapshot, then save
   // once. No intermediate partial cancellation or rendered pose input.
   const stop=useCallback((selection:string[])=>{
@@ -169,6 +185,6 @@ export function useGroundRealtime({
   return {
     state,
     vision:state?groundRealtimeVision(world,state):null,
-    enable,disable,order,stop,station,
+    enable,disable,order,preview,stop,station,
   };
 }

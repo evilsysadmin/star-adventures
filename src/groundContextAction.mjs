@@ -31,7 +31,7 @@ export function groundContextAction({ cell, onOfficer, selectedCount, officer, o
   if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) || x < 0 || y < 0 || x >= width || y >= height)
     return { kind: 'select' };
   const object = objects.find(item => item.x === x && item.y === y);
-  if (!object) return blocked.has(cell) ? { kind: 'blocked' } : { kind: 'move', cell };
+  if (!object) return blocked.has(cell) ? { kind: 'blocked', cell } : { kind: 'move', cell };
   const order = object.type === 'station' ? STATION_ORDERS[object.id] ?? null : null;
   const from = officer ? { x: Math.round(officer.x), y: Math.round(officer.y) } : null;
   if (order && from && Math.abs(from.x - x) + Math.abs(from.y - y) === 1)
@@ -39,7 +39,7 @@ export function groundContextAction({ cell, onOfficer, selectedCount, officer, o
   const sides = SIDES.map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
     .filter(p => p.x >= 0 && p.y >= 0 && p.x < width && p.y < height &&
       !blocked.has(key(p.x, p.y)) && !objects.some(item => item.x === p.x && item.y === p.y));
-  if (!sides.length) return { kind: 'blocked' };
+  if (!sides.length) return { kind: 'blocked', cell };
   const origin = from ?? sides[0];
   sides.sort((a, b) => Math.hypot(a.x - origin.x, a.y - origin.y) - Math.hypot(b.x - origin.x, b.y - origin.y));
   return { kind: 'approach', station: object.id, order: officer ? order : null, cell: key(sides[0].x, sides[0].y) };
