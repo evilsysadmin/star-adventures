@@ -25,7 +25,7 @@ for(const width of [390,430])test('real mobile K-47 map opens readable western s
    aspectError:Math.abs(v.width/v.height-r.width/r.height)};
  });
  expect(focused.width).toBeLessThan(400);
- expect(focused.height).toBe(520);
+ expect(focused.height).toBe(640);
  expect(focused.aspectError).toBeLessThan(.08);
  await board.screenshot({path:'test-results/k47-mobile-inspector-sector-'+width+'.png'});
  await picker.selectOption('all');

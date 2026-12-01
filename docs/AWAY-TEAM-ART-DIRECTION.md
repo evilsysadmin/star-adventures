@@ -70,3 +70,27 @@ no terrain, objects, mission state, discovery, officer sprites or save schema
 change. Desktop continues to open the whole map as before. E2E at 390/430
 checks the default sector, explicit full-map escape hatch, touch commands,
 fog and F5, plus existing close-follow controls.
+
+## Distant elevated follow camera (December 2026)
+
+User review of the 1920×926 landing found the squad view far too close
+compared with the reference direction: officers filled ~15% of the screen
+height and the colony read as a few oversized props. The follow camera now
+sits further back and the officer art is smaller, so people read as small
+figures inside the installation (~6–7% of screen height on desktop).
+
+- Desktop follow height: `viewportHeight / 1.45`, clamped to 500–580 world
+  units (was 330–410). It stays below the 640-unit full frame so following
+  still pans; `Mapa completo` remains the exact `-72 0 1280 640` overview.
+- Portrait follow: 620 units (was 480); portrait sector inspector: 640
+  (was 520). Group-follow envelopes widen up to 640 desktop / 820 portrait.
+- Officer art scale `.6` (was `.76`); ground shadow and selection ring are
+  proportionally smaller; nameplates are re-anchored to the scaled head.
+  Hit targets keep their canonical 36×57 size for touch.
+- All values live in `frontend/src/groundSurfaceFrame.ts` and are pure camera
+  presentation: tiles, routes, fog, saves and SVG-CTM picking are unchanged.
+
+Known gap versus the reference, for later slices: ground materials are still
+broad flat fills, and most of the 18×12 board is fog on landing, so the wider
+frame shows more shroud than lived-in colony. Richer paving/props and a larger
+authored sector are needed before the wider camera feels fully populated.

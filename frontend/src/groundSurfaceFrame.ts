@@ -17,3 +17,32 @@ export function groundSurfaceFrame(width:number,height:number){
   const bottom=GROUND_ISO_Y+GROUND_TILE_HALF_HEIGHT*(width+height-1)+8;
   return {left:minX,top,width:maxX-minX,height:bottom-top};
 }
+
+// Away Team-style elevated framing: the follow camera stays far enough back
+// that officers read as small figures inside a wide installation. These
+// heights are SVG world units of the same canonical projection; changing
+// them never alters tiles, routes or picking (the SVG CTM owns every pick).
+export const GROUND_FULL_SURFACE_HEIGHT=640;
+export const GROUND_FOLLOW_MIN_HEIGHT=500;
+export const GROUND_FOLLOW_COMPACT_HEIGHT=620;
+export const GROUND_SECTOR_COMPACT_HEIGHT=640;
+// Officer art is drawn smaller than the tile so buildings dominate the
+// frame; hit targets and selection rings keep their canonical size.
+export const GROUND_OFFICER_ART_SCALE=.6;
+
+export function groundFollowCameraHeight(viewportHeight:number,mode:'desktop'|'compact'|'sector'){
+  if(!Number.isFinite(viewportHeight)||viewportHeight<=0)
+    throw new RangeError('Invalid ground viewport height');
+  if(mode==='compact')return GROUND_FOLLOW_COMPACT_HEIGHT;
+  if(mode==='sector')return GROUND_SECTOR_COMPACT_HEIGHT;
+  // Desktop shows roughly 1.5 world units per CSS pixel of board height,
+  // capped just below the complete map so following still pans.
+  return Math.max(GROUND_FOLLOW_MIN_HEIGHT,
+    Math.min(GROUND_FULL_SURFACE_HEIGHT-60,Math.round(viewportHeight/1.45)));
+}
+// Nameplates follow the scaled art (pivot at the feet, y=9; art top y=-72).
+const scaledTop=(y:number)=>Math.round(9+(y-9)*GROUND_OFFICER_ART_SCALE);
+export const GROUND_OFFICER_PLATES={
+  art:{bodyTop:scaledTop(-72),plateY:scaledTop(-72)-2},
+  proxy:{bodyTop:scaledTop(-30)-8,plateY:scaledTop(-30)-14},
+} as const;

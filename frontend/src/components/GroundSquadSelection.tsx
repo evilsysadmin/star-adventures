@@ -7,7 +7,7 @@ import { GroundColonyWalls, GroundColonyStations } from './GroundColonyArchitect
 import { GroundColonyFloor, GroundColonyFixtures } from './GroundColonyDressing';
 import { GroundLandingCourt3D } from './GroundLandingCourt3D';
 import { GroundRescueBayDeck } from './GroundRescueBayDeck';
-import { groundSurfaceFrame } from '../groundSurfaceFrame';
+import { groundSurfaceFrame, groundFollowCameraHeight, GROUND_FULL_SURFACE_HEIGHT, GROUND_OFFICER_ART_SCALE, GROUND_OFFICER_PLATES } from '../groundSurfaceFrame';
 import { visibleGroundNameplates } from '../groundNameplateLayout';
 import { GroundArchiveVolume3D } from './GroundArchiveVolume3D';
 import { GroundCrewPortrait } from './GroundCrewPortrait';
@@ -21,7 +21,7 @@ import { OFFICERS } from '../../../src/crew.mjs';
 import { orderGroundOfficersByDepth } from '../../../src/groundIsoDepth.mjs';
 import { groundFogOfWar, groundVisionCells } from '../../../src/groundFogOfWar.mjs';
 import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.mjs';
-import { groundRealtimeGroupFrame, groundCompactGroupFollowHeight } from '../../../src/groundRealtimeGroupFrame.mjs';
+import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
 import type { GroundSnapshot } from '../groundSquadSession';
 import { isSelectionDrag, selectOfficer, selectOfficerRectangle } from '../../../src/tacticalSelection.mjs';
 import './groundSquadSelection.css';
@@ -295,8 +295,8 @@ export function GroundSquadSelection({
   // A restrained 480-unit crop makes the *real* squad and floor more legible.
   // Sector inspection retains 520; explicit full map remains un-cropped.
   // Picking continues to use the actual SVG CTM; no world/grid shifts.
-  const baseCameraHeight = focused ? 480 : sectorMode ? 520
-    : Math.max(330, Math.min(410, Math.round(viewportSize.height / 2.25)));
+  const baseCameraHeight = groundFollowCameraHeight(viewportSize.height,
+    focused ? 'compact' : sectorMode ? 'sector' : 'desktop');
   // Solo and classic modes remain pixel-identical. In the opt-in continuous
   // mode, frame the real *selected* officers rather than losing followers
   // when the first selected officer walks away from the rest of the squad.
@@ -308,7 +308,7 @@ export function GroundSquadSelection({
       .map(unit=>({x:unit.x,y:unit.y}))
     : [];
   const groupFrame=followSquad&&!legacyGroupFollow&&groupPoints.length>1
-    ? groundRealtimeGroupFrame(groupPoints,aspect,groundCompactGroupFollowHeight(baseCameraHeight,compact),compact)
+    ? groundRealtimeGroupFrame(groupPoints,aspect,baseCameraHeight,compact,compact?820:GROUND_FULL_SURFACE_HEIGHT)
     : null;
   const viewCenter=sectorMode ? sectorCenter : groupFrame?.center??cameraCenter;
   const cameraHeight=groupFrame?.height??baseCameraHeight;
@@ -356,8 +356,8 @@ export function GroundSquadSelection({
   // cannot reveal a label over another officer. Never move the actual actor.
   const plateLayout=realtime?visibleGroundNameplates(units.map(unit=>{
     const hasArt=readyArt.has(unit.id)||(realtimeMovingIds.includes(unit.id)&&readyWalk.has(unit.id));
-    return {id:unit.id,x:unit.x,y:unit.y,bodyTop:hasArt?-53:-30,
-      plateY:hasArt?-55:-37,plateWidth:Math.max(31,unit.name.split(' ')[0].length*6.4+12),
+    return {id:unit.id,x:unit.x,y:unit.y,bodyTop:GROUND_OFFICER_PLATES[hasArt?'art':'proxy'].bodyTop,
+      plateY:GROUND_OFFICER_PLATES[hasArt?'art':'proxy'].plateY,plateWidth:Math.max(31,unit.name.split(' ')[0].length*6.4+12),
       selected:selected.includes(unit.id)};
   })):null;
   const visibleMoveNotice=realtime
@@ -814,7 +814,7 @@ export function GroundSquadSelection({
           // selected/hovered officer needs the full plaque; all other crew
           // retain a compact initial tied to their real SVG unit.
           const plateWidth=Math.max(31,callSign.length*6.4+12);
-          const plateY=artReady||showWalk?-55:-37;
+          const plateY=GROUND_OFFICER_PLATES[artReady||showWalk?'art':'proxy'].plateY;
           return <g key={unit.id} data-testid={'ground-unit-' + unit.id}
             data-officer-id={unit.id} data-proj-x={point.x} data-proj-y={point.y}
             data-grid-x={Math.round(unit.gridX)} data-grid-y={Math.round(unit.gridY)}
@@ -826,15 +826,15 @@ export function GroundSquadSelection({
             transform={'translate(' + point.x + ' ' + point.y + ')'}
             className={active ? 'ground-unit is-selected' : 'ground-unit'}>
             <circle r="27" cy="-7" fill="transparent" />
-            <ellipse rx="18" ry="8" cy="10" fill="#081821" opacity=".85" />
-            <ellipse rx="22" ry="10" cy="9" fill="none" stroke={active ? '#e8ca82' : '#69949b'}
+            <ellipse rx="13" ry="6" cy="10" fill="#081821" opacity=".85" />
+            <ellipse rx="17" ry="8" cy="9" fill="none" stroke={active ? '#e8ca82' : '#69949b'}
               strokeWidth={active ? 3 : 1.5} />
             {/* Reduce art-only size to match the larger colony's building
                 scale. Keep the world pivot, selection ring and tap hitbox in
                 canonical coordinates; zoom, walking and grid picking stay
                 unchanged. */}
             <g data-testid={'ground-officer-visible-art-'+unit.id}
-              transform="translate(0 9) scale(.76) translate(0 -9)"
+              transform={'translate(0 9) scale('+GROUND_OFFICER_ART_SCALE+') translate(0 -9)'}
               pointerEvents="none">
             <g data-testid={'ground-officer-proxy-' + unit.id} opacity={artReady || showWalk ? 0 : 1}>
             <path d="M-12 3 L-10 -12 Q0 -20 10 -12 L12 3 Q0 10 -12 3Z"
