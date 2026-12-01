@@ -32,7 +32,7 @@ type Officer = { id: string; name: string };
 type Point = { x: number; y: number };
 type GroundMoveResult = boolean | { moved: boolean; officerId: string; path: Point[] };
 type WalkSession = {officerId:string; path:Point[]; started:number};
-type WalkPose = {officerId:string; x:number; y:number; gridX:number; gridY:number; frame:number};
+type WalkPose = {officerId:string; x:number; y:number; gridX:number; gridY:number; frame:number; side:IsoSpriteSide|null};
 type Gesture = { pointerId: number; start: Point; target: string | null; tile: string | null; additive: boolean; dragged: boolean };
 // Stable roster-slot signatures (never painter order or selection order).
 // Distinct dash patterns supplement color; reuse the existing crew border.
@@ -184,6 +184,8 @@ export function GroundSquadSelection({
   },[realtimeWalkKey]);
   const [walking, setWalking] = useState<WalkSession | null>(null);
   const [walkPose, setWalkPose] = useState<WalkPose | null>(null);
+  // Classic mode: last lateral facing per officer, kept after arrival.
+  const [classicFacing,setClassicFacing]=useState<ReadonlyMap<string,IsoSpriteSide>>(()=>new Map());
   const [fogBeforeWalk, setFogBeforeWalk] = useState<{
     explored:ReadonlySet<string>;visible:ReadonlySet<string>;
   } | null>(null);
@@ -204,10 +206,15 @@ export function GroundSquadSelection({
       }
       const [a,b]=[step.from,step.to].map(value=>value.split(':').map(Number));
       const from=tile(a[0],a[1]),to=tile(b[0],b[1]);
+      // The walk atlas faces screen-right: each tile segment decides
+      // whether the officer is mirrored, so nobody walks backwards.
+      const side=isoSpriteSideFromPoints({x:a[0],y:a[1]},{x:b[0],y:b[1]});
+      if(side)setClassicFacing(previous=>previous.get(walking.officerId)===side
+        ? previous : new Map(previous).set(walking.officerId,side));
       setWalkPose({officerId:walking.officerId,
         x:from.x+(to.x-from.x)*step.progress,
         y:from.y+(to.y-from.y)*step.progress,
-        gridX:a[0],gridY:a[1],frame:step.frame});
+        gridX:a[0],gridY:a[1],frame:step.frame,side});
       raf=window.requestAnimationFrame(tick);
     };
     raf=window.requestAnimationFrame(tick);
@@ -508,8 +515,10 @@ export function GroundSquadSelection({
       if(walking?.officerId===outcome.officerId && last?.x===first.x && last.y===first.y){
         setWalking({...walking,path:[...walking.path,...path.slice(1)]});
       }else{
+        // Face the first step immediately, before the first animation frame.
+        const side=path[1]?isoSpriteSideFromPoints(first,path[1]):null;
         setWalkPose({officerId:outcome.officerId,...tile(first.x,first.y),
-          gridX:first.x,gridY:first.y,frame:0});
+          gridX:first.x,gridY:first.y,frame:0,side});
         setWalking({officerId:outcome.officerId,path,started:performance.now()});
       }
     }else if(success && !realtime){
@@ -684,6 +693,9 @@ export function GroundSquadSelection({
         }
         const exact=planned.exact;
         setPlanned(null);
+        // The executed order must not leave a stale hover verdict behind
+        // (e.g. «Sin ruta» on the cell the officer now occupies).
+        setHover(null);
         if(action.kind==='move'){
           requestMove(action.cell as string,realtime?exact:null);
           return;
@@ -1024,7 +1036,8 @@ export function GroundSquadSelection({
           const blendWalk = realtime && artReady && readyWalk.has(unit.id) && !!walkUrl;
           // Prefer the current real segment, then the last known lateral
           // side; vertical segments and arrival must not flip the art.
-          const walkSide = realtime ? unit.routeSide ?? lastFacing.get(unit.id) ?? null : null;
+          const walkSide = realtime ? unit.routeSide ?? lastFacing.get(unit.id) ?? null
+            : (walkPose?.officerId===unit.id ? walkPose.side : null) ?? classicFacing.get(unit.id) ?? null;
           const point = !realtime && walkPose?.officerId===unit.id
             ? {x:walkPose.x,y:walkPose.y} : unit;
           const frame = realtime ? (moving ? realtimeWalkFrames[unit.id] ?? 0 : 0) :
