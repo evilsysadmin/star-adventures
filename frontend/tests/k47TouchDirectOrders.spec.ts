@@ -219,6 +219,7 @@ test('queued destination mode can be cancelled without altering an active route'
  await queue.click();
  await expect(queue).toHaveAttribute('aria-pressed','true');
  await expect(queue).toContainText('Cancelar destino en cola');
+ await page.locator('.ground-squad-instructions summary').click();
  await queue.click();
  await expect(queue).toHaveAttribute('aria-pressed','false');
  await expect(page.getByTestId('ground-current-notice'))
