@@ -61,8 +61,8 @@ for(const width of [390,1280]){
       const rect=svg.getBoundingClientRect(),view=svg.viewBox.baseVal;
       if(box.width>0&&box.height>0&&view.width>0&&view.height>0){
         record.bounds={width:box.width,height:box.height,
-          expectedWidth:54*.76*rect.width/view.width,
-          expectedHeight:80*.76*rect.height/view.height};
+          expectedWidth:54*.6*rect.width/view.width,
+          expectedHeight:80*.6*rect.height/view.height};
         const style=getComputedStyle(inner);
         record.atlas={size:style.backgroundSize,image:style.backgroundImage};
       }

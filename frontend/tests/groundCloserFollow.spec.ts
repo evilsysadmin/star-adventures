@@ -34,9 +34,9 @@ for(const width of [360,390,430]){
     noOverflow:document.documentElement.scrollWidth<=innerWidth,
    };
   });
-  expect(metrics.cameraHeight).toBe(480);
+  expect(metrics.cameraHeight).toBe(620);
   expect(metrics.aspectError).toBeLessThan(.05);
-  expect(metrics.horizontalTilePixels).toBeGreaterThan(135);
+  expect(metrics.horizontalTilePixels).toBeGreaterThan(100);
   expect(metrics.noOverflow).toBe(true);
   for(const officer of metrics.squad){
    expect(officer.left,officer.id+' left').toBeGreaterThanOrEqual(-1);
@@ -53,11 +53,11 @@ for(const width of [360,390,430]){
   await page.getByTestId('ground-camera-toggle').click();
   await expect(page.getByTestId('ground-map-sector')).toHaveValue('west');
   await expect.poll(async()=>board.evaluate(el=>(el as SVGSVGElement).viewBox.baseVal.height))
-   .toBe(520);
+   .toBe(640);
   await page.getByTestId('ground-map-sector').selectOption('all');
   await expect(board).toHaveAttribute('viewBox','-72 0 1280 640');
   await page.getByTestId('ground-camera-toggle').click();
   await expect.poll(async()=>board.evaluate(el=>(el as SVGSVGElement).viewBox.baseVal.height))
-   .toBe(480);
+   .toBe(620);
  });
 }

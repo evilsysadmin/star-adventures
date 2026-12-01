@@ -42,11 +42,13 @@ test('desktop zoom fits real viewport and still picks exact grid cells after res
  const before=await cameraMetrics(page);
  expect(before.aspectError).toBeLessThan(.08);
  expect(before.screenHeight).toBeGreaterThan(320);
- // Old follow camera was effectively a nearly full 18x12 map (height ~548).
- // Gameplay camera must show more of the actual officer and environment.
- expect(before.height).toBeLessThan(430);
+ // Away Team-style framing: an elevated, distant follow camera that still
+ // pans (it never silently becomes the complete 640-unit overview).
+ expect(before.height).toBeGreaterThanOrEqual(500);
+ expect(before.height).toBeLessThan(640);
  const horizontalTilePixels=before.screenWidth*80/before.width;
- expect(horizontalTilePixels).toBeGreaterThan(165);
+ expect(horizontalTilePixels).toBeGreaterThan(90);
+ expect(horizontalTilePixels).toBeLessThan(140);
  const unknown=page.locator('[data-fog-cell="10,4"]');
  await expect(unknown).toHaveAttribute('data-fog-state','unknown');
  const shroud=await unknown.evaluate(el=>({
@@ -101,7 +103,7 @@ test('mobile follow keeps existing playable framing and larger officer art',asyn
  });
  // The wider world needs smaller people, not smaller accessible hit targets.
  const scaled=page.getByTestId('ground-officer-visible-art-venn');
- await expect(scaled).toHaveAttribute('transform','translate(0 9) scale(.76) translate(0 -9)');
+ await expect(scaled).toHaveAttribute('transform','translate(0 9) scale(0.6) translate(0 -9)');
  await expect(scaled).toHaveCSS('pointer-events','none');
  await expect(page.getByTestId('ground-officer-hit-venn')).toHaveAttribute('width','36');
  await expect(page.getByTestId('ground-officer-hit-venn')).toHaveAttribute('height','57');
@@ -159,7 +161,7 @@ for(const width of [390,430]){
       aspectError:Math.abs(v.width/v.height-r.width/r.height)};
   });
   expect(west.width).toBeLessThan(400);
-  expect(west.height).toBe(520);
+  expect(west.height).toBe(640);
   expect(west.aspectError).toBeLessThan(.08);
   await expect(squad).toHaveAttribute('data-grid-x',initial!);
   // The inspector is docked away from the actual officer silhouette and
@@ -200,7 +202,7 @@ for(const width of [390,430]){
   });
   expect(east.x-west.x).toBeGreaterThan(250);
   expect(east.width).toBeLessThan(400);
-  expect(east.height).toBe(520);
+  expect(east.height).toBe(640);
   expect(east.aspectError).toBeLessThan(.08);
   await expect(board.locator('[data-fog-cell="15,5"]')).toHaveCount(0);
   await expect(board.locator('[data-fog-cell="16,10"]')).toHaveAttribute('data-fog-state','unknown');
@@ -211,9 +213,9 @@ for(const width of [390,430]){
   await page.getByTestId('ground-camera-toggle').click();
   await expect(sectors).toHaveCount(0);
   const followed=await cameraMetrics(page);
-  // Returning from the 520-unit sector inspector restores the intentionally
-  // closer 480-unit squad follow camera, not the sector framing.
-  expect(followed.height).toBe(480);
+  // Returning from the 640-unit sector inspector restores the 620-unit
+  // squad follow camera, not the sector framing.
+  expect(followed.height).toBe(620);
   await page.reload();
   await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','15');
   await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','5');
