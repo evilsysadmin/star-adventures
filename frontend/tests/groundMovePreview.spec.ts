@@ -52,10 +52,28 @@ for(const width of [1280,1920]){
   await expect(board).toHaveAttribute('data-hover-action','blocked');
   await page.screenshot({path:'test-results/ground-move-preview-blocked-'+width+'.png'});
 
-  // Leaving the map clears the preview; the click still performs the move.
+  // Leaving the map clears the hover preview.
   await page.mouse.move(2,2);
   await expect(preview).toHaveCount(0);
-  await board.locator('[data-cell-id="2,5"]').click({force:true});
+
+  // First click PLANS: route + label stay shown, nobody moves.
+  const target=board.locator('[data-cell-id="2,5"]');
+  await target.click({force:true});
+  await page.mouse.move(2,2);
+  await expect(preview).toHaveAttribute('data-preview-mode','planned');
+  await expect(preview).toHaveAttribute('data-preview','allowed');
+  await expect(page.getByTestId('ground-move-preview-label')).toContainText('Mover');
+  await expect(venn).toHaveAttribute('data-grid-x',before!);
+  await page.screenshot({path:'test-results/ground-move-planned-'+width+'.png'});
+  // Esc cancels the plan; still nobody moved.
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  await expect(venn).toHaveAttribute('data-grid-x',before!);
+  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+  // Plan again, then a second click on the shown target executes it.
+  await target.click({force:true});
+  await expect(preview).toHaveAttribute('data-preview-mode','planned');
+  await target.click({force:true});
   await expect(venn).toHaveAttribute('data-grid-x','2',{timeout:10_000});
  });
 }

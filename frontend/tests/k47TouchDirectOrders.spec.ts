@@ -16,6 +16,15 @@ async function tapCell(page:Page,x:number,y:number){
  const position=await cellScreen(page,x,y);
  await page.getByTestId('ground-squad-board').tap({position});
 }
+// Away Team plan→confirm: the first tap shows route + action, the second
+// tap on the same target executes it.
+async function orderCell(page:Page,x:number,y:number){
+ await tapCell(page,x,y);
+ await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
+ await expect(page.getByTestId('ground-move-preview-label')).toBeVisible();
+ await page.screenshot({path:'test-results/k47-touch-planned-'+page.viewportSize()!.width+'-'+x+'-'+y+'.png'});
+ await tapCell(page,x,y);
+}
 async function land(page:Page){
  await page.goto('/');
  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
@@ -25,7 +34,7 @@ async function land(page:Page){
 }
 
 for(const width of [390,430]){
- test('touch beta: select officer, one-tap solo + team movement, F5 and classic two-tap rollback '+width,
+ test('touch beta: select officer, plan+confirm solo + team movement, F5 and classic two-tap rollback '+width,
  async({page})=>{
   test.setTimeout(180000);
   page.setDefaultTimeout(16000);
@@ -53,7 +62,7 @@ for(const width of [390,430]){
 
   // Genuine browser touch on terrain accepts a real free-walk command
   // immediately, with NO preceding Mover button press.
-  await tapCell(page,3,5);
+  await orderCell(page,3,5);
   await expect(move).toHaveAttribute('aria-pressed','false');
   await expect(venn).toHaveAttribute('data-walk-phase','moving',{timeout:8000});
   await expect(venn).toHaveAttribute('data-walk-facing','left');
@@ -112,7 +121,7 @@ for(const width of [390,430]){
    };
    requestAnimationFrame(sample);
   });
-  await tapCell(page,2,5);
+  await orderCell(page,2,5);
   await expect(page.getByTestId('ground-move-status')).toContainText('Formación de 3 oficiales');
   await expect(move).toHaveAttribute('aria-pressed','false');
   await expect.poll(async()=>page.evaluate(()=>{
@@ -161,7 +170,7 @@ for(const width of [390,430]){
     'shadowops.star-adventures.ground-realtime.v1'))).toBeNull();
   // Classic mode now shares the Away Team default order: with an officer
   // selected, a floor tap moves directly and keeps the selection.
-  await tapCell(page,3,5);
+  await orderCell(page,3,5);
   await expect(venn).toHaveAttribute('data-grid-x','3');
   await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
   // The explicit Mover action remains for keyboard and assistive use.
@@ -173,7 +182,7 @@ for(const width of [390,430]){
  });
 }
 
-test('desktop mouse beta: left-click on floor orders the selection, right-click too',async({page})=>{
+test('desktop mouse beta: left-click plans then confirms on floor, right-click orders at once',async({page})=>{
  test.setTimeout(70000);
  await page.setViewportSize({width:1280,height:850});
  await land(page);
@@ -181,9 +190,15 @@ test('desktop mouse beta: left-click on floor orders the selection, right-click 
  await page.getByTestId('ground-realtime-toggle').click();
  const venn=page.getByTestId('ground-unit-venn');
  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
- // Away Team default order: a plain left click on free floor moves the
- // selected officer, and the selection is kept.
- await page.getByTestId('ground-squad-board').locator('[data-cell-id="3,5"]').click();
+ // Away Team plan→confirm: the first left click shows the route and the
+ // «Mover» action without moving; a second click on it executes; the
+ // selection is kept. Right-click remains an immediate order.
+ const floor=page.getByTestId('ground-squad-board').locator('[data-cell-id="3,5"]');
+ await floor.click();
+ await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
+ await expect(page.getByTestId('ground-move-preview-label')).toContainText('Mover');
+ await expect(venn).toHaveAttribute('data-grid-x','4');
+ await floor.click();
  await expect(venn).toHaveAttribute('data-grid-x','3',{timeout:10000});
  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
  await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:10000});
@@ -250,7 +265,7 @@ test('realtime pose handoff keeps one decoded layer opaque and respects reduced 
  });
  const assertHandoff=async(x:number,y:number)=>{
   await arm();
-  await tapCell(page,x,y);
+  await orderCell(page,x,y);
   await expect.poll(async()=>page.evaluate(()=>
    (window as typeof window & {__poseBlend?:BlendProbe}).__poseBlend?.done??false
   ),{timeout:12000}).toBe(true);
@@ -298,7 +313,7 @@ for(const width of [390,430]){
   await page.getByTestId('ground-realtime-toggle').tap();
   await page.getByTestId('ground-camera-toggle').tap();
   await page.getByTestId('ground-map-sector').selectOption('all');
-  await tapCell(page,9,4);
+  await orderCell(page,9,4);
   await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-walk-phase','moving');
   await help.tap();
   await queue.tap();
