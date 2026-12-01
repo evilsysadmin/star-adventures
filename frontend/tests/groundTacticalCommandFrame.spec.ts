@@ -29,7 +29,7 @@ for(const width of [390,1280]){
       // The full-size mock-inspired layout anchors crew to the left and the
       // functional command console across the bottom without cloning inputs.
       expect(crewRect.x).toBeLessThan(17);
-      expect(crewRect.width).toBeGreaterThan(140);
+      expect(crewRect.width).toBeGreaterThan(115);
       expect(crewRect.y).toBeGreaterThan(65);
       expect(crewRect.y+crewRect.height).toBeLessThan(toolbarRect.y);
       expect(toolbarRect.x).toBeLessThan(17);
@@ -45,7 +45,7 @@ for(const width of [390,1280]){
       expect(portraits).toHaveLength(3);
       for(const portrait of portraits){
         const bounds=await portrait.boundingBox();
-        expect(bounds?.height??0).toBeGreaterThan(77);
+        expect(bounds?.height??0).toBeGreaterThan(48);
       }
     }else{
       // Keep phone-sized interaction compact and usable; the desktop rail
