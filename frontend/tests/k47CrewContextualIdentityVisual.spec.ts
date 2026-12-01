@@ -19,7 +19,7 @@ async function land(page:Page){
 }
 
 for(const width of [390,1280]){
- test('contextual crew identity keeps full names accessible, selection safe '+width,
+ test('quiet crew identity keeps full names accessible, selection safe '+width,
  async({page})=>{
   test.setTimeout(140000);
   await page.setViewportSize({width,height:850});
@@ -53,12 +53,13 @@ for(const width of [390,1280]){
   }
   await expect(page.getByTestId('ground-select-venn'))
     .toHaveAttribute('aria-pressed','true');
-  await expect(full('venn')).toHaveCSS('opacity','1');
-  await expect(initial('venn')).toHaveCSS('opacity','0');
-  for(const id of ['dorn','mira']){
+  // Away Team direction: no floating captions at rest, selected or not.
+  // Selection reads from the gold ring and the always-visible crew rail.
+  for(const id of ids){
    await expect(full(id)).toHaveCSS('opacity','0');
-   await expect(initial(id)).toHaveCSS('opacity','1');
+   await expect(initial(id)).toHaveCSS('opacity','0');
   }
+  await expect(page.getByTestId('ground-select-venn')).toBeVisible();
   // Real same-frame screenshots: first production progressive disclosure,
   // then CSS-only original mode (all full names) with ALL state unchanged.
   await page.screenshot({path:'test-results/k47-crew-contextual-'+width+'.png'});
@@ -79,16 +80,16 @@ for(const width of [390,1280]){
   await page.getByTestId('ground-select-dorn').click();
   await expect(page.getByTestId('ground-select-dorn'))
    .toHaveAttribute('aria-pressed','true');
-  await expect(full('dorn')).toHaveCSS('opacity','1');
+  await expect(page.getByTestId('ground-select-dorn')).toBeVisible();
+  await expect(full('dorn')).toHaveCSS('opacity','0');
   await expect(initial('dorn')).toHaveCSS('opacity','0');
   await expect(full('venn')).toHaveCSS('opacity','0');
-  await expect(initial('venn')).toHaveCSS('opacity','1');
   await expect(page.getByTestId('ground-unit-dorn'))
    .toHaveAttribute('data-grid-x',pose!);
   await page.screenshot({path:'test-results/k47-crew-selected-'+width+'.png'});
 
   // Mouse pointer disclosure is secondary to roster selection. A phone
-  // must never require hover to identify its selected crew member.
+  // never requires hover: the visible crew rail names the selection.
   if(width>520){
    await page.getByTestId('ground-officer-hit-mira').hover();
    await expect(full('mira')).toHaveCSS('opacity','1');
