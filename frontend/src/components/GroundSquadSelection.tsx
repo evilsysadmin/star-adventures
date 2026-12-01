@@ -653,6 +653,14 @@ export function GroundSquadSelection({
           x="-72" y="0" width="1280" height="640"
           fill="url(#ground-undiscovered-gradient)"
           pointerEvents="none" aria-hidden="true"/>
+        {/* Away Team direction: the same uniform regolith texture continues
+            past the grid to every frame edge, so the outpost sits IN a planet
+            rather than on an island in a void. Identical everywhere, it
+            discloses nothing; patterns are defined in the fog layer. */}
+        <g data-testid="ground-surround-terrain-texture" pointerEvents="none" aria-hidden="true">
+          <rect x="-72" y="0" width="1280" height="640" fill="url(#ground-undiscovered-rocks)"/>
+          <rect x="-72" y="0" width="1280" height="640" fill="url(#ground-undiscovered-specks)"/>
+        </g>
         {/* Draw the non-interactive planet ABOVE the opaque uniform fog
             undercoat but BELOW every canonical tile/unknown fog polygon.
             Previously the full-screen fog rect buried all authored cliffs,
@@ -711,10 +719,10 @@ export function GroundSquadSelection({
             <radialGradient id="ground-undiscovered-gradient"
               gradientUnits="userSpaceOnUse" cx="535" cy="265" r="790"
               gradientTransform="matrix(1 0 0 .82 0 30)">
-              <stop stopColor="#324a48"/>
-              <stop offset=".32" stopColor="#293f42"/>
-              <stop offset=".7" stopColor="#182e35"/>
-              <stop offset="1" stopColor="#0e222f"/>
+              <stop stopColor="#4a5d56"/>
+              <stop offset=".32" stopColor="#3e524e"/>
+              <stop offset=".7" stopColor="#2c4143"/>
+              <stop offset="1" stopColor="#1c3038"/>
             </radialGradient>
             {/* Two coprime periods avoid a visible wallpaper repeat. */}
             <pattern id="ground-undiscovered-rocks" patternUnits="userSpaceOnUse"
@@ -753,8 +761,8 @@ export function GroundSquadSelection({
               <polygon data-fog-cell={cell.key}
                 data-fog-state={remembered?'remembered':'unknown'}
                 points={tileShape(cell.x,cell.y)}
-                fill={remembered?'#25434a':'url(#ground-undiscovered-gradient)'}
-                fillOpacity={remembered?.60:1}
+                fill={remembered?'#2f4b4c':'url(#ground-undiscovered-gradient)'}
+                fillOpacity={remembered?.5:1}
                 stroke="#8aaba4" strokeOpacity={remembered?.045:0}
                 strokeWidth="1" />
             </g>;

@@ -26,14 +26,16 @@ export function GroundPlanetBackdrop(){
       undiscovered-world gradient. No opaque sky plate may re-cover it:
       keep these distant geological silhouettes behind real tile fog. */}
   <circle cx="738" cy="93" r="23" fill="#d3c6a1" opacity=".68"/>
-  <path d="M0 248 82 196 158 212 241 166 317 219 405 180 495 232 577 177 665 212 763 165 854 204 960 176 1040 205 1120 175V550H0Z" fill="#253e46"/>
-  <path d="M0 294 94 249 192 278 283 240 369 275 473 237 564 275 656 232 769 278 900 246 1030 277 1120 239V550H0Z" fill="#1b353b"/>
-  <ellipse cx="449" cy="330" rx="455" ry="110" fill="#071b23" opacity=".5"/>
+  <path d="M0 248 82 196 158 212 241 166 317 219 405 180 495 232 577 177 665 212 763 165 854 204 960 176 1040 205 1120 175V550H0Z" fill="#253e46" opacity=".32"/>
+  <path d="M0 294 94 249 192 278 283 240 369 275 473 237 564 275 656 232 769 278 900 246 1030 277 1120 239V550H0Z" fill="#1b353b" opacity=".3"/>
+  <ellipse cx="449" cy="330" rx="455" ry="110" fill="#071b23" opacity=".22"/>
   {/* Far beyond the currently visible ground grid: terraces, dust and stone
       strata give the planet scale without pretending to be extra playable
       cells, objects or revealed terrain. This layer sits below every tile,
       fog mask and officer, and never participates in ground-cell picking. */}
-  <g data-testid="ground-exterior-geology" pointerEvents="none" aria-hidden="true">
+  {/* Kept as faint relief only: at full strength these terraces drew a
+      dark board-shaped edge around the grid once the terrain was lit. */}
+  <g data-testid="ground-exterior-geology" pointerEvents="none" aria-hidden="true" opacity=".42">
    <path d="M0 314 Q94 284 170 299 T357 292 Q461 310 565 288
      T785 295 Q938 265 1120 294V344H0Z"
      fill="url(#planet-dusk-haze)"/>
@@ -56,15 +58,15 @@ export function GroundPlanetBackdrop(){
      strokeLinecap="round" strokeLinejoin="round">
     <path d="M7 408 67 389 118 397 188 373M28 459 89 444 151 457
       224 447M0 505 95 487 153 499 224 479"
-      stroke="#8b9780" strokeWidth="2.1" opacity=".38"/>
+      stroke="#8b9780" strokeWidth="2.1" opacity=".15"/>
     <path d="M900 389 938 374 1002 384 1082 364M953 440
       999 425 1056 446 1110 427M984 491 1030 474 1092 497"
-      stroke="#a0a088" strokeWidth="2" opacity=".34"/>
+      stroke="#a0a088" strokeWidth="2" opacity=".14"/>
     <path d="M52 420 76 418 84 430M203 395 232 402 253 396
       M108 501 136 509M987 391 1006 401M1041 471 1067 466 1087 479"
-      stroke="#132a31" strokeWidth="4" opacity=".6"/>
+      stroke="#132a31" strokeWidth="4" opacity=".24"/>
    </g>
-   <g fill="#789281" opacity=".5">
+   <g fill="#789281" opacity=".22">
     <circle cx="30" cy="442" r="3"/><circle cx="61" cy="451" r="2"/>
     <circle cx="231" cy="469" r="3"/><circle cx="284" cy="442" r="2"/>
     <circle cx="971" cy="429" r="2"/><circle cx="1061" cy="460" r="3"/>
