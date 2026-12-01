@@ -711,6 +711,27 @@ export function GroundSquadSelection({
               <stop offset=".7" stopColor="#182e35"/>
               <stop offset="1" stopColor="#0e222f"/>
             </radialGradient>
+            {/* Two coprime periods avoid a visible wallpaper repeat. */}
+            <pattern id="ground-undiscovered-rocks" patternUnits="userSpaceOnUse"
+              width="233" height="119">
+              <path d="M14 30q14-9 27-3t21-5M131 84q12-8 24-2t16-4M188 22q8-5 16-1"
+                fill="none" stroke="#0c1c22" strokeWidth="2" strokeLinecap="round" opacity=".2"/>
+              <path d="M16 32q13-8 25-2M133 86q11-7 22-2" fill="none"
+                stroke="#88a497" strokeWidth=".8" opacity=".09"/>
+              <ellipse cx="66" cy="70" rx="10" ry="4.8" fill="#0d1e24" opacity=".18"/>
+              <ellipse cx="64" cy="68" rx="6.5" ry="2.8" fill="#7f9686" opacity=".08"/>
+              <ellipse cx="203" cy="99" rx="6" ry="3" fill="#0d1e24" opacity=".16"/>
+              <ellipse cx="105" cy="17" rx="4" ry="2" fill="#0d1e24" opacity=".14"/>
+            </pattern>
+            <pattern id="ground-undiscovered-specks" patternUnits="userSpaceOnUse"
+              width="97" height="53">
+              <ellipse cx="11" cy="41" rx="1.8" ry="1" fill="#9aa88f" opacity=".13"/>
+              <ellipse cx="58" cy="12" rx="1.4" ry=".8" fill="#9aa88f" opacity=".12"/>
+              <ellipse cx="80" cy="35" rx="2.1" ry="1.1" fill="#0c1b21" opacity=".24"/>
+              <ellipse cx="34" cy="24" rx="1.2" ry=".7" fill="#0c1b21" opacity=".22"/>
+              <path d="M70 50l1.5-4M73 50l.5-5M43 9l1.5-3.5" stroke="#6f8a6f"
+                strokeWidth=".8" opacity=".16"/>
+            </pattern>
           </defs>
           {/* The compound silhouette is painted first, covering subpixel
               hairlines between neighboring diamonds with the SAME gradient.
@@ -733,6 +754,20 @@ export function GroundSquadSelection({
                 strokeWidth="1" />
             </g>;
           })}
+          {/* Uncharted ground reads as planetary terrain, not an empty void.
+              One uniform, world-space repeating texture over every unknown
+              cell: identical everywhere, so it discloses no wall, station,
+              route or occupant before exploration. */}
+          <path data-testid="ground-undiscovered-terrain-texture"
+            d={sceneTiles.filter(cell=>!displayedFog.explored.has(cell.key))
+              .map(cell=>'M'+tileShape(cell.x,cell.y).trim()
+                .replace(/\s+/g,'L')+'Z').join(' ')}
+            fill="url(#ground-undiscovered-rocks)" pointerEvents="none"/>
+          <path data-testid="ground-undiscovered-terrain-specks"
+            d={sceneTiles.filter(cell=>!displayedFog.explored.has(cell.key))
+              .map(cell=>'M'+tileShape(cell.x,cell.y).trim()
+                .replace(/\s+/g,'L')+'Z').join(' ')}
+            fill="url(#ground-undiscovered-specks)" pointerEvents="none"/>
         </g>
         {/* Continuous weather, not gameplay geography: these soft world-space
             bands cross both shrouded and discovered cells. They add atmosphere
