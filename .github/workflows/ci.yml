@@ -73,7 +73,9 @@ jobs:
   web-browser-rest:
     name: Remaining Chrome journeys (shard ${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Measured main shards take 11–14 min on hosted runners; 15 cancelled a
+    # healthy main run (2026-12-01) and blocked its staging release.
+    timeout-minutes: 25
     strategy:
       # Report failures on every shard; do not cancel unrelated checks.
       fail-fast: false
