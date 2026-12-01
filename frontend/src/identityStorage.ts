@@ -8,7 +8,13 @@ const SUBJECT_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 export type GameStorageScope =
   | { mode: 'local' }
   | { mode: 'account'; subject: string; expiresAt: number }
-  | { mode: 'blocked' };
+  | { mode: 'blocked' }
+  // Renewal only: the Worker/IdP could not answer (network, timeout, 5xx).
+  // It is neither an authorization nor a denial; the lease is left as is.
+  | { mode: 'unavailable' };
+
+// Transient upstream trouble, never an authorization decision.
+const transientStatus = (status: number) => status === 408 || status === 429 || status >= 500;
 
 export function isAccountSubject(value: unknown): value is string {
   return typeof value === 'string' && SUBJECT_V4.test(value);
@@ -48,6 +54,7 @@ async function renewAccountSession(
     method: 'POST', credentials: 'include', cache: 'no-store', redirect: 'error',
     headers: { 'Content-Type': 'application/json' }, body: '{}', signal,
   });
+  if (!signal.aborted && current() && transientStatus(central.status)) return { mode: 'unavailable' };
   if (signal.aborted || !current() || central.status !== 200 ||
       central.headers.get('Content-Type')?.toLowerCase().split(';')[0].trim() !== 'application/json') {
     return { mode: 'blocked' };
@@ -62,6 +69,7 @@ async function renewAccountSession(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token, expected_subject: subject }), signal,
   });
+  if (!signal.aborted && current() && transientStatus(exchanged.status)) return { mode: 'unavailable' };
   const next = await readAccountSession(exchanged, signal);
   return current() && next.mode === 'account' && next.subject === subject ? next : { mode: 'blocked' };
 }
@@ -94,6 +102,7 @@ export async function resolveGameStorageScope(
     if (renewal && response.status === 401) {
       return await renewAccountSession(renewal.subject, request, controller.signal, renewal.current);
     }
+    if (renewal && renewal.current() && transientStatus(response.status)) return { mode: 'unavailable' };
     const scope = await readAccountSession(response, controller.signal);
     if (!renewal) return scope;
     // An explicit account switch or an upstream error never triggers exchange.
@@ -103,7 +112,10 @@ export async function resolveGameStorageScope(
     }
     return scope;
   } catch {
-    return { mode: 'blocked' };
+    // A dropped connection or the bounded timeout during a renewal is not a
+    // sign-out: report it as unavailable so the caller retries. The initial
+    // bootstrap still fails closed (nothing has been verified yet).
+    return renewal && renewal.current() ? { mode: 'unavailable' } : { mode: 'blocked' };
   } finally {
     clearTimeout(deadline);
   }
@@ -181,7 +193,7 @@ export function createAccountStorage(
 let activeScope: GameStorageScope | null = null;
 let accountLease: AccountLease | null = null;
 export function bindGameStorageScope(scope: GameStorageScope): boolean {
-  if (activeScope !== null || scope.mode === 'blocked') return false;
+  if (activeScope !== null || scope.mode === 'blocked' || scope.mode === 'unavailable') return false;
   if (scope.mode === 'account') {
     try { accountLease = createAccountLease(scope.subject, scope.expiresAt); }
     catch { return false; }
@@ -198,19 +210,31 @@ export function revokeBoundGameStorage(): void {
   accountLease?.revoke();
 }
 
-export async function revalidateBoundGameStorage(
+export type SessionRecheck = 'valid' | 'denied' | 'unavailable';
+
+// Like Football: only a real answer (401 from Identity, another account, an
+// invalid session) denies. Transient trouble keeps the lease untouched and
+// lets the caller retry; storage stays paused if it already was.
+export async function recheckBoundGameStorage(
   origin: string, request: typeof fetch = fetch,
-): Promise<boolean> {
+): Promise<SessionRecheck> {
   const lease = accountLease;
-  if (!lease || activeScope?.mode !== 'account') return false;
+  if (!lease || activeScope?.mode !== 'account') return 'denied';
   const generation = lease.generation();
   const refreshed = await resolveGameStorageScope(origin, request, {
     subject: activeScope.subject,
     current: () => lease === accountLease && lease.generation() === generation,
   });
   // A delayed check cannot reactivate storage after tab suspension/revocation.
-  if (lease !== accountLease || lease.generation() !== generation) return false;
-  return lease.renew(refreshed);
+  if (lease !== accountLease || lease.generation() !== generation) return 'denied';
+  if (refreshed.mode === 'unavailable') return 'unavailable';
+  return lease.renew(refreshed) ? 'valid' : 'denied';
+}
+
+export async function revalidateBoundGameStorage(
+  origin: string, request: typeof fetch = fetch,
+): Promise<boolean> {
+  return await recheckBoundGameStorage(origin, request) === 'valid';
 }
 
 export function activeAccountSubject(): string | null {
@@ -219,7 +243,7 @@ export function activeAccountSubject(): string | null {
 }
 
 export function gameStorageOrNull(): Storage | null {
-  if (!activeScope || activeScope.mode === 'blocked') return null;
+  if (!activeScope || activeScope.mode === 'blocked' || activeScope.mode === 'unavailable') return null;
   if (activeScope.mode === 'account' && !accountLease?.allowed()) return null;
   try {
     const backing = window.localStorage;

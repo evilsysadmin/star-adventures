@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { VersionNotice } from './components/VersionNotice';
 import {
-  bindGameStorageScope, pauseBoundGameStorage, revalidateBoundGameStorage,
-  revokeBoundGameStorage, resolveGameStorageScope,
+  bindGameStorageScope, pauseBoundGameStorage, recheckBoundGameStorage,
+  revokeBoundGameStorage, resolveGameStorageScope, type SessionRecheck,
 } from './identityStorage';
 import './styles.css';
 import './components/isoScenarioPlay.css';
@@ -50,6 +50,8 @@ function monitorProtectedSession() {
   let stopped = false;
   let unfocused = false;
   let interval = 0;
+  let retry = 0;
+  let failures = 0;
   let notice: HTMLParagraphElement | null = null;
 
   const mask = () => {
@@ -69,9 +71,21 @@ function monitorProtectedSession() {
     node.inert = false;
     node.style.visibility = '';
   };
+  // Transient Identity/network trouble: keep the game on screen (storage
+  // stays paused until verified) and say so quietly, then retry soon.
+  const reconnecting = () => {
+    unmask();
+    notice = document.createElement('p');
+    notice.dataset.testid = 'game-identity-reconnecting';
+    notice.setAttribute('role', 'status');
+    notice.textContent = 'Reconectando con ShadowOps ID…';
+    notice.className = 'identity-gate-reconnecting';
+    node.insertAdjacentElement('afterend', notice);
+  };
   const stop = () => {
     stopped = true;
     window.clearInterval(interval);
+    window.clearTimeout(retry);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('focus', onFocus);
     window.removeEventListener('blur', onBlur);
@@ -82,15 +96,17 @@ function monitorProtectedSession() {
     unmask();
     blockedIdentity();
   };
-  const check = async (blocking: boolean) => {
+  // blocking: suspend storage BEFORE the request (generation fence).
+  // hide: also cover the game; only for returning from a hidden tab.
+  const check = async (blocking: boolean, hide = blocking) => {
     if (stopped) return;
-    if (blocking) { pauseBoundGameStorage(); mask(); }
+    if (blocking) { pauseBoundGameStorage(); if (hide) mask(); }
     if (document.hidden || unfocused) return;
     if (pending) { queued = true; return; }
     pending = true;
-    let valid = false;
-    try { valid = await revalidateBoundGameStorage(window.location.origin); }
-    catch { /* Unexpected verification failures also fail closed. */ }
+    let result: SessionRecheck = 'unavailable';
+    try { result = await recheckBoundGameStorage(window.location.origin); }
+    catch { /* An unexpected exception is retried, never treated as sign-in. */ }
     pending = false;
     if (stopped) return;
     if (document.hidden || unfocused) {
@@ -98,8 +114,16 @@ function monitorProtectedSession() {
       return;
     }
     // A visibility/focus transition superseded this in-flight response.
-    if (queued) { queued = false; void check(true); return; }
-    if (!valid) { deny(); return; }
+    if (queued) { queued = false; void check(true, hide); return; }
+    if (result === 'denied') { deny(); return; }
+    window.clearTimeout(retry);
+    if (result === 'unavailable') {
+      failures += 1;
+      reconnecting();
+      retry = window.setTimeout(() => void check(false), Math.min(25_000, 2_000 * 2 ** (failures - 1)));
+      return;
+    }
+    failures = 0;
     unmask();
   };
   const onVisibility = () => {
@@ -107,8 +131,10 @@ function monitorProtectedSession() {
       pauseBoundGameStorage(); mask();
     } else void check(true);
   };
-  const onBlur = () => { unfocused = true; pauseBoundGameStorage(); mask(); };
-  const onFocus = () => { unfocused = false; if (document.visibilityState === 'visible') void check(true); };
+  // Losing focus (another window, devtools, a second monitor) pauses saving
+  // but no longer hides the game; regaining it rechecks in the background.
+  const onBlur = () => { unfocused = true; pauseBoundGameStorage(); };
+  const onFocus = () => { unfocused = false; if (document.visibilityState === 'visible') void check(true, false); };
 
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('focus', onFocus);
