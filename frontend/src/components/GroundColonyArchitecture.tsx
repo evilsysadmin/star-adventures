@@ -521,6 +521,7 @@ export function GroundColonyStations({explored,visible,labelFrame,verticalFrame}
      {/* Grounded waypoints, visible only through the existing station fog.
          All labels are decorative and never intercept real picking. */}
      <g data-testid={'ground-waypoint-label-'+object.id}
+       className="ground-waypoint-label"
        data-ribbon-shift={(shift??0).toFixed(2)}
        data-ribbon-y-shift={verticalShift.toFixed(2)}
        visibility={shift===null?'hidden':undefined}
@@ -529,10 +530,12 @@ export function GroundColonyStations({explored,visible,labelFrame,verticalFrame}
            another opaque gold-rimmed HUD card above the architecture.
            Keep its ORIGINAL geometry and camera-edge anchoring intact. */}
        <rect data-testid={'ground-waypoint-metal-face-'+object.id}
+         className="ground-waypoint-face"
          x={plaqueShift-plaqueWidth/2} y="-14" width={plaqueWidth}
          height="20" rx="2" fill="#1c343b" fillOpacity=".89"
          stroke="#8fa9a0" strokeWidth="1.1"/>
        <g data-testid={'ground-waypoint-metal-finish-'+object.id}
+         className="ground-waypoint-finish"
          pointerEvents="none">
          <path d={`M${plaqueShift-plaqueWidth/2+5} -10H${plaqueShift+plaqueWidth/2-5}`}
            stroke="#bdc5af" strokeOpacity=".25" strokeWidth=".9"/>

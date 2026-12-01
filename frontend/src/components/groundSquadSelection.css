@@ -11,16 +11,13 @@
 .ground-unit{cursor:pointer}
 .ground-unit.is-selected{filter:drop-shadow(0 0 6px #c4dfab88)}
 .ground-unit-name{font:700 8.6px 'Space Grotesk',sans-serif;letter-spacing:.03em;fill:#edf4ec;pointer-events:none}
-/* The real crew rail retains every full name. On the map a small callsign
-   initial identifies unselected officers without three giant floating cards.
-   Hovering or selecting a genuine officer reveals the complete callsign.
-   These SVG marks are passive: hit rectangles and keyboard focus are intact. */
+/* Away Team direction: the world shows officers, not captions. Selection
+   is read from the gold ground ring and the crew rail, which always carries
+   every full name. Only a pointer hovering a genuine officer reveals its
+   callsign. These SVG marks are passive: hit rectangles and focus intact. */
 .ground-officer-nameplate-full{opacity:0;transition:opacity .12s ease-out}
-.ground-officer-nameplate-initial{opacity:1;transition:opacity .12s ease-out}
-.ground-unit.is-selected .ground-officer-nameplate-full,
+.ground-officer-nameplate-initial{opacity:0}
 .ground-unit:hover .ground-officer-nameplate-full{opacity:1}
-.ground-unit.is-selected .ground-officer-nameplate-initial,
-.ground-unit:hover .ground-officer-nameplate-initial{opacity:0}
 @media (prefers-reduced-motion:reduce){
  .ground-officer-nameplate-full,.ground-officer-nameplate-initial{transition:none}
 }
@@ -57,14 +54,20 @@
 /* Landscape labels belong to the original authored objectives, not fake
    numbered terminals. The SVG scene remains the same interactive grid. */
 .ground-landmark-name{
-  font:800 9px 'Space Grotesk',sans-serif;letter-spacing:.5px;
-  fill:#e7e8d7;pointer-events:none;
+  font:700 8px 'Space Grotesk',sans-serif;letter-spacing:.7px;
+  fill:#dfe3d2;pointer-events:none;
 }
+/* Quiet wayfinding: a low, translucent steel tag instead of a bright HUD
+   card, so architecture and crew read first (Away Team direction). Geometry,
+   anchoring, fog and picking are unchanged. */
+.ground-waypoint-label{opacity:.82}
+.ground-waypoint-face{fill-opacity:.52;stroke-opacity:.3}
+.ground-waypoint-finish{opacity:.4}
 .ground-squad-board [data-cell-id]:hover{
   stroke:#d6deb6;stroke-opacity:.62;stroke-width:2;
 }
 @media(max-width:520px){
-  .ground-landmark-name{font-size:9.5px;letter-spacing:.45px}
+  .ground-landmark-name{font-size:9px;letter-spacing:.5px}
 }
 
 /* At desktop widths the mission transmission floats over the top-right
