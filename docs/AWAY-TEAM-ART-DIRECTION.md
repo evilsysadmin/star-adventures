@@ -87,6 +87,9 @@ figures inside the installation (~6–7% of screen height on desktop).
 - Officer art scale `.6` (was `.76`); ground shadow and selection ring are
   proportionally smaller; nameplates are re-anchored to the scaled head.
   Hit targets keep their canonical 36×57 size for touch.
+- Portrait framing may rise 110 units above the map's top edge so the
+  overlaid view bar and radio cover backdrop, not the northern rows (which
+  would otherwise be untappable at the wider zoom).
 - All values live in `frontend/src/groundSurfaceFrame.ts` and are pure camera
   presentation: tiles, routes, fog, saves and SVG-CTM picking are unchanged.
 

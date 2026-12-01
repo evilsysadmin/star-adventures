@@ -7,7 +7,7 @@ import { GroundColonyWalls, GroundColonyStations } from './GroundColonyArchitect
 import { GroundColonyFloor, GroundColonyFixtures } from './GroundColonyDressing';
 import { GroundLandingCourt3D } from './GroundLandingCourt3D';
 import { GroundRescueBayDeck } from './GroundRescueBayDeck';
-import { groundSurfaceFrame, groundFollowCameraHeight, GROUND_FULL_SURFACE_HEIGHT, GROUND_OFFICER_ART_SCALE, GROUND_OFFICER_PLATES } from '../groundSurfaceFrame';
+import { groundSurfaceFrame, groundFollowCameraHeight, GROUND_FULL_SURFACE_HEIGHT, GROUND_OFFICER_ART_SCALE, GROUND_OFFICER_PLATES, GROUND_COMPACT_HUD_INSET } from '../groundSurfaceFrame';
 import { visibleGroundNameplates } from '../groundNameplateLayout';
 import { GroundArchiveVolume3D } from './GroundArchiveVolume3D';
 import { GroundCrewPortrait } from './GroundCrewPortrait';
@@ -336,7 +336,12 @@ export function GroundSquadSelection({
     ? fullFrame.left+Math.round((fullWidth-cameraWidth)/2)
     : Math.max(fullFrame.left, Math.min(fullFrame.left+fullWidth-cameraWidth,
         Math.round(viewCenter.x-cameraWidth/2+followLead)));
-  const cameraY = Math.max(fullFrame.top, Math.min(fullFrame.top+fullHeight-cameraHeight,
+  // Portrait HUD (view bar, radio) overlays the top of the board. With the
+  // distant camera the northern rows would sit underneath it and could not be
+  // tapped, so compact framing may rise above the map edge: the HUD then
+  // covers backdrop, not playable cells. Camera-only; picking is unchanged.
+  const hudInset = compact ? GROUND_COMPACT_HUD_INSET : 0;
+  const cameraY = Math.max(fullFrame.top-hudInset, Math.min(fullFrame.top+fullHeight-cameraHeight,
     Math.round(viewCenter.y-cameraHeight*.56)));
   const cameraView = !followSquad&&!sectorMode
     ? fullFrame.left+' '+fullFrame.top+' '+fullWidth+' '+fullHeight

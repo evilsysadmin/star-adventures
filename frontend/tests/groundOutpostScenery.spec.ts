@@ -49,8 +49,9 @@ for(const width of [390,1280]){
      };
    });
    expect(Math.abs(camera.ratio-camera.frameRatio)).toBeLessThan(.08);
-   expect(camera.spriteHeight).toBeGreaterThan(75);
-   expect(camera.spriteWidth).toBeGreaterThan(50);
+   // Distant Away Team-style camera: small but still legible officers.
+   expect(camera.spriteHeight).toBeGreaterThan(55);
+   expect(camera.spriteWidth).toBeGreaterThan(35);
    expect(camera.sceneHeight).toBeGreaterThan(320);
    // Default desktop radio shows the real next objective without an opaque
    // 200px story/abandon box covering the colony. One 44px focusable button
