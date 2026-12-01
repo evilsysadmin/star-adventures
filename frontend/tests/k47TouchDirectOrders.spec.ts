@@ -34,9 +34,8 @@ for(const width of [390,430]){
   const board=page.getByTestId('ground-squad-board'),venn=page.getByTestId('ground-unit-venn');
   const move=page.getByTestId('ground-move-mode');
   await expect(venn).toHaveAttribute('data-world-x','4.000');
-  // The DEFAULT classic mode must not silently issue orders on one floor tap.
-  await tapCell(page,3,5);
-  await expect(venn).toHaveAttribute('data-world-x','4.000');
+  // Classic direct floor orders (Away Team default) are covered at the end
+  // of this journey, after the realtime round trip.
   await expect(move).toHaveAttribute('aria-pressed','false');
   await page.locator('.ground-squad-instructions summary').tap();
   await page.getByTestId('ground-realtime-toggle').tap();
@@ -160,37 +159,33 @@ for(const width of [390,430]){
   await expect(venn).toHaveAttribute('data-world-x','4.000');
   expect(await page.evaluate(()=>localStorage.getItem(
     'shadowops.star-adventures.ground-realtime.v1'))).toBeNull();
-  await tapCell(page,3,5);
-  await expect(venn).toHaveAttribute('data-world-x','4.000',
-    {timeout:1500});
-  // In classic mode a floor tap deselects (by design). Select a real officer
-  // again before using the *explicit* Mover action. The beta alone bypasses
-  // this extra tap; never mistake an empty selection for a movement bug.
-  await expect(page.getByTestId('ground-selection-status'))
-    .toContainText('Ningún oficial seleccionado');
-  await page.getByTestId('ground-select-venn').tap();
-  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
-  await move.tap();
-  await expect(move).toHaveAttribute('aria-pressed','true');
+  // Classic mode now shares the Away Team default order: with an officer
+  // selected, a floor tap moves directly and keeps the selection.
   await tapCell(page,3,5);
   await expect(venn).toHaveAttribute('data-grid-x','3');
+  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+  // The explicit Mover action remains for keyboard and assistive use.
+  await move.tap();
+  await expect(move).toHaveAttribute('aria-pressed','true');
+  await tapCell(page,4,5);
+  await expect(venn).toHaveAttribute('data-grid-x','4');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
 }
 
-test('desktop mouse beta remains deliberate: left-click selects, right-click orders',async({page})=>{
+test('desktop mouse beta: left-click on floor orders the selection, right-click too',async({page})=>{
  test.setTimeout(70000);
  await page.setViewportSize({width:1280,height:850});
  await land(page);
  await page.locator('.ground-squad-instructions summary').click();
  await page.getByTestId('ground-realtime-toggle').click();
  const venn=page.getByTestId('ground-unit-venn');
+ await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+ // Away Team default order: a plain left click on free floor moves the
+ // selected officer, and the selection is kept.
  await page.getByTestId('ground-squad-board').locator('[data-cell-id="3,5"]').click();
- await expect(venn).toHaveAttribute('data-world-x','4.000');
- await page.getByTestId('ground-select-venn').click();
- await page.getByTestId('ground-squad-board').locator('[data-cell-id="3,5"]')
-  .click({button:'right'});
  await expect(venn).toHaveAttribute('data-grid-x','3',{timeout:10000});
+ await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
  await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:10000});
  // Returning to the vacated original tile must face the other way.
  await page.getByTestId('ground-squad-board').locator('[data-cell-id="4,5"]')

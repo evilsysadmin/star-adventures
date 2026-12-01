@@ -21,6 +21,7 @@ import { OFFICERS } from '../../../src/crew.mjs';
 import { orderGroundOfficersByDepth } from '../../../src/groundIsoDepth.mjs';
 import { groundFogOfWar, groundVisionCells } from '../../../src/groundFogOfWar.mjs';
 import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.mjs';
+import { groundContextAction } from '../../../src/groundContextAction.mjs';
 import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
 import type { GroundSnapshot } from '../groundSquadSession';
 import { isSelectionDrag, selectOfficer, selectOfficerRectangle } from '../../../src/tacticalSelection.mjs';
@@ -387,6 +388,28 @@ export function GroundSquadSelection({
   const probeAtHand=stationAtHand(scene.objects.find(object=>object.id==='probe'&&object.type==='station'));
   const reliefAtHand=stationAtHand(scene.objects.find(object=>object.id==='relief-point'&&object.type==='station'));
   const perimeterAtHand=stationAtHand(scene.objects.find(object=>object.id==='perimeter-uplink'&&object.type==='station'));
+  type StationOrder='inspect-probe'|'assist-civilians'|'perimeter-contact';
+  const orderAtHand=(order:StationOrder)=>order==='inspect-probe'?probeAtHand
+    :order==='assist-civilians'?reliefAtHand:perimeterAtHand;
+  // The single canonical path for station orders: the toolbar buttons and
+  // the contextual click both call it, so mission effects never diverge.
+  const runStationOrder=(order:StationOrder)=>{
+    if(disabled||!selectedUnit||!orderAtHand(order))return false;
+    if(order==='inspect-probe'){setLastNotice('science');setScienceNotice(onInspectProbe(selectedUnit.id));}
+    else if(order==='assist-civilians'){setLastNotice('medical');setMedicalNotice(onAssistCivilians(selectedUnit.id));}
+    else{setLastNotice('perimeter');setPerimeterNotice(onPerimeterContact(selectedUnit.id));}
+    return true;
+  };
+  // Clicking a distant station walks the officer to its nearest free side
+  // and performs the order on arrival (after the walk animation settles).
+  const [pendingOrder,setPendingOrder]=useState<{officerId:string;order:StationOrder}|null>(null);
+  useEffect(()=>{
+    if(!pendingOrder)return;
+    if(!selectedUnit||selectedUnit.id!==pendingOrder.officerId){setPendingOrder(null);return;}
+    if(walking||!orderAtHand(pendingOrder.order))return;
+    setPendingOrder(null);
+    runStationOrder(pendingOrder.order);
+  });
   const [keyboardCell, setKeyboardCell] = useState<Point>(() => ({x:position.x,y:position.y}));
   const [marquee, setMarquee] = useState<{ start: Point; end: Point } | null>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -441,9 +464,10 @@ export function GroundSquadSelection({
     return Math.abs(x-nearX)<.09&&Math.abs(y-nearY)<.09
       ? {x:nearX,y:nearY} : {x,y};
   };
-  const requestMove = (tileId: string | null, exact?:Point|null, queue=false) => {
-    if (!tileId || disabled) return;
+  const requestMove = (tileId: string | null, exact?:Point|null, queue=false): boolean => {
+    if (!tileId || disabled) return false;
     setLastNotice('move');
+    setPendingOrder(null);
     setMoveMode(false);
     setQueueFor(null);
     const append=realtime&&(queue||queueFor!==null);
@@ -451,25 +475,25 @@ export function GroundSquadSelection({
        (selected.length!==queueFor.length||selected.some((id,i)=>id!==queueFor[i]))){
       setOrderedIds([]);
       setMoveNotice('La selección ha cambiado. Las rutas actuales se conservan.');
-      return;
+      return false;
     }
     setOrderedIds([]);
     if (!selected.length) {
       setMoveNotice('Selecciona uno o varios oficiales antes de marchar.');
-      return;
+      return false;
     }
     const [x,y] = tileId.split(',').map(Number);
     if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y) || blocked.has(tileId) ||
         scene.objects.some(object => object.x === x && object.y === y)) {
       setMoveNotice('Casilla bloqueada u ocupada; el equipo no se mueve.');
-      return;
+      return false;
     }
     const destination=realtime&&exact?exact:{x,y};
     if((!realtime && selected.length===squad.length && allowWholeMove &&
         x===position.x && y===position.y) ||
         (!append&&selected.length===1&&selectedUnit&&
          Math.hypot(selectedUnit.gridX-destination.x,selectedUnit.gridY-destination.y)<.025)){
-      setMoveNotice('La selección ya está en ese punto.');return;
+      setMoveNotice('La selección ya está en ese punto.');return false;
     }
     const outcome=onMove(destination,[...selected],append);
     const success = typeof outcome==='boolean' ? outcome : outcome.moved;
@@ -495,6 +519,7 @@ export function GroundSquadSelection({
       (realtime?groundMoveTargetLabel(destination,selected.length):x+':'+y) :
       append?'No se pudo añadir el destino; se conserva la ruta anterior.':
       'No existe una formación segura: casilla ocupada o destino bloqueado.');
+    return success;
   };
   const onBoardKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
     if (disabled || !moveMode || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -559,6 +584,46 @@ export function GroundSquadSelection({
         (moveMode||directTouchOrder) && start.tile) {
       requestMove(start.tile,realtime?pickFreePoint(event.clientX,event.clientY):null);
       return;
+    }
+    // Away Team default order: with crew selected, the clicked cell decides.
+    // Free floor moves, a station is used (or approached, then used), a wall
+    // is refused without dropping the selection. Officers still select, a
+    // marquee still selects, Shift still edits the selection.
+    if (!start.dragged && !isSelectionDrag(start.start, end) && !start.additive) {
+      // Station art is tall, so its own base cell is often hidden behind it:
+      // its wayfinding plaque is the natural click target for that station.
+      // Only discovered stations count; unknown cells disclose nothing.
+      const knownObjects=scene.objects.filter(object=>
+        displayedFog.explored.has(object.x+','+object.y));
+      const plaqueHit=start.target?null:knownObjects.find(object=>{
+        const face=svg.current?.querySelector('[data-testid="ground-waypoint-metal-face-'+object.id+'"]');
+        if(!face)return false;
+        const r=face.getBoundingClientRect();
+        return r.width>0&&end.x>=r.left&&end.x<=r.right&&end.y>=r.top&&end.y<=r.bottom;
+      });
+      const action=groundContextAction({
+        cell:plaqueHit?plaqueHit.x+','+plaqueHit.y:start.tile,onOfficer:!!start.target,
+        selectedCount:selected.length,
+        officer:selectedUnit?{x:selectedUnit.gridX,y:selectedUnit.gridY}:null,
+        objects:knownObjects,blocked,width:scene.width,height:scene.height});
+      if(action.kind==='move'){
+        requestMove(action.cell as string,realtime?pickFreePoint(event.clientX,event.clientY):null);
+        return;
+      }
+      if(action.kind==='blocked'){
+        setLastNotice('move');
+        setMoveNotice('Casilla bloqueada u ocupada; el equipo no se mueve.');
+        return;
+      }
+      if(action.kind==='use'&&runStationOrder(action.order as StationOrder))return;
+      if(action.kind==='use'||action.kind==='approach'){
+        const moved=action.kind==='approach'
+          ? requestMove(action.cell as string,null)
+          : false;
+        if(moved&&action.order&&selectedUnit)
+          setPendingOrder({officerId:selectedUnit.id,order:action.order as StationOrder});
+        return;
+      }
     }
     if (start.dragged || isSelectionDrag(start.start, end))
       setSelected(previous => selectOfficerRectangle(roster, previous, start.start, end, start.additive));
@@ -1029,22 +1094,14 @@ export function GroundSquadSelection({
         disabled={disabled || !probeAtHand}
         aria-label={'Investigar sonda ' + (probeAtHand ? 'con ' + selectedUnit?.name : '· requiere proximidad')}
         title={probeAtHand ? 'Investigar con el oficial seleccionado' : 'Requiere un oficial adyacente a la sonda'}
-        onClick={() => {
-          if (!probeAtHand || !selectedUnit) return;
-          setLastNotice('science');
-          setScienceNotice(onInspectProbe(selectedUnit.id));
-        }}>
+        onClick={() => { runStationOrder('inspect-probe'); }}>
         Sonda
       </button>
       <button type="button" data-testid="ground-assist-civilians"
         disabled={disabled || !reliefAtHand}
         aria-label={'Atender civiles ' + (reliefAtHand ? 'con ' + selectedUnit?.name : '· requiere proximidad')}
         title={reliefAtHand ? 'Atender civiles con el oficial seleccionado' : 'Requiere un oficial adyacente al puesto de socorro'}
-        onClick={() => {
-          if (!reliefAtHand || !selectedUnit) return;
-          setLastNotice('medical');
-          setMedicalNotice(onAssistCivilians(selectedUnit.id));
-        }}>
+        onClick={() => { runStationOrder('assist-civilians'); }}>
         Civiles
       </button>
       {/* A sixth command only materializes when a *single* selected officer
@@ -1054,10 +1111,7 @@ export function GroundSquadSelection({
         data-testid="ground-perimeter-contact" disabled={disabled}
         aria-label={'Establecer contacto en la baliza con ' + selectedUnit.name}
         title="Abrir el encuentro táctico opcional desde este oficial"
-        onClick={() => {
-          setLastNotice('perimeter');
-          setPerimeterNotice(onPerimeterContact(selectedUnit.id));
-        }}>Baliza</button>}
+        onClick={() => { runStationOrder('perimeter-contact'); }}>Baliza</button>}
     </div>
     <div className="ground-squad-event-strip" aria-label="Estado del equipo y órdenes">
     <p className="ground-squad-status" data-testid="ground-selection-status" role="status">
@@ -1106,13 +1160,13 @@ export function GroundSquadSelection({
         Explorar K-47 exterior · mapa grande 32×20 (beta)
       </button>}
       <p className="ground-squad-help">{realtime
-        ? 'Beta: en móvil toca terreno libre para ordenar al oficial o equipo seleccionado. «Añadir destino» prepara una única orden encadenada para la selección. En escritorio, clic derecho o Mover. Shift + clic derecho o Shift + Enter en modo Mover añade un destino si las rutas son compatibles. Los compañeros reservan sus rutas. Volver al clásico descarta el recorrido de prueba.'
+        ? 'Beta: toca o haz clic en terreno libre para ordenar al oficial o equipo seleccionado. «Añadir destino» prepara una única orden encadenada para la selección. Shift + clic derecho o Shift + Enter en modo Mover añade un destino si las rutas son compatibles. Los compañeros reservan sus rutas. Volver al clásico descarta el recorrido de prueba.'
         : 'El modo clásico conserva el movimiento por casillas. La beta opcional permite que hasta tres oficiales avancen simultáneamente, sin alterar este historial.'}</p>
-      <p className="ground-squad-help">Clic, Shift+clic o arrastrar para seleccionar.
+      <p className="ground-squad-help">Clic en un oficial, Shift+clic o arrastrar para seleccionar.
       En móvil, activa «Sumar» y toca los nombres para crear un grupo.
-      Clic derecho en el suelo: mueve un oficial o una formación de varios,
-      sin apilar compañeros ni atravesar obstáculos.
-      En móvil clásico, «Mover selección» y tocar destino; en la beta, toca terreno libre directamente. Con teclado, «Mover», flechas y Enter.
+      Con la selección hecha, la casilla decide la orden: suelo libre, mover;
+      una estación (o su placa), usarla, acercándose primero si hace falta.
+      El clic derecho también mueve. Con teclado, «Mover», flechas y Enter.
       La niebla negra indica terreno desconocido; el terreno gris oscuro es un recuerdo
       y solo las casillas iluminadas están a la vista del equipo.
       La sonda científica y el puesto de socorro admiten acciones del oficial adyacente,
