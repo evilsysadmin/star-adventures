@@ -93,11 +93,12 @@ for(const width of [360,390,430,1280,1757]){
     expect(layout.dock.bottom).toBeLessThanOrEqual(height);
     expect(layout.rail.top).toBeGreaterThanOrEqual(0);
     if(width>700){
-      // Desktop is now an actual command frame: three readable portraits
+      // Desktop is an actual command frame: three readable portraits
       // down the left; a two-row order console and status docked alongside.
-      expect(layout.rail.width).toBeLessThanOrEqual(175);
-      expect(layout.rail.height).toBeGreaterThan(390);
-      expect(layout.rail.height).toBeLessThan(550);
+      // Compact Away Team-style column: three small portraits, not tall cards.
+      expect(layout.rail.width).toBeLessThanOrEqual(135);
+      expect(layout.rail.height).toBeGreaterThan(280);
+      expect(layout.rail.height).toBeLessThan(400);
       expect(layout.dock.height).toBeGreaterThan(100);
       expect(layout.dock.height).toBeLessThan(155);
       expect(layout.dock.width).toBeLessThan(440);
