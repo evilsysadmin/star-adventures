@@ -1,4 +1,5 @@
 import world from '../../../content/scenes/meridian.json';
+import {groundPavingTones,groundSlabJoints} from '../groundPaving';
 
 // First connected interior footprint. The visual bay only covers real
 // walkable cells from the authored scene: it cannot invent walls, stations,
@@ -87,10 +88,18 @@ export function GroundRescueBayDeck({explored,visible,layer='full'}:Vision & {
     {layer!=='overlay'&&<g data-testid="ground-bay-continuous-floor">
       {room.filter(p=>explored.has(id(p.x,p.y))).map(p=>{
         const k=id(p.x,p.y),current=visible.has(k);
-        return <path key={k} data-testid={'ground-bay-floor-'+k}
-          data-fog={current?'visible':'remembered'}
-          d={polygon(p)} fill="url(#ground-bay-deck-gradient)"
-          opacity={current?1:.33}/>;
+        const c=at(p.x,p.y),tones=groundPavingTones(p.x,p.y);
+        return <g key={k} opacity={current?1:.33}>
+          <path data-testid={'ground-bay-floor-'+k}
+            data-fog={current?'visible':'remembered'}
+            d={polygon(p)} fill="url(#ground-bay-deck-gradient)"/>
+          <g transform={'translate('+c.x+' '+c.y+')'}>
+            <path d={tones.light} fill="#b7bea6" opacity=".10"/>
+            <path d={tones.dark} fill="#14252a" opacity=".16"/>
+            <path d={groundSlabJoints} fill="none" stroke="#142629"
+              strokeWidth="1.1" opacity=".30"/>
+          </g>
+        </g>;
       })}
     </g>}
     {/* A single large room-scale hatch, visibly spanning four canonical
