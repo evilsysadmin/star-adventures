@@ -99,10 +99,12 @@ for(const width of [360,390,430,1280,1757]){
       expect(layout.rail.width).toBeLessThanOrEqual(135);
       expect(layout.rail.height).toBeGreaterThan(280);
       expect(layout.rail.height).toBeLessThan(400);
-      expect(layout.dock.height).toBeGreaterThan(100);
-      expect(layout.dock.height).toBeLessThan(155);
-      expect(layout.dock.width).toBeLessThan(440);
-      expect(layout.status.top).toBeGreaterThanOrEqual(layout.dock.top-5);
+      // One low command strip along the bottom edge (Away Team direction).
+      expect(layout.dock.height).toBeGreaterThan(44);
+      expect(layout.dock.height).toBeLessThan(80);
+      expect(layout.dock.width).toBeLessThan(450);
+      // The taller status receipt shares the low command strip's baseline.
+      expect(Math.abs(layout.status.bottom-layout.dock.bottom)).toBeLessThan(8);
       expect(layout.status.left).toBeGreaterThan(layout.dock.right+10);
       expect(layout.status.bottom).toBeLessThanOrEqual(height);
       expect(layout.help.top).toBeGreaterThanOrEqual(layout.rail.bottom);
