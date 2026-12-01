@@ -301,3 +301,6 @@
     transition:none;
   }
 }
+/* Hover feedback for the selected crew's default order. */
+[data-testid=ground-squad-board][data-hover-action=allowed]{cursor:pointer}
+[data-testid=ground-squad-board][data-hover-action=blocked]{cursor:not-allowed}

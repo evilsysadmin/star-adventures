@@ -79,13 +79,15 @@ const sceneTiles = Array.from({ length: scene.height }, (_, y) =>
   Array.from({ length: scene.width }, (_, x) => ({ x, y, key: x + ',' + y }))).flat();
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
 }: {
   squad: Officer[];
   position: { x: number; y: number };
   officers: Array<{id: string; x: number; y: number; heading: string; route?: readonly Point[]}>;
   snapshot: GroundSnapshot;
   onMove: (target: Point, selection: string[], append?:boolean) => GroundMoveResult;
+  // Dry run of onMove (same rules, nothing committed) for hover feedback.
+  previewMove?: (target: Point, selection: string[]) => {ok:boolean;paths:Point[][]};
   onInspectProbe: (officerId: string) => string;
   onAssistCivilians: (officerId: string) => string;
   onPerimeterContact: (officerId: string) => string;
@@ -560,7 +562,54 @@ export function GroundSquadSelection({
     event.currentTarget.setPointerCapture(event.pointerId);
     event.preventDefault();
   };
+  // One rule for click AND hover, so the preview always matches the order.
+  // Station art is tall, so its own base cell is often hidden behind it:
+  // its wayfinding plaque is the natural target for that station. Only
+  // discovered stations count; unknown cells disclose nothing.
+  const contextActionAt=(tileId:string|null,point:Point,onOfficer:boolean)=>{
+    const knownObjects=scene.objects.filter(object=>
+      displayedFog.explored.has(object.x+','+object.y));
+    const plaqueHit=onOfficer?null:knownObjects.find(object=>{
+      const face=svg.current?.querySelector('[data-testid="ground-waypoint-metal-face-'+object.id+'"]');
+      if(!face)return false;
+      const r=face.getBoundingClientRect();
+      return r.width>0&&point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom;
+    });
+    return groundContextAction({
+      cell:plaqueHit?plaqueHit.x+','+plaqueHit.y:tileId,onOfficer,
+      selectedCount:selected.length,
+      officer:selectedUnit?{x:selectedUnit.gridX,y:selectedUnit.gridY}:null,
+      objects:knownObjects,blocked,width:scene.width,height:scene.height});
+  };
+  const [hover,setHover]=useState<{kind:string;cell:string|null;station:string|null}|null>(null);
+  // Hover feedback for the selected crew: the planned route and target in
+  // green when the order is possible, the target in red when it is not.
+  // Computed by the SAME dry-run rules as the click; never commits.
+  const unitsKey=units.map(unit=>unit.id+':'+unit.gridX.toFixed(2)+':'+unit.gridY.toFixed(2)).join('|');
+  const hoverPreview=useMemo(()=>{
+    if(!hover||disabled||!selected.length)return null;
+    const station=hover.station?scene.objects.find(object=>object.id===hover.station)??null:null;
+    const stationCell=station?station.x+','+station.y:null;
+    if(hover.kind==='blocked')return {ok:false,target:hover.cell,stationCell:null,paths:[] as Point[][]};
+    if(hover.kind==='use')return {ok:true,target:null,stationCell,paths:[] as Point[][]};
+    if((hover.kind==='move'||hover.kind==='approach')&&hover.cell&&previewMove){
+      const [x,y]=hover.cell.split(',').map(Number);
+      const result=previewMove({x,y},[...selected]);
+      return {ok:result.ok,target:hover.cell,stationCell,paths:result.ok?result.paths:[]};
+    }
+    return null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[hover,disabled,selected.join(','),unitsKey,previewMove]);
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    if (!gesture.current && event.pointerType==='mouse' && !disabled) {
+      const onOfficer=!!(event.target as Element).closest('[data-officer-id]');
+      const action=contextActionAt(pickGroundCell(event.clientX,event.clientY),
+        {x:event.clientX,y:event.clientY},onOfficer);
+      const next=action.kind==='select'?null:{kind:action.kind,
+        cell:'cell' in action?action.cell as string:null,
+        station:'station' in action?action.station as string:null};
+      setHover(prev=>prev?.kind===next?.kind&&prev?.cell===next?.cell&&prev?.station===next?.station?prev:next);
+    }
     if (!gesture.current || gesture.current.pointerId !== event.pointerId) return;
     const end = { x: event.clientX, y: event.clientY };
     gesture.current.dragged ||= isSelectionDrag(gesture.current.start, end);
@@ -590,22 +639,7 @@ export function GroundSquadSelection({
     // is refused without dropping the selection. Officers still select, a
     // marquee still selects, Shift still edits the selection.
     if (!start.dragged && !isSelectionDrag(start.start, end) && !start.additive) {
-      // Station art is tall, so its own base cell is often hidden behind it:
-      // its wayfinding plaque is the natural click target for that station.
-      // Only discovered stations count; unknown cells disclose nothing.
-      const knownObjects=scene.objects.filter(object=>
-        displayedFog.explored.has(object.x+','+object.y));
-      const plaqueHit=start.target?null:knownObjects.find(object=>{
-        const face=svg.current?.querySelector('[data-testid="ground-waypoint-metal-face-'+object.id+'"]');
-        if(!face)return false;
-        const r=face.getBoundingClientRect();
-        return r.width>0&&end.x>=r.left&&end.x<=r.right&&end.y>=r.top&&end.y<=r.bottom;
-      });
-      const action=groundContextAction({
-        cell:plaqueHit?plaqueHit.x+','+plaqueHit.y:start.tile,onOfficer:!!start.target,
-        selectedCount:selected.length,
-        officer:selectedUnit?{x:selectedUnit.gridX,y:selectedUnit.gridY}:null,
-        objects:knownObjects,blocked,width:scene.width,height:scene.height});
+      const action=contextActionAt(start.tile,end,!!start.target);
       if(action.kind==='move'){
         requestMove(action.cell as string,realtime?pickFreePoint(event.clientX,event.clientY):null);
         return;
@@ -681,7 +715,9 @@ export function GroundSquadSelection({
         aria-label="Vista elevada del puesto planetario, con los tres oficiales desplegados"
         onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={onPointerUp} onPointerCancel={cancelGesture}
-        onLostPointerCapture={cancelGesture} onContextMenu={event => {
+        onLostPointerCapture={cancelGesture} onPointerLeave={()=>setHover(null)}
+        data-hover-action={hoverPreview?(hoverPreview.ok?'allowed':'blocked'):undefined}
+        onContextMenu={event => {
           event.preventDefault();
           if(realtime&&event.shiftKey)return;
           requestMove(pickGroundCell(event.clientX,event.clientY),
@@ -896,6 +932,22 @@ export function GroundSquadSelection({
                 fill="#142e38" stroke={signature.color} strokeWidth="2"/>}
             </g>;
           })}
+        </g>}
+        {hoverPreview && <g data-testid="ground-move-preview" pointerEvents="none" aria-hidden="true"
+          data-preview={hoverPreview.ok?'allowed':'blocked'}>
+          {hoverPreview.paths.map((path,index)=><polyline key={index}
+            data-testid="ground-move-preview-path"
+            points={path.map(point=>{const p=tile(point.x,point.y);return p.x+','+p.y;}).join(' ')}
+            fill="none" stroke="#7ce8a4" strokeWidth="3" strokeDasharray="6 5"
+            strokeLinecap="round" strokeLinejoin="round" opacity=".9"/>)}
+          {hoverPreview.target&&(()=>{const [x,y]=hoverPreview.target.split(',').map(Number);
+            return <polygon data-testid="ground-move-preview-target" points={tileShape(x,y)}
+              fill={hoverPreview.ok?'#5fd88f':'#ff5a4f'} fillOpacity=".3"
+              stroke={hoverPreview.ok?'#9cf5bf':'#ff8a80'} strokeWidth="2.5"/>;})()}
+          {hoverPreview.stationCell&&(()=>{const [x,y]=hoverPreview.stationCell.split(',').map(Number);
+            return <polygon data-testid="ground-move-preview-station" points={tileShape(x,y)}
+              fill="none" stroke={hoverPreview.ok?'#9cf5bf':'#ff8a80'} strokeWidth="2.5"
+              strokeDasharray="5 4"/>;})()}
         </g>}
         {moveMode && <polygon data-testid="ground-keyboard-destination" points={tileShape(keyboardCell.x,keyboardCell.y)}
           fill="#e8d7a4" fillOpacity=".16" stroke="#e8ca82" strokeWidth="3" strokeDasharray="7 4"

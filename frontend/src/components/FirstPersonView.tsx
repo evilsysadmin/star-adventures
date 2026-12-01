@@ -580,6 +580,35 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       return false;
     }
   }, [paused, showSquad, moveWholeSquad, squadKey]);
+  // Dry run of moveSelected: identical rules, nothing committed or saved.
+  const previewSelected = useCallback((destination: {x:number;y:number}, selection: string[]):
+    {ok:boolean;paths:Array<Array<{x:number;y:number}>>} => {
+    const none = {ok:false,paths:[]};
+    if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending) return none;
+    const current = groundRef.current;
+    if (!current || !matchesGroundAnchor(current, stateRef.current, squadIds)) return none;
+    if (!selection.length || selection.length > squadIds.length) return none;
+    try {
+      if (selection.length === squadIds.length && current.commands.length === 0) {
+        const commands = planGroundSquadRoute(world, stateRef.current, destination);
+        if (!commands || commands.length === 0) return none;
+        let next = stateRef.current;
+        for (const type of commands as Command[]) {
+          const result = applyExploration(world, next, { type });
+          if (!result || result.event.type === 'blocked') return none;
+          next = result.state;
+        }
+        return {ok:true,paths:[]};
+      }
+      if (selection.length === 1) {
+        const moved = moveGroundOfficer(world, squadIds, current, selection[0], destination);
+        const start = groundOfficers(world, squadIds, current).find(officer => officer.id === selection[0]);
+        return moved.moved && start
+          ? {ok:true,paths:[[{x:start.x,y:start.y},...moved.route]]} : none;
+      }
+      return {ok:moveGroundFormation(world, squadIds, current, selection, destination).moved,paths:[]};
+    } catch { return none; }
+  }, [paused, showSquad, squadKey]);
   const useGroundStation = useCallback((officerId: string, stationId: 'probe' | 'relief-point' | 'perimeter-uplink'): string => {
     if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending)
       return 'Interacción no disponible durante esta operación.';
@@ -669,6 +698,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                   ...officer,heading:'N',
                 })) : groundOfficers(world, squadIds, groundSnapshot)}
                 snapshot={groundSnapshot} onMove={realtime.state?realtime.order:moveSelected}
+                previewMove={realtime.state?realtime.preview:previewSelected}
                 realtime={!!realtime.state} realtimeFog={realtime.vision}
                 realtimeMovingIds={realtime.state?.motion.officers
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}

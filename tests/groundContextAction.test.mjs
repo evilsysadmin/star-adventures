@@ -23,7 +23,7 @@ test('free floor with a selection moves directly, without a Mover mode', () => {
 });
 
 test('a wall is refused instead of clearing the selection', () => {
-  assert.deepEqual(groundContextAction({ ...base, cell: '4,4' }), { kind: 'blocked' });
+  assert.deepEqual(groundContextAction({ ...base, cell: '4,4' }), { kind: 'blocked', cell: '4,4' });
 });
 
 test('an adjacent officer uses the station on the first click', () => {
