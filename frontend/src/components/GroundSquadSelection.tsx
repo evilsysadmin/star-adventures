@@ -1,5 +1,6 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
+import { pushEscapeLayer } from '../escapeLayer';
 import world from '../../../content/scenes/meridian.json';
 import r2Assets from '../assets/r2-assets-manifest.json';
 import { GroundPlanetBackdrop, GroundWildSectorScenery } from './GroundOutpostScenery';
@@ -582,24 +583,49 @@ export function GroundSquadSelection({
       objects:knownObjects,blocked,width:scene.width,height:scene.height});
   };
   const [hover,setHover]=useState<{kind:string;cell:string|null;station:string|null}|null>(null);
+  const [planned,setPlanned]=useState<{key:string;kind:string;cell:string|null;station:string|null;
+    order:string|null;exact:Point|null}|null>(null);
+  // A changed selection or a disabled board drops any planned order.
+  const selectionKey=selected.join(',');
+  useEffect(()=>{setPlanned(null);},[selectionKey,disabled]);
+  // Esc cancels a planned order (or an armed «Mover») before pausing.
+  const plannedRef=useRef(planned);plannedRef.current=planned;
+  const moveModeRef=useRef(moveMode);moveModeRef.current=moveMode;
+  useEffect(()=>pushEscapeLayer(()=>{
+    if(!plannedRef.current&&!moveModeRef.current)return false;
+    setPlanned(null);setMoveMode(false);
+    setLastNotice('move');setMoveNotice('Orden cancelada.');
+    return true;
+  }),[]);
   // Hover feedback for the selected crew: the planned route and target in
   // green when the order is possible, the target in red when it is not.
   // Computed by the SAME dry-run rules as the click; never commits.
   const unitsKey=units.map(unit=>unit.id+':'+unit.gridX.toFixed(2)+':'+unit.gridY.toFixed(2)).join('|');
+  const shown=planned??hover;
+  const ORDER_LABELS:Record<string,string>={'inspect-probe':'Investigar',
+    'assist-civilians':'Atender civiles','perimeter-contact':'Establecer contacto'};
   const hoverPreview=useMemo(()=>{
-    if(!hover||disabled||!selected.length)return null;
-    const station=hover.station?scene.objects.find(object=>object.id===hover.station)??null:null;
+    if(!shown||disabled||!selected.length)return null;
+    const mode=planned?'planned':'hover';
+    const order=planned?.order??null;
+    const station=shown.station?scene.objects.find(object=>object.id===shown.station)??null:null;
     const stationCell=station?station.x+','+station.y:null;
-    if(hover.kind==='blocked')return {ok:false,target:hover.cell,stationCell:null,paths:[] as Point[][]};
-    if(hover.kind==='use')return {ok:true,target:null,stationCell,paths:[] as Point[][]};
-    if((hover.kind==='move'||hover.kind==='approach')&&hover.cell&&previewMove){
-      const [x,y]=hover.cell.split(',').map(Number);
+    const labelFor=(ok:boolean)=>!ok?(shown.kind==='blocked'?'Bloqueado':'Sin ruta')
+      :shown.kind==='move'?'Mover':order?ORDER_LABELS[order]??'Usar'
+      :shown.kind==='use'?'Usar':'Acercarse';
+    if(shown.kind==='blocked')return {mode,ok:false,target:shown.cell,stationCell:null,
+      paths:[] as Point[][],label:labelFor(false),anchor:shown.cell};
+    if(shown.kind==='use')return {mode,ok:true,target:null,stationCell,paths:[] as Point[][],
+      label:labelFor(true),anchor:stationCell};
+    if((shown.kind==='move'||shown.kind==='approach')&&shown.cell&&previewMove){
+      const [x,y]=shown.cell.split(',').map(Number);
       const result=previewMove({x,y},[...selected]);
-      return {ok:result.ok,target:hover.cell,stationCell,paths:result.ok?result.paths:[]};
+      return {mode,ok:result.ok,target:shown.cell,stationCell,paths:result.ok?result.paths:[],
+        label:labelFor(result.ok),anchor:stationCell??shown.cell};
     }
     return null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[hover,disabled,selected.join(','),unitsKey,previewMove]);
+  },[shown,planned,disabled,selectionKey,unitsKey,previewMove]);
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (!gesture.current && event.pointerType==='mouse' && !disabled) {
       const onOfficer=!!(event.target as Element).closest('[data-officer-id]');
@@ -627,10 +653,9 @@ export function GroundSquadSelection({
     // One genuine touch on empty terrain issues the real continuous order,
     // without the extra Mover tap. Officer taps still select, marquee drags
     // still select, and desktop mouse/classic movement remain unchanged.
-    const directTouchOrder=realtime&&compact&&event.pointerType==='touch'&&
-      !start.target&&!!start.tile;
+    // An armed «Mover» (keyboard/assistive path, queue) still orders at once.
     if (!start.dragged && !isSelectionDrag(start.start, end) &&
-        (moveMode||directTouchOrder) && start.tile) {
+        moveMode && start.tile) {
       requestMove(start.tile,realtime?pickFreePoint(event.clientX,event.clientY):null);
       return;
     }
@@ -640,6 +665,30 @@ export function GroundSquadSelection({
     // marquee still selects, Shift still edits the selection.
     if (!start.dragged && !isSelectionDrag(start.start, end) && !start.additive) {
       const action=contextActionAt(start.tile,end,!!start.target);
+      // Plan first, confirm second (Away Team): the first click/tap shows
+      // the route and what will happen there; another click/tap on the same
+      // shown target executes it; a different target re-plans; Esc cancels.
+      if(action.kind!=='select'){
+        const cell='cell' in action?action.cell as string:null;
+        const station='station' in action?action.station as string:null;
+        const key=action.kind+'|'+cell+'|'+station;
+        if(planned?.key!==key){
+          setPlanned({key,kind:action.kind,cell,station,
+            order:'order' in action?action.order as string|null:null,
+            exact:realtime?pickFreePoint(event.clientX,event.clientY):null});
+          setLastNotice('move');
+          setMoveNotice(action.kind==='blocked'
+            ? 'Casilla bloqueada u ocupada; elige otro destino.'
+            : 'Orden prevista. Toca o haz clic otra vez para confirmar; Esc cancela.');
+          return;
+        }
+        const exact=planned.exact;
+        setPlanned(null);
+        if(action.kind==='move'){
+          requestMove(action.cell as string,realtime?exact:null);
+          return;
+        }
+      }
       if(action.kind==='move'){
         requestMove(action.cell as string,realtime?pickFreePoint(event.clientX,event.clientY):null);
         return;
@@ -934,7 +983,7 @@ export function GroundSquadSelection({
           })}
         </g>}
         {hoverPreview && <g data-testid="ground-move-preview" pointerEvents="none" aria-hidden="true"
-          data-preview={hoverPreview.ok?'allowed':'blocked'}>
+          data-preview={hoverPreview.ok?'allowed':'blocked'} data-preview-mode={hoverPreview.mode}>
           {hoverPreview.paths.map((path,index)=><polyline key={index}
             data-testid="ground-move-preview-path"
             points={path.map(point=>{const p=tile(point.x,point.y);return p.x+','+p.y;}).join(' ')}
@@ -948,6 +997,14 @@ export function GroundSquadSelection({
             return <polygon data-testid="ground-move-preview-station" points={tileShape(x,y)}
               fill="none" stroke={hoverPreview.ok?'#9cf5bf':'#ff8a80'} strokeWidth="2.5"
               strokeDasharray="5 4"/>;})()}
+          {hoverPreview.anchor&&(()=>{const [x,y]=hoverPreview.anchor.split(',').map(Number);
+            const p=tile(x,y),w=Math.max(52,hoverPreview.label.length*6.6+16);
+            return <g data-testid="ground-move-preview-label" transform={'translate('+p.x+' '+(p.y-30)+')'}>
+              <rect x={-w/2} y="-11" width={w} height="17" rx="4" fill="#0b1e2a" fillOpacity=".92"
+                stroke={hoverPreview.ok?'#9cf5bf':'#ff8a80'} strokeWidth="1.2"/>
+              <text y="1" textAnchor="middle" className="ground-move-preview-text"
+                fill={hoverPreview.ok?'#c9f9db':'#ffc2bd'}>{hoverPreview.label}</text>
+            </g>;})()}
         </g>}
         {moveMode && <polygon data-testid="ground-keyboard-destination" points={tileShape(keyboardCell.x,keyboardCell.y)}
           fill="#e8d7a4" fillOpacity=".16" stroke="#e8ca82" strokeWidth="3" strokeDasharray="7 4"

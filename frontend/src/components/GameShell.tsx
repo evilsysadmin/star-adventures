@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { consumeEscape } from '../escapeLayer';
 import { readGamePreferences, saveGamePreferences, type GamePreferences } from '../gamePreferences';
 import { localStorageOrNull } from '../session';
 import { playAcceptedTacticalShot, updateTacticalAudio } from '../isoTacticalShotAudio';
@@ -90,6 +91,8 @@ export function GameShell({ presentation: game, children, location, transportPen
       if (event.key !== 'Escape' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
       if (!modalOpen && transportPending) return;
       event.preventDefault(); event.stopImmediatePropagation();
+      // An in-game layer (planned ground order) cancels before pausing.
+      if (!modalOpen && !game.menu && !game.journalOpen && consumeEscape()) return;
       if (game.menu === 'options' || game.menu === 'audio') back();
       else if (game.menu) game.setMenu(null);
       else if (game.atTitle) return;
