@@ -100,3 +100,23 @@ test('pruned formation search returns exactly the exhaustive result, much faster
   assert.equal(compared,27);
   assert.ok(fast*3<slow,'pruned '+fast.toFixed(0)+' ms vs exhaustive '+slow.toFixed(0)+' ms');
 });
+
+test('formation walks replay each appended command with the authoritative route rule',async()=>{
+  const {groundSquadAppendedWalks}=await import('../src/groundSquadPositions.mjs');
+  let before=orderGroundOfficerMove(world,away,initial(),'dorn',{x:5,y:4}).snapshot;
+  const {snapshot:after}=orderGroundFormation(world,away,before,['venn','dorn','mira'],{x:3,y:5});
+  const walks=groundSquadAppendedWalks(world,away,before,after);
+  const startCells=Object.fromEntries(replayGroundSquadPositions(world,away,before).officers.map(o=>[o.id,o.x+','+o.y]));
+  const endCells=Object.fromEntries(replayGroundSquadPositions(world,away,after).officers.map(o=>[o.id,o.x+','+o.y]));
+  assert.ok(walks.length>=2);
+  for(const walk of walks){
+    assert.equal(walk.path[0].x+','+walk.path[0].y,startCells[walk.officerId]);
+    assert.equal(walk.path.at(-1).x+','+walk.path.at(-1).y,endCells[walk.officerId]);
+    for(let i=1;i<walk.path.length;i++)
+      assert.equal(Math.abs(walk.path[i].x-walk.path[i-1].x)+Math.abs(walk.path[i].y-walk.path[i-1].y),1);
+  }
+  // Officers that did not move have no walk.
+  for(const id of ['venn','dorn','mira'])
+    if(startCells[id]===endCells[id])assert.ok(!walks.some(w=>w.officerId===id));
+  assert.throws(()=>groundSquadAppendedWalks(world,away,after,before),TypeError);
+});
