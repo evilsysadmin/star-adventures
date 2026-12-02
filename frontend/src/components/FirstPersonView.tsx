@@ -441,6 +441,21 @@ const WAYPOINT_ORDERS: Record<WaypointCommand, string> = {
   'turn-right': 'GIRA A LA DERECHA ↷', use: 'E · INTERACTÚA',
 };
 
+// Presentation only: how each officer walks from one ground journal to the
+// regrouped one around a new anchor (shared by the move and its preview).
+function regroupWalks(ids: string[], before: GroundSnapshot | null, after: GroundSnapshot | null): GroundWalk[] {
+  const walks: GroundWalk[] = [];
+  if (!before || !after) return walks;
+  const from = groundOfficers(world, ids, before);
+  for (const officer of groundOfficers(world, ids, after)) {
+    const start = from.find(item => item.id === officer.id);
+    if (!start || (start.x === officer.x && start.y === officer.y)) continue;
+    const path = groundSurfaceCellPath(world, start, officer);
+    if (path && path.length > 1) walks.push({officerId: officer.id, path});
+  }
+  return walks;
+}
+
 export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: (() => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
   const [exploration, setExploration] = useState<ViewState>(() => initialState ?? startExploration(world));
   const [event, setEvent] = useState<ExplorationEvent | null>(null);
@@ -546,17 +561,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     if (relocated) persistGroundSnapshot(world, squadIds, relocated, localStorageOrNull());
     // Animation only: each officer walks the surface grid from where it
     // stood to its new place around the anchor (state is already final).
-    const walks: GroundWalk[] = [];
-    if (before && relocated) {
-      const from = groundOfficers(world, squadIds, before);
-      for (const officer of groundOfficers(world, squadIds, relocated)) {
-        const start = from.find(item => item.id === officer.id);
-        if (!start || (start.x === officer.x && start.y === officer.y)) continue;
-        const path = groundSurfaceCellPath(world, start, officer);
-        if (path && path.length > 1) walks.push({officerId: officer.id, path});
-      }
-    }
-    return {moved: true, walks};
+    return {moved: true, walks: regroupWalks(squadIds, before, relocated)};
   }, [paused, showSquad, onSpatialEvent, squadKey]);
 
   const moveSelected = useCallback((destination: {x:number;y:number}, selection: string[]) => {
@@ -608,7 +613,9 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
           if (!result || result.event.type === 'blocked') return none;
           next = result.state;
         }
-        return {ok:true,paths:[]};
+        // Same routes the confirmed order will animate.
+        return {ok:true,paths:regroupWalks(squadIds, current,
+          restoreGroundSnapshot(world, next, squadIds, null)).map(walk => walk.path)};
       }
       if (selection.length === 1) {
         const moved = moveGroundOfficer(world, squadIds, current, selection[0], destination);
@@ -616,7 +623,10 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
         return moved.moved && start
           ? {ok:true,paths:[[{x:start.x,y:start.y},...moved.route]]} : none;
       }
-      return {ok:moveGroundFormation(world, squadIds, current, selection, destination).moved,paths:[]};
+      const formation = moveGroundFormation(world, squadIds, current, selection, destination);
+      if (!formation.moved) return none;
+      return {ok:true,paths:groundAppendedWalks(world, squadIds, current, formation.snapshot)
+        .map(walk => walk.path)};
     } catch { return none; }
   }, [paused, showSquad, squadKey]);
   // Bulk reachability for the walkable-floor highlight, when the rules allow
