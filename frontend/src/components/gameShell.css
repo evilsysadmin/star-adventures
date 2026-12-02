@@ -1007,6 +1007,7 @@
   }
 }
 
+<<<<<<< HEAD
 
 /* Away Team HUD frame (desktop): during the planetary landing the world owns
    the screen. No web header band or floating location caption; the shell's
@@ -1015,10 +1016,19 @@
 @media(min-width:701px){
   .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar{
     min-height:0;padding:10px 14px;background:none;border:0;box-shadow:none;justify-content:flex-end;
+=======
+/* Away Team HUD frame (phones): one compact top row instead of a web header
+   band plus a second row. View toggles left, Diario / Combate / Menú right,
+   no title; the mission briefing tucks directly beneath that row. */
+@media(max-width:700px){
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar{
+    min-height:0;padding:6px 8px;background:none;border:0;box-shadow:none;justify-content:flex-end;
+>>>>>>> 570b528 (feat(away): one compact top HUD row on phones during the landing)
   }
   .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-identity{
     display:none;
   }
+<<<<<<< HEAD
   .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar nav{gap:6px}
   .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar button{
     min-height:32px;padding:5px 11px;font-size:11px;border-radius:4px;
@@ -1030,5 +1040,23 @@
   /* View toggles share the top HUD row, just left of the shell chips. */
   .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .firstperson-top{
     top:10px;justify-content:flex-end;min-height:32px;gap:6px;
+=======
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar nav{gap:4px}
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar button{
+    min-height:36px;padding:4px 9px;background:#0b1a22c4;box-shadow:0 2px 10px #0006;
+  }
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-poc-button small{
+    display:none;
+  }
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .firstperson-top{
+    top:6px;left:8px;right:auto;justify-content:flex-start;min-height:36px;max-width:none;
+  }
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .mission-transmission{
+    top:48px;
+  }
+  /* «Examinar mapa» docks just below the briefing, not ~60px lower. */
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-viewbar{
+    top:138px;
+>>>>>>> 570b528 (feat(away): one compact top HUD row on phones during the landing)
   }
 }
