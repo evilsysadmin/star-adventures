@@ -471,16 +471,23 @@ export function GroundSquadSelection({
     return ()=>window.removeEventListener('keydown',onKey);
   },[]);
   // Away Team-style hotkeys: 1..N select that officer alone, Shift+N adds
-  // or removes them from the selection. Same rule as the crew rail.
+  // or removes them from the selection, A selects the whole team (same
+  // rules as the crew rail and «Todos»).
   const hotkeyRef=useRef({disabled,squad});hotkeyRef.current={disabled,squad};
   useEffect(()=>{
     const onKey=(event:globalThis.KeyboardEvent)=>{
       if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
       const target=event.target as HTMLElement|null;
       if(target&&(target.isContentEditable||/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)))return;
+      const {disabled:off,squad:crew}=hotkeyRef.current;
+      if(event.code==='KeyA'&&!event.shiftKey){
+        if(off||!crew.length)return;
+        event.preventDefault();
+        setSelected(crew.map(officer=>officer.id));
+        return;
+      }
       const digit=/^Digit([1-9])$/.exec(event.code)?.[1];
       if(!digit)return;
-      const {disabled:off,squad:crew}=hotkeyRef.current;
       const officer=crew[Number(digit)-1];
       if(off||!officer)return;
       event.preventDefault();
@@ -1392,8 +1399,10 @@ export function GroundSquadSelection({
     </div>
     <div className="ground-squad-toolbar" aria-label="Órdenes del equipo">
       <button type="button" data-testid="ground-select-all" disabled={disabled}
-        aria-label="Todo el equipo" title="Seleccionar los tres oficiales"
-        onClick={() => setSelected(squad.map(officer => officer.id))}>Todos</button>
+        aria-label="Todo el equipo" aria-keyshortcuts="A" title="Seleccionar los tres oficiales (A)"
+        onClick={() => setSelected(squad.map(officer => officer.id))}>Todos<kbd
+          className="ground-squad-toolbar-hotkey" data-testid="ground-hotkey-all"
+          aria-hidden="true">A</kbd></button>
       <button type="button" data-testid="ground-selection-additive" disabled={disabled}
         aria-label="Añadir selección" title="Activar selección múltiple"
         aria-pressed={additiveRoster} onClick={() => setAdditiveRoster(value => !value)}>
