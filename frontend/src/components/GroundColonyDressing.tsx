@@ -48,9 +48,27 @@ const corridorRims=cells.filter(p=>p.x<9&&p.y<8&&!blocked.has(key(p.x,p.y)))
 type Vision={explored:ReadonlySet<string>;visible:ReadonlySet<string>};
 const fade=(visible:ReadonlySet<string>,id:string)=>visible.has(id)?1:.34;
 
+// Sunlight gain on the floor (1 = the old night-dark deck).
+export const GROUND_PLAZA_SUNLIGHT=1.6;
+
 export function GroundColonyFloor({explored,visible,separatePlatform=false}:
  Vision & {separatePlatform?:boolean}){
- return <g data-testid="ground-colony-floor" pointerEvents="none">
+ return <g data-testid="ground-colony-floor" pointerEvents="none"
+  filter="url(#ground-plaza-sunlit)" data-lighting="sunlit">
+  {/* Away Team look: a bright, sunlit paved plaza instead of a night-dark
+      deck. Applied to the FLOOR only (walls, stations, officers and fog
+      keep their own values), as an SVG filter so every browser renders it. */}
+  <defs>
+   <filter id="ground-plaza-sunlit" x="0" y="0" width="1" height="1"
+     colorInterpolationFilters="sRGB">
+    <feColorMatrix type="saturate" values=".78"/>
+    <feComponentTransfer>
+     <feFuncR type="linear" slope={GROUND_PLAZA_SUNLIGHT*1.04}/>
+     <feFuncG type="linear" slope={GROUND_PLAZA_SUNLIGHT}/>
+     <feFuncB type="linear" slope={GROUND_PLAZA_SUNLIGHT*.94}/>
+    </feComponentTransfer>
+   </filter>
+  </defs>
   {/* Long original north perimeter is entirely built on the real blocked
       wall row. It sits behind the real playable floor, all 3D shells,
       mission stations, officers and the authoritative fog mask. */}
