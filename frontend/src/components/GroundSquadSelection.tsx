@@ -11,6 +11,7 @@ import { GroundRescueBayDeck } from './GroundRescueBayDeck';
 import { groundSurfaceFrame, groundFollowCameraHeight, GROUND_FULL_SURFACE_HEIGHT, GROUND_OFFICER_ART_SCALE, GROUND_OFFICER_PLATES, GROUND_COMPACT_HUD_INSET } from '../groundSurfaceFrame';
 import { visibleGroundNameplates } from '../groundNameplateLayout';
 import { GroundArchiveVolume3D } from './GroundArchiveVolume3D';
+import { GroundCurbPlanters } from './GroundCurbPlanters';
 import { GroundCrewPortrait } from './GroundCrewPortrait';
 import { groundRealtimeMoveNotice, groundMoveTargetLabel } from '../groundMoveNotice';
 import { groundRoutePreviews } from '../groundRoutePreview';
@@ -933,6 +934,7 @@ export function GroundSquadSelection({
         <GroundArchiveVolume3D explored={displayedFog.explored} visible={displayedFog.visible} />
         <GroundColonyWalls explored={displayedFog.explored} visible={displayedFog.visible} />
         <GroundColonyFixtures explored={displayedFog.explored} visible={displayedFog.visible} />
+        <GroundCurbPlanters explored={displayedFog.explored} visible={displayedFog.visible} />
         <GroundWildSectorScenery explored={displayedFog.explored} visible={displayedFog.visible} />
         {/* One world-space material, rather than checkerboard colors per
             undiscovered tile. Fog is still derived ONLY from explored cells,
