@@ -312,3 +312,7 @@
   padding:0 3px;border-radius:3px;border:1px solid #c9b07a99;background:#07141bd9;
   color:#f1d396;font:700 10px/12px ui-monospace,monospace;text-align:center;pointer-events:none}
 @media (hover:none) and (pointer:coarse),(max-width:700px){.ground-squad-crew-hotkey{display:none}}
+/* Movement legibility: reachable floor for the selected officers. */
+.ground-walkable-area{fill:#19c99a;fill-opacity:.2;stroke:#3ff2c0;stroke-opacity:.9;stroke-width:1.4;
+  stroke-linejoin:round;vector-effect:non-scaling-stroke;
+  filter:drop-shadow(0 0 1.5px rgba(10,40,34,.85))}
