@@ -1006,3 +1006,29 @@
     max-height:min(186px,calc(100% - 180px));
   }
 }
+
+
+/* Away Team HUD frame (desktop): during the planetary landing the world owns
+   the screen. No web header band or floating location caption; the shell's
+   Diario / Combate / Menú stay as small translucent HUD chips top-right.
+   Bridge, classic exploration and phones keep their own layouts. */
+@media(min-width:701px){
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar{
+    min-height:0;padding:10px 14px;background:none;border:0;box-shadow:none;justify-content:flex-end;
+  }
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-identity{
+    display:none;
+  }
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar nav{gap:6px}
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar button{
+    min-height:32px;padding:5px 11px;font-size:11px;border-radius:4px;
+    background:#0b1a22b8;border-color:#a1bbc338;box-shadow:0 2px 10px #0006;
+  }
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .firstperson-name{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+  }
+  /* View toggles share the top HUD row, just left of the shell chips. */
+  .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .firstperson-top{
+    top:10px;justify-content:flex-end;min-height:32px;gap:6px;
+  }
+}
