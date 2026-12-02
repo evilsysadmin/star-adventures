@@ -5,7 +5,7 @@ import {expect,test} from '@playwright/test';
 test.use({storageState:{cookies:[],origins:[]}});
 
 for(const [width,height] of [[1280,850],[390,844]]){
- test('south curb carries low hedges on blocked cells only '+width,async({page})=>{
+ test('south curb carries low hedges and end lamps on blocked cells only '+width,async({page})=>{
   test.setTimeout(90_000);
   await page.setViewportSize({width,height});
   await page.goto('/');
@@ -30,6 +30,13 @@ for(const [width,height] of [[1280,850],[390,844]]){
   expect(report.cells.every(k=>k.endsWith(',7'))).toBe(true);
   expect(report.notWall).toEqual([]);
   expect(report.unknown).toEqual([]);
+  // Lamp posts frame the curb run: blocked, discovered curb cells only.
+  const lamps=await board.locator('[data-curb-lamp-cell]').evaluateAll(n=>n.map(e=>e.getAttribute('data-curb-lamp-cell')!));
+  expect(lamps.length).toBe(2);
+  for(const k of lamps){
+   expect(k.endsWith(',7')).toBe(true);
+   await expect(board.locator('[data-cell-id="'+k+'"]')).toHaveAttribute('data-ground-material','wallstone');
+  }
   // Hedges never take a tap meant for the officer standing behind them.
   const venn=page.getByTestId('ground-unit-venn');
   const box=(await venn.boundingBox())!;
