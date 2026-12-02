@@ -1,17 +1,18 @@
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react';
 import { pushEscapeLayer } from '../escapeLayer';
 import world from '../../../content/scenes/meridian.json';
 import r2Assets from '../assets/r2-assets-manifest.json';
-import { GroundPlanetBackdrop, GroundWildSectorScenery } from './GroundOutpostScenery';
-import { GroundColonyWalls, GroundColonyStations } from './GroundColonyArchitecture';
-import { GroundColonyFloor, GroundColonyFixtures } from './GroundColonyDressing';
-import { GroundLandingCourt3D } from './GroundLandingCourt3D';
-import { GroundRescueBayDeck } from './GroundRescueBayDeck';
+import { GroundPlanetBackdrop as PlanetBackdropLayer, GroundWildSectorScenery as WildSectorLayer } from './GroundOutpostScenery';
+import { GroundColonyWalls as ColonyWallsLayer, GroundColonyStations } from './GroundColonyArchitecture';
+import { GroundColonyFloor as ColonyFloorLayer, GroundColonyFixtures as ColonyFixturesLayer } from './GroundColonyDressing';
+import { GroundLandingCourt3D as LandingCourtLayer } from './GroundLandingCourt3D';
+import { GroundRescueBayDeck as RescueBayDeckLayer } from './GroundRescueBayDeck';
 import { groundSurfaceFrame, groundFollowCameraHeight, GROUND_FULL_SURFACE_HEIGHT, GROUND_OFFICER_ART_SCALE, GROUND_OFFICER_PLATES, GROUND_COMPACT_HUD_INSET } from '../groundSurfaceFrame';
 import { visibleGroundNameplates } from '../groundNameplateLayout';
-import { GroundArchiveVolume3D } from './GroundArchiveVolume3D';
-import { GroundCurbPlanters } from './GroundCurbPlanters';
+import { GroundArchiveVolume3D as ArchiveVolumeLayer } from './GroundArchiveVolume3D';
+import { GroundCurbPlanters as CurbPlantersLayer } from './GroundCurbPlanters';
+import { useStableCellSet } from '../stableCellSet';
 import { GroundCrewPortrait } from './GroundCrewPortrait';
 import { groundRealtimeMoveNotice, groundMoveTargetLabel } from '../groundMoveNotice';
 import { groundRoutePreviews } from '../groundRoutePreview';
@@ -84,6 +85,38 @@ const cellPath=(cell:{x:number;y:number})=>
   'M'+tileShape(cell.x,cell.y).replaceAll(' ','L')+'Z';
 const sceneTiles = Array.from({ length: scene.height }, (_, y) =>
   Array.from({ length: scene.width }, (_, x) => ({ x, y, key: x + ',' + y }))).flat();
+
+
+// Map layers depend only on the fog sets (kept identity-stable below), so
+// they skip re-rendering on the ~60 walk animation frames per second in
+// which the walker has not crossed into a new tile.
+const GroundPlanetBackdrop=memo(PlanetBackdropLayer);
+const GroundWildSectorScenery=memo(WildSectorLayer);
+const GroundColonyWalls=memo(ColonyWallsLayer);
+const GroundColonyFloor=memo(ColonyFloorLayer);
+const GroundColonyFixtures=memo(ColonyFixturesLayer);
+const GroundLandingCourt3D=memo(LandingCourtLayer);
+const GroundRescueBayDeck=memo(RescueBayDeckLayer);
+const GroundArchiveVolume3D=memo(ArchiveVolumeLayer);
+const GroundCurbPlanters=memo(CurbPlantersLayer);
+// The 216 canonical tiles never change: build their elements once.
+const STATIC_GROUND_TILES=<>
+  {(['colony','outside'] as const).map(area=><path key={area}
+    data-testid={'ground-continuous-floor-'+area}
+    d={sceneTiles.filter(cell=>!blocked.has(cell.key)&&
+       (area==='outside' ? cell.x>=9||cell.y>=8
+         : cell.x<9&&cell.y<8)).map(cellPath).join(' ')}
+    fill={area==='outside'
+      ? 'url(#ground-continuous-outside)'
+      : 'url(#ground-continuous-colony)'}
+    pointerEvents="none" aria-hidden="true"/>)}
+  {sceneTiles.map(cell => <polygon key={cell.key}
+    data-cell-id={cell.key} data-ground-material={blocked.has(cell.key)
+      ? 'wallstone' : cell.x>=9||cell.y>=8 ? 'outside' : 'colony'}
+    points={tileShape(cell.x, cell.y)}
+    fill={floorMaterial(cell)}
+    stroke="#b4c4ae" strokeOpacity=".025" strokeWidth=".8" />)}
+</>;
 
 export function GroundSquadSelection({
   squad, position, officers, snapshot, onMove, previewMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
@@ -234,10 +267,14 @@ export function GroundSquadSelection({
           ? {x:walkPose.gridX,y:walkPose.gridY}
           : {x:unit.gridX,y:unit.gridY}))
     : fog.visible;
-  const displayedFog = realtime && realtimeFog ? realtimeFog : walking && walkPose && fogBeforeWalk
+  const frameFog = realtime && realtimeFog ? realtimeFog : walking && walkPose && fogBeforeWalk
     ? {visible:renderedVision,
        explored:new Set([...fogBeforeWalk.explored,...renderedVision])}
     : fog;
+  const stableExplored=useStableCellSet(frameFog.explored);
+  const stableVisible=useStableCellSet(frameFog.visible);
+  const displayedFog=useMemo(()=>({explored:stableExplored,visible:stableVisible}),
+    [stableExplored,stableVisible]);
   const castShadows=useMemo(()=>groundCastShadows(shadowCasters,displayedFog.explored,southCutaway),
     [displayedFog.explored]);
   const [additiveRoster, setAdditiveRoster] = useState(false);
@@ -926,21 +963,7 @@ export function GroundSquadSelection({
         {/* Shared undercoat covers tiny raster seams between neighboring
             diamonds. This is *below* fog and authored scenery, and cannot
             reveal unseen objects or intercept a grid interaction. */}
-        {(['colony','outside'] as const).map(area=><path key={area}
-          data-testid={'ground-continuous-floor-'+area}
-          d={sceneTiles.filter(cell=>!blocked.has(cell.key)&&
-             (area==='outside' ? cell.x>=9||cell.y>=8
-               : cell.x<9&&cell.y<8)).map(cellPath).join(' ')}
-          fill={area==='outside'
-            ? 'url(#ground-continuous-outside)'
-            : 'url(#ground-continuous-colony)'}
-          pointerEvents="none" aria-hidden="true"/>)}
-        {sceneTiles.map(cell => <polygon key={cell.key}
-          data-cell-id={cell.key} data-ground-material={blocked.has(cell.key)
-            ? 'wallstone' : cell.x>=9||cell.y>=8 ? 'outside' : 'colony'}
-          points={tileShape(cell.x, cell.y)}
-          fill={floorMaterial(cell)}
-          stroke="#b4c4ae" strokeOpacity=".025" strokeWidth=".8" />)}
+        {STATIC_GROUND_TILES}
         {/* One canonical WebGL environment canvas. The old stacking order is
             available ONLY for genuine browser A/B, never as a second canvas. */}
         {legacyDepthOrder&&<GroundLandingCourt3D
