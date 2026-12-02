@@ -37,11 +37,25 @@ async function readAccountSession(response: Response, signal: AbortSignal): Prom
   if (signal.aborted || !payload || typeof payload !== 'object') return { mode: 'blocked' };
   const session = payload as Record<string, unknown>;
   if (session.identity !== 'staradvs' || !isAccountSubject(session.subject) ||
-      !Number.isSafeInteger(session.expires_at) ||
-      (session.expires_at as number) <= Date.now() / 1000) {
+      !Number.isSafeInteger(session.expires_at)) {
     return { mode: 'blocked' };
   }
-  return { mode: 'account', subject: session.subject, expiresAt: session.expires_at as number };
+  // The edge, not this device, owns time. Sessions live about two minutes,
+  // so a device clock running a minute fast (no NTP) saw perfectly valid
+  // sessions as expired and locked the player out. Measure the remaining
+  // lifetime against the edge's own clock (this same-origin response's Date
+  // header) and express the expiry in this device's clock for the lease.
+  const remaining = (session.expires_at as number) - serverSeconds(response);
+  if (!(remaining > 0)) return { mode: 'blocked' };
+  return { mode: 'account', subject: session.subject,
+    expiresAt: Math.floor(Date.now() / 1000 + remaining) };
+}
+
+// The response's Date header in seconds, or this device's clock when the
+// header is missing or unparsable (local development, tests).
+function serverSeconds(response: Response): number {
+  const stamp = Date.parse(response.headers.get('Date') ?? '');
+  return Number.isFinite(stamp) ? stamp / 1000 : Date.now() / 1000;
 }
 
 // No browser token is persisted or trusted. Only the edge can authorize

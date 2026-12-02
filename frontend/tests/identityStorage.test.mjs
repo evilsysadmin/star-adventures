@@ -331,3 +331,33 @@ test('transient renewal trouble is unavailable; only real Identity answers deny'
   }), { mode: 'blocked' });
 });
 
+
+test('a device clock running fast never mistakes a live edge session for an expired one', async () => {
+  // This device runs 49 s ahead of the edge (no NTP). The edge says the
+  // session has 30 s left; by the local clock it "expired" 19 s ago.
+  const serverNow = Math.floor(Date.now() / 1000) - 49;
+  const reply = new Response(JSON.stringify({
+    identity: 'staradvs', subject: alice, expires_at: serverNow + 30,
+  }), { status: 200, headers: {
+    'Content-Type': 'application/json', Date: new Date(serverNow * 1000).toUTCString(),
+  } });
+  const scope = await resolveGameStorageScope(STARADVS_PROTECTED_ORIGIN, async () => reply);
+  assert.equal(scope.mode, 'account');
+  // Expiry is re-expressed in the local clock: about 30 s from now here.
+  const left = scope.expiresAt - Date.now() / 1000;
+  assert.ok(left > 27 && left <= 31, 'remaining ' + left);
+  // And the lease built from it is valid right now.
+  assert.equal(createAccountLease(alice, scope.expiresAt).allowed(), true);
+});
+
+test('the edge clock still decides expiry: a session it reports as expired is refused', async () => {
+  // Device clock 49 s BEHIND: locally the session still looks alive.
+  const serverNow = Math.floor(Date.now() / 1000) + 49;
+  const reply = new Response(JSON.stringify({
+    identity: 'staradvs', subject: alice, expires_at: serverNow - 1,
+  }), { status: 200, headers: {
+    'Content-Type': 'application/json', Date: new Date(serverNow * 1000).toUTCString(),
+  } });
+  const scope = await resolveGameStorageScope(STARADVS_PROTECTED_ORIGIN, async () => reply);
+  assert.equal(scope.mode, 'blocked');
+});
