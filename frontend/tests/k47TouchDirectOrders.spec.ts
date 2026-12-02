@@ -221,7 +221,10 @@ test('queued destination mode can be cancelled without altering an active route'
  await page.getByTestId('ground-realtime-toggle').click();
  const venn=page.getByTestId('ground-unit-venn');
  await page.getByTestId('ground-select-venn').click();
- await page.getByTestId('ground-squad-board').locator('[data-cell-id="3,5"]')
+ // A three-tile route (4,5 -> 1,5) stays active long enough on slow CI
+ // runners for the queue to be armed and cancelled mid-walk; a one-tile
+ // route could finish first and make the assertion below racy.
+ await page.getByTestId('ground-squad-board').locator('[data-cell-id="1,5"]')
   .click({button:'right'});
  await expect(venn).toHaveAttribute('data-walk-phase','moving',{timeout:10000});
  await page.locator('.ground-squad-instructions summary').click();
@@ -234,8 +237,14 @@ test('queued destination mode can be cancelled without altering an active route'
  await expect(queue).toHaveAttribute('aria-pressed','false');
  await expect(page.getByTestId('ground-current-notice'))
   .toContainText('Añadir destino cancelado');
- await expect(venn).toHaveAttribute('data-walk-phase','moving');
- await expect(venn).toHaveAttribute('data-grid-x','3',{timeout:10000});
+ // The active route was not altered: it still ends at its original target.
+ const target=await page.evaluate(()=>{
+  const raw=localStorage.getItem('shadowops.star-adventures.ground-realtime.v1');
+  const officer=JSON.parse(raw!).motion.officers.find((o:{id:string})=>o.id==='venn');
+  return officer.route.at(-1)??{x:Math.round(officer.x),y:Math.round(officer.y)};
+ });
+ expect({x:Math.round(target.x),y:Math.round(target.y)}).toEqual({x:1,y:5});
+ await expect(venn).toHaveAttribute('data-grid-x','1',{timeout:10000});
  await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:10000});
 });
 
