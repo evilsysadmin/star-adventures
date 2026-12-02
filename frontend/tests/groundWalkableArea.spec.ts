@@ -65,3 +65,43 @@ test('reachable floor is highlighted, agrees with the order preview and refreshe
  expect(after).not.toContain('5,4');
  expect(after).toContain(start);
 });
+
+test('dispersed squad with all three selected still gets a reachable-floor grid that agrees with the preview',async({page})=>{
+ test.setTimeout(120_000);
+ await page.setViewportSize({width:1280,height:850});
+ await page.goto('/');
+ await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+ await page.getByTestId('captain-transport').click({timeout:25_000});
+ await page.getByTestId('transport-confirm').click();
+ const board=page.getByTestId('ground-squad-board');
+ await expect(board.locator('polygon[data-cell-id]')).toHaveCount(216);
+ // Disperse: Dorn walks on his own (a real individual order).
+ await page.keyboard.press('2');
+ const dorn=page.getByTestId('ground-unit-dorn');
+ const away=board.locator('polygon[data-cell-id="5,4"]');
+ await away.click({force:true});
+ await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
+ await away.click({force:true});
+ await expect(dorn).toHaveAttribute('data-grid-x','5',{timeout:20_000});
+ await expect(dorn).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+ // All three: formation previews (several ms each) are sliced, then shown.
+ await page.getByTestId('ground-select-all').click();
+ const area=page.getByTestId('ground-walkable-area');
+ await expect(area).toHaveCount(1,{timeout:10_000});
+ const cells=await cellsOf(page);
+ expect(cells.length).toBeGreaterThan(5);
+ // Sample cells whose centre is really reachable by the pointer (not under
+ // an officer sprite or HUD), as a player would hover them.
+ const pointable=await page.evaluate(list=>list.filter(key=>{
+  const node=document.querySelector('polygon[data-cell-id="'+key+'"]');
+  if(!node)return false;
+  const r=node.getBoundingClientRect();
+  return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===node;
+ }),cells);
+ expect(pointable.length).toBeGreaterThan(2);
+ for(const cell of [pointable[0],pointable[Math.floor(pointable.length/2)],pointable.at(-1)!]){
+  await board.locator('polygon[data-cell-id="'+cell+'"]').hover();
+  await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview','allowed');
+ }
+ await page.screenshot({path:'test-results/ground-walkable-area-formation-1280.png'});
+});
