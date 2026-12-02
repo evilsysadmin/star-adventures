@@ -9,7 +9,7 @@ import { GroundSquadSelection } from './GroundSquadSelection';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
 import { useGroundRealtime } from '../hooks/useGroundRealtime';
-import { planGroundSquadRoute } from '../../../src/groundSquadRoute.mjs';
+import { planGroundSquadRoute, reachableGroundSquadCells } from '../../../src/groundSquadRoute.mjs';
 import { groundStationUse } from '../../../src/groundSquadInteractions.mjs';
 import { startAwayTeam } from '../../../src/awayTeam.mjs';
 import { localStorageOrNull } from '../session';
@@ -609,6 +609,16 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       return {ok:moveGroundFormation(world, squadIds, current, selection, destination).moved,paths:[]};
     } catch { return none; }
   }, [paused, showSquad, squadKey]);
+  // Bulk reachability for the walkable-floor highlight, when the rules allow
+  // it in one search: the classic whole-squad order (same BFS as the
+  // planner). Other selections fall back to per-cell previews or none.
+  const reachableSelected = useCallback((selection: string[]): ReadonlySet<string> | null => {
+    if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending) return null;
+    const current = groundRef.current;
+    if (!current || !matchesGroundAnchor(current, stateRef.current, squadIds)) return null;
+    if (selection.length !== squadIds.length || current.commands.length !== 0) return null;
+    try { return new Set(reachableGroundSquadCells(world, stateRef.current)); } catch { return null; }
+  }, [paused, showSquad, squadKey]);
   const useGroundStation = useCallback((officerId: string, stationId: 'probe' | 'relief-point' | 'perimeter-uplink'): string => {
     if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending)
       return 'Interacción no disponible durante esta operación.';
@@ -699,6 +709,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 })) : groundOfficers(world, squadIds, groundSnapshot)}
                 snapshot={groundSnapshot} onMove={realtime.state?realtime.order:moveSelected}
                 previewMove={realtime.state?realtime.preview:previewSelected}
+                reachableMove={realtime.state?undefined:reachableSelected}
                 realtime={!!realtime.state} realtimeFog={realtime.vision}
                 realtimeMovingIds={realtime.state?.motion.officers
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}

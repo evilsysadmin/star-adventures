@@ -37,6 +37,17 @@ test('reachable floor is highlighted, agrees with the order preview and refreshe
    await board.locator('polygon[data-cell-id="'+cell+'"]').hover({force:true});
    await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview','allowed');
   }
+  // Whole squad: one shared search, still agreeing with the order preview.
+  await page.getByTestId('ground-select-all').click();
+  await expect.poll(async()=>(await cellsOf(page)).join(' ')).not.toBe(before.join(' '));
+  const squad=await cellsOf(page);
+  for(const cell of squad)expect(walls).not.toContain(cell);
+  for(const cell of [squad[0],squad.at(-1)!]){
+   await board.locator('polygon[data-cell-id="'+cell+'"]').hover({force:true});
+   await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview','allowed');
+  }
+  await page.keyboard.press('1');
+  await expect.poll(async()=>(await cellsOf(page)).join(' ')).toBe(before.join(' '));
  }
  await page.screenshot({path:'test-results/ground-walkable-area-'+width+'.png'});
  // Walk: the highlight steps aside while moving, then reflects the new spot.

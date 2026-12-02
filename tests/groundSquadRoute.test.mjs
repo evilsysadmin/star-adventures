@@ -39,3 +39,27 @@ test('unreachable, invalid and no-op destinations cannot move the squad',() => {
   assert.throws(()=>planGroundSquadRoute(world,{...start,area:'bridge'},{x:4,y:4}));
   assert.throws(()=>planGroundSquadRoute(world,{...start,pending:{id:'beam-out',to:'bridge'}},{x:4,y:4}));
 });
+
+test('whole-squad reachable set matches the planner and the real replay for every cell',async () => {
+  const {reachableGroundSquadCells} = await import('../src/groundSquadRoute.mjs');
+  const scene = world.scenes.surface;
+  for (const anchor of [start,{...start,x:2,y:3,heading:'E'},{...start,x:14,y:5}]) {
+    const reachable = new Set(reachableGroundSquadCells(world,anchor));
+    assert.ok(reachable.size > 20, 'real open floor around '+anchor.x+','+anchor.y);
+    assert.ok(!reachable.has(anchor.x+','+anchor.y), 'the anchor is not a destination');
+    for (let y = 0; y < scene.height; y++) for (let x = 0; x < scene.width; x++) {
+      const commands = planGroundSquadRoute(world,anchor,{x,y});
+      const plannable = !!commands && commands.length > 0;
+      assert.equal(reachable.has(x+','+y), plannable, 'cell '+x+','+y+' from '+anchor.x+','+anchor.y);
+      if (plannable) {
+        let state = anchor;
+        for (const type of commands) {
+          const result = applyExploration(world,state,{type});
+          assert.notEqual(result.event.type,'blocked','replay to '+x+','+y);
+          state = result.state;
+        }
+        assert.deepEqual([state.x,state.y],[x,y]);
+      }
+    }
+  }
+});
