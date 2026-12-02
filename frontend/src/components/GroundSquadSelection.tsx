@@ -13,6 +13,7 @@ import { visibleGroundNameplates } from '../groundNameplateLayout';
 import { GroundArchiveVolume3D as ArchiveVolumeLayer } from './GroundArchiveVolume3D';
 import { GroundCurbPlanters as CurbPlantersLayer } from './GroundCurbPlanters';
 import { useStableCellSet } from '../stableCellSet';
+import { walkableCells, insetDiamond } from '../groundWalkableArea';
 import { GroundCrewPortrait } from './GroundCrewPortrait';
 import { groundRealtimeMoveNotice, groundMoveTargetLabel } from '../groundMoveNotice';
 import { groundRoutePreviews } from '../groundRoutePreview';
@@ -119,7 +120,7 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
 }: {
   squad: Officer[];
   position: { x: number; y: number };
@@ -128,6 +129,8 @@ export function GroundSquadSelection({
   onMove: (target: Point, selection: string[], append?:boolean) => GroundMoveResult;
   // Dry run of onMove (same rules, nothing committed) for hover feedback.
   previewMove?: (target: Point, selection: string[]) => {ok:boolean;paths:Point[][]};
+  // Same verdicts as previewMove for a whole selection at once, when cheap.
+  reachableMove?: (selection: string[]) => ReadonlySet<string> | null;
   onInspectProbe: (officerId: string) => string;
   onAssistCivilians: (officerId: string) => string;
   onPerimeterContact: (officerId: string) => string;
@@ -740,6 +743,23 @@ export function GroundSquadSelection({
   // green when the order is possible, the target in red when it is not.
   // Computed by the SAME dry-run rules as the click; never commits.
   const unitsKey=units.map(unit=>unit.id+':'+unit.gridX.toFixed(2)+':'+unit.gridY.toFixed(2)).join('|');
+  // Where the current selection can go, shown only while it stands still
+  // (planning time) so walking never pays for 100+ dry-run orders per step.
+  // Cost guard: realtime and single-officer dry runs are ~1 ms per cell and
+  // the classic whole squad uses one shared search (reachableMove). The
+  // classic multi-officer formation dry run (~6-230 ms per cell) is skipped;
+  // its hover preview still answers per cell.
+  const squadMoving=realtime?realtimeMovingIds.length>0:!!walking;
+  const walkable=useMemo(()=>{
+    if(disabled||!previewMove||!selected.length||squadMoving)return [] as string[];
+    const bulk=realtime?null:reachableMove?.([...selected])??null;
+    if(bulk)return walkableCells(sceneTiles,displayedFog.explored,cameraObstacles,
+      target=>bulk.has(target.x+','+target.y));
+    if(!realtime&&selected.length>1)return [] as string[];
+    return walkableCells(sceneTiles,displayedFog.explored,cameraObstacles,
+      target=>previewMove(target,[...selected]).ok);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[realtime,selectionKey,unitsKey,displayedFog.explored,squadMoving,disabled,previewMove,reachableMove]);
   const shown=planned??hover;
   const ORDER_LABELS:Record<string,string>={'inspect-probe':'Investigar',
     'assist-civilians':'Atender civiles','perimeter-contact':'Establecer contacto'};
@@ -982,6 +1002,10 @@ export function GroundSquadSelection({
         </>}
         {/* Directional cast shadows (sun at the upper-right) on the floor,
             under every building. One group opacity: overlaps never double. */}
+        {walkable.length>0&&<path data-testid="ground-walkable-area"
+          data-walkable-cells={walkable.join(' ')} pointerEvents="none" aria-hidden="true"
+          className="ground-walkable-area"
+          d={walkable.map(key=>{const [x,y]=key.split(',').map(Number);return insetDiamond(tile(x,y));}).join('')}/>}
         <g data-testid="ground-cast-shadows" pointerEvents="none" opacity=".5" fill="#02080c">
           {castShadows.map(shadow=><polygon key={shadow.key} data-shadow-cell={shadow.key}
             points={shadow.points.map(p=>p.x+','+p.y).join(' ')}/>)}
