@@ -9,13 +9,14 @@ import { GroundSquadSelection } from './GroundSquadSelection';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
 import { useGroundRealtime } from '../hooks/useGroundRealtime';
-import { planGroundSquadRoute, reachableGroundSquadCells } from '../../../src/groundSquadRoute.mjs';
+import { planGroundSquadRoute, reachableGroundSquadCells, groundSurfaceCellPath } from '../../../src/groundSquadRoute.mjs';
 import { groundStationUse } from '../../../src/groundSquadInteractions.mjs';
 import { startAwayTeam } from '../../../src/awayTeam.mjs';
 import { localStorageOrNull } from '../session';
 import {
   restoreGroundSnapshot, matchesGroundAnchor, groundOfficers, moveGroundOfficer,
   moveGroundFormation, persistGroundSnapshot, clearGroundSnapshot, type GroundSnapshot,
+  groundAppendedWalks, type GroundWalk,
 } from '../groundSquadSession';
 import { missionWaypoint, type WaypointCommand } from '../missionWaypoint';
 
@@ -532,6 +533,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       if (!result || result.event.type === 'blocked') return false;
       next = result.state;
     }
+    const before = groundRef.current;
     stateRef.current = next;
     setExploration(next);
     setEvent({type:'moved'});
@@ -542,7 +544,19 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     groundRef.current = relocated;
     setGroundSnapshot(relocated);
     if (relocated) persistGroundSnapshot(world, squadIds, relocated, localStorageOrNull());
-    return true;
+    // Animation only: each officer walks the surface grid from where it
+    // stood to its new place around the anchor (state is already final).
+    const walks: GroundWalk[] = [];
+    if (before && relocated) {
+      const from = groundOfficers(world, squadIds, before);
+      for (const officer of groundOfficers(world, squadIds, relocated)) {
+        const start = from.find(item => item.id === officer.id);
+        if (!start || (start.x === officer.x && start.y === officer.y)) continue;
+        const path = groundSurfaceCellPath(world, start, officer);
+        if (path && path.length > 1) walks.push({officerId: officer.id, path});
+      }
+    }
+    return {moved: true, walks};
   }, [paused, showSquad, onSpatialEvent, squadKey]);
 
   const moveSelected = useCallback((destination: {x:number;y:number}, selection: string[]) => {
@@ -564,17 +578,13 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       persistGroundSnapshot(world, squadIds, moved.snapshot, localStorageOrNull());
       // Only an accepted canonical BFS route can drive sprite animation.
       // Game state and F5 restoration remain immediately authoritative.
-      const route = 'route' in moved && Array.isArray(moved.route)
-        ? moved.route as Array<{x:number;y:number}> : null;
-      if (selection.length === 1 && route?.length) {
-        const start = groundOfficers(world, squadIds, current)
-          .find(officer => officer.id === selection[0]);
-        if (start) return {
-          moved: true, officerId: selection[0],
-          path: [{x:start.x,y:start.y},...route],
-        };
+      // Formations animate every officer's leg, replayed with the same
+      // shortest-route rule as the authoritative journal.
+      try {
+        return {moved: true, walks: groundAppendedWalks(world, squadIds, current, moved.snapshot)};
+      } catch {
+        return true;
       }
-      return true;
     } catch {
       // Occupancy, wall, blocked route or corrupt state: no movement event.
       return false;

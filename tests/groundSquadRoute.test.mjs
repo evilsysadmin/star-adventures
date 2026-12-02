@@ -63,3 +63,21 @@ test('whole-squad reachable set matches the planner and the real replay for ever
     }
   }
 });
+
+test('surface cell path follows the planner grid, adjacent steps only, null when unreachable',async()=>{
+  const {groundSurfaceCellPath}=await import('../src/groundSquadRoute.mjs');
+  const scene=world.scenes.surface;
+  const blocked=new Set([...scene.walls,...scene.objects].map(p=>p.x+','+p.y));
+  const path=groundSurfaceCellPath(world,{x:2,y:3},{x:5,y:4});
+  assert.deepEqual(path[0],{x:2,y:3});
+  assert.deepEqual(path.at(-1),{x:5,y:4});
+  for(let i=1;i<path.length;i++){
+    assert.equal(Math.abs(path[i].x-path[i-1].x)+Math.abs(path[i].y-path[i-1].y),1);
+    assert.ok(!blocked.has(path[i].x+','+path[i].y));
+  }
+  // Same length as the planner's forward steps for the same trip.
+  const commands=planGroundSquadRoute(world,{...start,x:2,y:3},{x:5,y:4});
+  assert.equal(commands.filter(c=>c==='forward').length,path.length-1);
+  const wall=scene.walls[0];
+  assert.equal(groundSurfaceCellPath(world,{x:2,y:3},wall),null);
+});

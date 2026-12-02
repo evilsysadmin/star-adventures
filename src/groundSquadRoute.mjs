@@ -40,6 +40,24 @@ export function reachableGroundSquadCells(world, state) {
   return cells.filter(cell => cell !== id(state.x, state.y));
 }
 
+/** Shortest walkable cell path (start and end included) over the same grid
+ * and obstacles as the squad planner, or null when unreachable. Used to
+ * animate officers regrouping around a new squad anchor.
+ */
+export function groundSurfaceCellPath(world, from, to) {
+  const scene = world.scenes.surface;
+  const finish = id(to.x, to.y);
+  if (surfaceObstacles(scene).has(finish)) return null;
+  const previous = searchSurface(scene, from, finish);
+  if (!previous.has(finish)) return null;
+  const path = [];
+  for (let current = finish; current !== null; current = previous.get(current)) {
+    const [x,y] = current.split(',').map(Number);
+    path.push({x,y});
+  }
+  return path.reverse();
+}
+
 /** Shortest deterministic route over the authoritative surface grid.
  * Returns a list of existing spatial commands, or null for unreachable terrain.
  * The UI must not mutate the domain state directly.

@@ -8,11 +8,13 @@
  *
  * @template {{id:string,x:number,y:number}} T
  * @param {readonly T[]} officers
- * @param {{officerId:string,x:number,y:number}|null} walkPose
+ * @param {{officerId:string,x:number,y:number}|readonly {officerId:string,x:number,y:number}[]|null} walkPose
+ *   one in-flight pose, or several when officers walk together.
  * @returns {T[]}
  */
 export function orderGroundOfficersByDepth(officers, walkPose = null) {
-  const point = unit => walkPose?.officerId === unit.id ? walkPose : unit;
+  const poses = Array.isArray(walkPose) ? walkPose : walkPose ? [walkPose] : [];
+  const point = unit => poses.find(pose => pose.officerId === unit.id) ?? unit;
   return [...officers].sort((left, right) => {
     const a = point(left);
     const b = point(right);

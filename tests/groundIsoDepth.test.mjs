@@ -30,3 +30,14 @@ test('overlapping feet have a deterministic horizontal and ID tie break', () => 
   const tied = [{id:'z',x:400,y:200},{id:'a',x:400,y:200},{id:'far',x:380,y:200}];
   assert.deepEqual(orderGroundOfficersByDepth(tied).map(unit=>unit.id), ['far','a','z']);
 });
+
+test('several in-flight poses (group walk) each repaint their own officer only', () => {
+  const officers = [
+    {id:'venn', x:0, y:10}, {id:'dorn', x:0, y:20}, {id:'mira', x:0, y:30},
+  ];
+  const order = orderGroundOfficersByDepth(officers, [
+    {officerId:'venn', x:0, y:40}, {officerId:'mira', x:0, y:5},
+  ]).map(unit => unit.id);
+  assert.deepEqual(order, ['mira', 'dorn', 'venn']);
+  assert.deepEqual(orderGroundOfficersByDepth(officers, []).map(u => u.id), ['venn','dorn','mira']);
+});

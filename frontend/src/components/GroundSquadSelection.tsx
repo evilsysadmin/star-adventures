@@ -35,7 +35,7 @@ import './groundSquadSelection.css';
 
 type Officer = { id: string; name: string };
 type Point = { x: number; y: number };
-type GroundMoveResult = boolean | { moved: boolean; officerId: string; path: Point[] };
+type GroundMoveResult = boolean | { moved: boolean; walks: Array<{officerId: string; path: Point[]}> };
 type WalkSession = {officerId:string; path:Point[]; started:number};
 type WalkPose = {officerId:string; x:number; y:number; gridX:number; gridY:number; frame:number; side:IsoSpriteSide|null};
 type Gesture = { pointerId: number; start: Point; target: string | null; tile: string | null; additive: boolean; dragged: boolean };
@@ -226,53 +226,71 @@ export function GroundSquadSelection({
       media.removeEventListener('change',schedule);
     };
   },[realtimeWalkKey]);
-  const [walking, setWalking] = useState<WalkSession | null>(null);
-  const [walkPose, setWalkPose] = useState<WalkPose | null>(null);
+  // Classic mode: every officer with an accepted route walks it at once
+  // (solo order, formation or whole-squad regroup). Presentation only.
+  const [walks, setWalks] = useState<readonly WalkSession[]>([]);
+  const [walkPoses, setWalkPoses] = useState<ReadonlyMap<string,WalkPose>>(()=>new Map());
+  const poseOf=(id:string)=>realtime?undefined:walkPoses.get(id);
   // Classic mode: last lateral facing per officer, kept after arrival.
   const [classicFacing,setClassicFacing]=useState<ReadonlyMap<string,IsoSpriteSide>>(()=>new Map());
   const [fogBeforeWalk, setFogBeforeWalk] = useState<{
     explored:ReadonlySet<string>;visible:ReadonlySet<string>;
   } | null>(null);
-  useEffect(()=>{if(realtime){setWalking(null);setWalkPose(null);setFogBeforeWalk(null);}},[realtime]);
+  useEffect(()=>{if(realtime){setWalks([]);setWalkPoses(new Map());setFogBeforeWalk(null);}},[realtime]);
   useEffect(() => {
-    if(!walking || realtime) return;
+    if(!walks.length || realtime) return;
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-      setWalkPose(null);setWalking(null);return;
+      setWalkPoses(new Map());setWalks([]);return;
     }
-    const path=walking.path.map(cell=>cell.x+':'+cell.y);
+    const paths=walks.map(walk=>walk.path.map(cell=>cell.x+':'+cell.y));
     let raf=0;
     const tick=(now:number)=>{
-      const step=officerRouteStepAt(path,now-walking.started);
-      if(step.done){
-        setWalkPose(null);
-        setWalking(current=>current===walking?null:current);
+      const poses=new Map<string,WalkPose>();
+      const finished:WalkSession[]=[];
+      const sides:Array<[string,IsoSpriteSide]>=[];
+      walks.forEach((walk,index)=>{
+        const step=officerRouteStepAt(paths[index],now-walk.started);
+        if(step.done){finished.push(walk);return;}
+        const [a,b]=[step.from,step.to].map(value=>value.split(':').map(Number));
+        const from=tile(a[0],a[1]),to=tile(b[0],b[1]);
+        // The walk atlas faces screen-right: each tile segment decides
+        // whether the officer is mirrored, so nobody walks backwards.
+        const side=isoSpriteSideFromPoints({x:a[0],y:a[1]},{x:b[0],y:b[1]});
+        if(side)sides.push([walk.officerId,side]);
+        poses.set(walk.officerId,{officerId:walk.officerId,
+          x:from.x+(to.x-from.x)*step.progress,
+          y:from.y+(to.y-from.y)*step.progress,
+          gridX:a[0],gridY:a[1],frame:step.frame,side});
+      });
+      if(sides.length)setClassicFacing(previous=>{
+        let next=previous;
+        for(const [id,side] of sides)if(next.get(id)!==side){
+          if(next===previous)next=new Map(previous);
+          (next as Map<string,IsoSpriteSide>).set(id,side);
+        }
+        return next;
+      });
+      setWalkPoses(poses);
+      if(finished.length){
+        // Arrivals end their own session; teammates keep walking.
+        setWalks(current=>current.filter(walk=>!finished.includes(walk)));
         return;
       }
-      const [a,b]=[step.from,step.to].map(value=>value.split(':').map(Number));
-      const from=tile(a[0],a[1]),to=tile(b[0],b[1]);
-      // The walk atlas faces screen-right: each tile segment decides
-      // whether the officer is mirrored, so nobody walks backwards.
-      const side=isoSpriteSideFromPoints({x:a[0],y:a[1]},{x:b[0],y:b[1]});
-      if(side)setClassicFacing(previous=>previous.get(walking.officerId)===side
-        ? previous : new Map(previous).set(walking.officerId,side));
-      setWalkPose({officerId:walking.officerId,
-        x:from.x+(to.x-from.x)*step.progress,
-        y:from.y+(to.y-from.y)*step.progress,
-        gridX:a[0],gridY:a[1],frame:step.frame,side});
       raf=window.requestAnimationFrame(tick);
     };
     raf=window.requestAnimationFrame(tick);
     return ()=>window.cancelAnimationFrame(raf);
-  },[walking]);
+  },[walks]);
+  const animating=!realtime&&walks.length>0&&walkPoses.size>0;
   // Rule state persists the destination immediately. During animation, do
-  // not reveal the destination ahead of the actually displayed officer.
-  const renderedVision = walking && walkPose && fogBeforeWalk
-    ? groundVisionCells(scene,units.map(unit =>
-        walkPose.officerId===unit.id
-          ? {x:walkPose.gridX,y:walkPose.gridY}
-          : {x:unit.gridX,y:unit.gridY}))
+  // not reveal the destination ahead of the actually displayed officers.
+  const renderedVision = animating && fogBeforeWalk
+    ? groundVisionCells(scene,units.map(unit => {
+        const pose=walkPoses.get(unit.id);
+        return pose ? {x:pose.gridX,y:pose.gridY} : {x:unit.gridX,y:unit.gridY};
+      }))
     : fog.visible;
-  const frameFog = realtime && realtimeFog ? realtimeFog : walking && walkPose && fogBeforeWalk
+  const frameFog = realtime && realtimeFog ? realtimeFog : animating && fogBeforeWalk
     ? {visible:renderedVision,
        explored:new Set([...fogBeforeWalk.explored,...renderedVision])}
     : fog;
@@ -288,7 +306,7 @@ export function GroundSquadSelection({
   // Follow the leading selected officer even when a dispersed group has moved
   // away from the separate first-person campaign anchor.
   const cameraCenter = leaderUnit
-    ? !realtime && walkPose?.officerId===leaderUnit.id ? {x:walkPose.x,y:walkPose.y}
+    ? poseOf(leaderUnit.id) ? {x:poseOf(leaderUnit.id)!.x,y:poseOf(leaderUnit.id)!.y}
       : {x:leaderUnit.x,y:leaderUnit.y}
     : tile(position.x,position.y);
   const [compact, setCompact] = useState(() =>
@@ -549,7 +567,7 @@ export function GroundSquadSelection({
   useEffect(()=>{
     if(!pendingOrder)return;
     if(!selectedUnit||selectedUnit.id!==pendingOrder.officerId){setPendingOrder(null);return;}
-    if(walking||!orderAtHand(pendingOrder.order))return;
+    if(walks.length||!orderAtHand(pendingOrder.order))return;
     setPendingOrder(null);
     runStationOrder(pendingOrder.order);
   });
@@ -564,8 +582,9 @@ export function GroundSquadSelection({
     if (!root || !matrix) return null;
     return units.map(unit => {
       const point = root.createSVGPoint();
-      point.x = walkPose?.officerId===unit.id ? walkPose.x : unit.x;
-      point.y = walkPose?.officerId===unit.id ? walkPose.y : unit.y;
+      const pose = walkPoses.get(unit.id);
+      point.x = pose ? pose.x : unit.x;
+      point.y = pose ? pose.y : unit.y;
       const center = point.matrixTransform(matrix);
       return { id: unit.id, x: center.x, y: center.y, visible: true };
     });
@@ -640,22 +659,32 @@ export function GroundSquadSelection({
     }
     const outcome=onMove(destination,[...selected],append);
     const success = typeof outcome==='boolean' ? outcome : outcome.moved;
-    if(!realtime && success && typeof outcome!=='boolean' && outcome.path.length>1){
+    const accepted=!realtime&&success&&typeof outcome!=='boolean'
+      ? outcome.walks.filter(walk=>walk.path.length>1) : [];
+    if(accepted.length){
       setFogBeforeWalk(displayedFog);
-      const path=outcome.path, first=path[0], last=walking?.path.at(-1);
-      // Consecutive accepted commands for one officer append to the same
-      // animation timeline. Never jump through a wall to the next command.
-      if(walking?.officerId===outcome.officerId && last?.x===first.x && last.y===first.y){
-        setWalking({...walking,path:[...walking.path,...path.slice(1)]});
-      }else{
+      const started=performance.now();
+      const next=[...walks];
+      const poses=new Map(walkPoses);
+      for(const {officerId,path} of accepted){
+        const index=next.findIndex(walk=>walk.officerId===officerId);
+        const first=path[0], last=index>=0?next[index].path.at(-1):undefined;
+        // Consecutive accepted commands for one officer append to the same
+        // animation timeline. Never jump through a wall to the next command.
+        if(last&&last.x===first.x&&last.y===first.y){
+          next[index]={...next[index],path:[...next[index].path,...path.slice(1)]};
+          continue;
+        }
         // Face the first step immediately, before the first animation frame.
         const side=path[1]?isoSpriteSideFromPoints(first,path[1]):null;
-        setWalkPose({officerId:outcome.officerId,...tile(first.x,first.y),
+        poses.set(officerId,{officerId,...tile(first.x,first.y),
           gridX:first.x,gridY:first.y,frame:0,side});
-        setWalking({officerId:outcome.officerId,path,started:performance.now()});
+        const session={officerId,path,started};
+        if(index>=0)next[index]=session;else next.push(session);
       }
+      setWalks(next);setWalkPoses(poses);
     }else if(success && !realtime){
-      setWalking(null);setWalkPose(null);
+      setWalks([]);setWalkPoses(new Map());
     }
     const name = selected.length === 1 ? squad.find(officer => officer.id === selected[0])?.name :
       'Formación de ' + selected.length + ' oficiales';
@@ -751,7 +780,7 @@ export function GroundSquadSelection({
   // the classic whole squad uses one shared search (reachableMove). The
   // classic multi-officer formation dry run (~6-230 ms per cell) is skipped;
   // its hover preview still answers per cell.
-  const squadMoving=realtime?realtimeMovingIds.length>0:!!walking;
+  const squadMoving=realtime?realtimeMovingIds.length>0:walks.length>0;
   // null = this selection needs the sliced (multi-ms per cell) evaluation.
   const walkableNow=useMemo(()=>{
     if(disabled||!previewMove||!selected.length||squadMoving)return [] as string[];
@@ -1157,7 +1186,9 @@ export function GroundSquadSelection({
         </g>}
         {/* Classic mode: like the realtime routes, the confirmed order stays
             visible while the officer walks: remaining route + destination. */}
-        {!realtime && walking && walkPose && (()=>{
+        {!realtime && walks.map(walking=>{
+          const walkPose=walkPoses.get(walking.officerId);
+          if(!walkPose)return null;
           const index=squad.findIndex(o=>o.id===walking.officerId);
           const signature=routeSignature(index<0?0:index);
           const at=walking.path.findIndex(cell=>cell.x===walkPose.gridX&&cell.y===walkPose.gridY);
@@ -1165,7 +1196,7 @@ export function GroundSquadSelection({
           const goal=walking.path[walking.path.length-1];
           const end=tile(goal.x,goal.y);
           const line=[{x:walkPose.x,y:walkPose.y},...rest].map(p=>p.x+','+p.y).join(' ');
-          return <g data-testid="ground-classic-route" data-officer={walking.officerId}
+          return <g key={walking.officerId} data-testid="ground-classic-route" data-officer={walking.officerId}
             data-destination={goal.x+','+goal.y} pointerEvents="none" aria-hidden="true">
             <polyline points={line} fill="none" stroke="#091b25" strokeWidth="5"
               strokeLinecap="round" strokeLinejoin="round" opacity=".85"/>
@@ -1175,7 +1206,7 @@ export function GroundSquadSelection({
               fill={signature.color} fillOpacity=".16" stroke={signature.color} strokeWidth="2"/>
             <circle cx={end.x} cy={end.y} r="6" fill="#142e38" stroke={signature.color} strokeWidth="2"/>
           </g>;
-        })()}
+        })}
         {hoverPreview && <g data-testid="ground-move-preview" pointerEvents="none" aria-hidden="true"
           data-preview={hoverPreview.ok?'allowed':'blocked'} data-preview-mode={hoverPreview.mode}>
           {hoverPreview.paths.map((path,index)=><polyline key={index}
@@ -1208,8 +1239,8 @@ export function GroundSquadSelection({
             would stretch its bounds and steal taps meant for a teammate. */}
         <g data-testid="ground-officer-cast-shadows" pointerEvents="none" aria-hidden="true">
           {units.map(unit=>{
-            const point = !realtime && walkPose?.officerId===unit.id
-              ? {x:walkPose.x,y:walkPose.y} : unit;
+            const pose = poseOf(unit.id);
+            const point = pose ? {x:pose.x,y:pose.y} : unit;
             return <ellipse key={unit.id} data-testid={'ground-officer-cast-shadow-'+unit.id}
               cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
               transform={'translate('+point.x+' '+point.y+') rotate('+OFFICER_SHADOW.rotate+' '+
@@ -1217,7 +1248,7 @@ export function GroundSquadSelection({
               fill="#02080c" opacity=".42"/>;
           })}
         </g>
-        {orderGroundOfficersByDepth(units, realtime?null:walkPose).map(unit => {
+        {orderGroundOfficersByDepth(units, realtime?null:[...walkPoses.values()]).map(unit => {
            // Keep fallback-uniform colours tied to identity, not painter order.
            const index = squad.findIndex(officer => officer.id === unit.id);
           const active = selected.includes(unit.id);
@@ -1225,7 +1256,7 @@ export function GroundSquadSelection({
           const artUrl = officerIdleArt[unit.id];
           const walkUrl = officerWalkArt[unit.id];
           const moving = realtime ? realtimeMovingIds.includes(unit.id) :
-            walking?.officerId===unit.id && walkPose?.officerId===unit.id;
+            walks.some(walk=>walk.officerId===unit.id) && walkPoses.has(unit.id);
           const showWalk = moving && readyWalk.has(unit.id);
           // Only blend two decoded assets in realtime mode. A missing asset
           // must keep the existing immediate idle/proxy fallback.
@@ -1233,11 +1264,11 @@ export function GroundSquadSelection({
           // Prefer the current real segment, then the last known lateral
           // side; vertical segments and arrival must not flip the art.
           const walkSide = realtime ? unit.routeSide ?? lastFacing.get(unit.id) ?? null
-            : (walkPose?.officerId===unit.id ? walkPose.side : null) ?? classicFacing.get(unit.id) ?? null;
-          const point = !realtime && walkPose?.officerId===unit.id
-            ? {x:walkPose.x,y:walkPose.y} : unit;
+            : poseOf(unit.id)?.side ?? classicFacing.get(unit.id) ?? null;
+          const pose = poseOf(unit.id);
+          const point = pose ? {x:pose.x,y:pose.y} : unit;
           const frame = realtime ? (moving ? realtimeWalkFrames[unit.id] ?? 0 : 0) :
-            walkPose?.officerId===unit.id ? walkPose.frame : 0;
+            pose ? pose.frame : 0;
           // Camera-aligned identity plaques remain visual only; the original
           // player selection targets and projection are unchanged.
           const callSign=unit.name.split(' ')[0];
@@ -1355,8 +1386,9 @@ export function GroundSquadSelection({
           const routeActive=realtime&&isActive&&realtimeMovingIds.includes(officer.id);
           const signature=routeSignature(squad.findIndex(o=>o.id===officer.id));
           // Where this officer is heading right now (real walk state only).
-          const heading=!realtime&&walking?.officerId===officer.id
-            ? walking.path[walking.path.length-1]
+          const walkingNow=realtime?undefined:walks.find(walk=>walk.officerId===officer.id);
+          const heading=walkingNow
+            ? walkingNow.path[walkingNow.path.length-1]
             : realtime&&realtimeMovingIds.includes(officer.id)
               ? officers.find(o=>o.id===officer.id)?.route?.at(-1) : undefined;
           return <button key={officer.id} type="button"

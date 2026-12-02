@@ -143,6 +143,32 @@ export function groundSquadVisitedCells(world,away,snapshot) {
   return [...seen.values()];
 }
 
+// The walking route of every command appended between two journals of the
+// same squad (e.g. a formation order), replayed with the SAME shortest-route
+// rule as the authoritative replay. Consecutive legs of one officer merge.
+// Presentation only: the snapshots stay the single source of truth.
+export function groundSquadAppendedWalks(world,away,before,after){
+  validateSnapshot(world,away,before);
+  validateSnapshot(world,away,after);
+  if(after.commands.length<before.commands.length ||
+     JSON.stringify(after.origin)!==JSON.stringify(before.origin) ||
+     before.commands.some((command,i)=>JSON.stringify(command)!==JSON.stringify(after.commands[i])))
+    throw new TypeError('Journal is not an extension of the previous one');
+  const scene=world.scenes.surface;
+  const officers=advanceOfficers(world,before).officers;
+  const walks=[];
+  for(const command of after.commands.slice(before.commands.length)){
+    const unit=officers.find(item=>item.id===command.officerId);
+    const from={x:unit.x,y:unit.y};
+    const route=shortestRoute(scene,officers,unit.id,command);
+    unit.x=command.x;unit.y=command.y;
+    const last=walks.at(-1);
+    if(last&&last.officerId===unit.id)last.path.push(...route);
+    else walks.push({officerId:unit.id,path:[from,...route]});
+  }
+  return walks;
+}
+
 export function orderGroundOfficerMove(world,away,snapshot,officerId,destination){
   validateSnapshot(world,away,snapshot);
   if(snapshot.commands.length>=MAX_COMMANDS) fail('Ground squad history limit reached');

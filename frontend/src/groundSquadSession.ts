@@ -3,6 +3,7 @@ import { orderGroundFormation } from '../../src/groundSquadFormation.mjs';
 import {
   startGroundSquadPositions, deserializeGroundSquadPositions,
   serializeGroundSquadPositions, replayGroundSquadPositions, orderGroundOfficerMove,
+  groundSquadAppendedWalks,
 } from '../../src/groundSquadPositions.mjs';
 
 // Optional versioned squad snapshot. Legacy spatial.v1 remains authoritative
@@ -63,6 +64,13 @@ export function moveGroundFormation(world: unknown, ids: string[], snapshot: Gro
   selectedIds: string[], target: {x:number;y:number}): {snapshot: GroundSnapshot; moved: boolean} {
   const result = orderGroundFormation(world, deployed(ids), snapshot, selectedIds, target);
   return { snapshot: result.snapshot as GroundSnapshot, moved: result.moves.length > 0 };
+}
+
+export type GroundWalk = {officerId: string; path: Array<{x:number;y:number}>};
+/** Per-officer walking routes between two journals (presentation only). */
+export function groundAppendedWalks(world: unknown, ids: string[], before: GroundSnapshot,
+  after: GroundSnapshot): GroundWalk[] {
+  return groundSquadAppendedWalks(world, deployed(ids), before, after) as GroundWalk[];
 }
 
 export function persistGroundSnapshot(world: unknown, ids: string[], snapshot: GroundSnapshot,
