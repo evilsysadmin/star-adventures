@@ -5,7 +5,7 @@ import {expect,test} from '@playwright/test';
 test.use({storageState:{cookies:[],origins:[]}});
 
 for(const [width,height] of [[1280,850],[390,844]]){
- test('south curb carries low hedges and end lamps on blocked cells only '+width,async({page})=>{
+ test('south curb carries hedges, a bench and end lamps on blocked cells only '+width,async({page})=>{
   test.setTimeout(90_000);
   await page.setViewportSize({width,height});
   await page.goto('/');
@@ -25,6 +25,12 @@ for(const [width,height] of [[1280,850],[390,844]]){
     unknown:cells.filter(k=>fog(k)==='unknown')};
   });
   expect(report.count).toBeGreaterThanOrEqual(9);
+  // One bench, set into the curb (blocked), with no hedge on its cell.
+  const benches=await board.locator('[data-curb-bench-cell]').evaluateAll(n=>n.map(e=>e.getAttribute('data-curb-bench-cell')!));
+  expect(benches.length).toBe(1);
+  expect(benches[0].endsWith(',7')).toBe(true);
+  await expect(board.locator('[data-cell-id="'+benches[0]+'"]')).toHaveAttribute('data-ground-material','wallstone');
+  expect(report.cells).not.toContain(benches[0]);
   // The extraction pad (4,6) stands behind 4,7: its curb stays clear.
   expect(report.cells).not.toContain('4,7');
   expect(report.cells.every(k=>k.endsWith(',7'))).toBe(true);
