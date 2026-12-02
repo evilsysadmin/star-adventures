@@ -28,7 +28,7 @@ export const GROUND_FOLLOW_COMPACT_HEIGHT=620;
 export const GROUND_SECTOR_COMPACT_HEIGHT=640;
 // World units the portrait camera may rise above the map's top edge so the
 // overlaid view bar and radio cover backdrop instead of the northern rows.
-export const GROUND_COMPACT_HUD_INSET=110;
+export const GROUND_COMPACT_HUD_INSET=60;
 // Officer art is drawn smaller than the tile so buildings dominate the
 // frame; hit targets and selection rings keep their canonical size.
 export const GROUND_OFFICER_ART_SCALE=.6;
