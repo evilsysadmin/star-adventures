@@ -105,3 +105,45 @@ test('dispersed squad with all three selected still gets a reachable-floor grid 
  }
  await page.screenshot({path:'test-results/ground-walkable-area-formation-1280.png'});
 });
+
+test('while one officer walks, a standing teammate still shows where they can go',async({page})=>{
+ test.setTimeout(90_000);
+ await page.setViewportSize({width:1280,height:850});
+ await page.goto('/');
+ await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+ await page.getByTestId('captain-transport').click({timeout:25_000});
+ await page.getByTestId('transport-confirm').click();
+ const board=page.getByTestId('ground-squad-board');
+ await expect(board.locator('polygon[data-cell-id]')).toHaveCount(216);
+ await page.keyboard.press('1');
+ const area=page.getByTestId('ground-walkable-area');
+ await expect(area).toHaveCount(1);
+ const venn=page.getByTestId('ground-unit-venn');
+ const start=await venn.getAttribute('data-grid-x')+','+await venn.getAttribute('data-grid-y');
+ const [sx,sy]=start.split(',').map(Number);
+ // The farthest pointer-reachable highlighted cell gives a long walk.
+ const far=await page.evaluate(([list,x0,y0])=>(list as string[]).filter(key=>{
+   const node=document.querySelector('polygon[data-cell-id="'+key+'"]');
+   if(!node)return false;
+   const r=node.getBoundingClientRect();
+   return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===node;
+ }).sort((a,b)=>{const [ax,ay]=a.split(',').map(Number),[bx,by]=b.split(',').map(Number);
+   return (Math.abs(bx-(x0 as number))+Math.abs(by-(y0 as number)))-(Math.abs(ax-(x0 as number))+Math.abs(ay-(y0 as number)));})[0],
+   [await cellsOf(page),sx,sy] as const);
+ const target=board.locator('polygon[data-cell-id="'+far+'"]');
+ await target.click();
+ await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
+ await target.click();
+ await expect(venn).toHaveAttribute('data-walk-phase','moving',{timeout:8_000});
+ // Her own grid steps aside while she walks...
+ await expect(area).toHaveCount(0);
+ // ...but Dorn, standing, gets his grid during her walk. Venn's committed
+ // destination is already occupied, so it is never offered to Dorn.
+ await page.keyboard.press('2');
+ await expect(area).toHaveCount(1);
+ await expect(venn).toHaveAttribute('data-walk-phase','moving');
+ const dornCells=await cellsOf(page);
+ expect(dornCells.length).toBeGreaterThan(5);
+ expect(dornCells).not.toContain(far);
+ await page.screenshot({path:'test-results/ground-walkable-teammate-walking-1280.png'});
+});
