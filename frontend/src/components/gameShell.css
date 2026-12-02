@@ -1054,6 +1054,18 @@
   .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .mission-transmission{
     top:48px;
   }
+  /* Narrow phones (≤380px, wider system fonts): tighter chips so the view
+     toggles and the shell chips never touch. */
+  @media(max-width:380px){
+    .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar nav{gap:3px}
+    .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .game-toolbar button:not(.game-menu-button){
+      padding:4px 6px;
+    }
+    .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .firstperson-map-toggle{
+      padding:5px 3px;
+    }
+    .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .firstperson-top{gap:3px}
+  }
   /* «Examinar mapa» docks just below the briefing, not ~60px lower. */
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-viewbar{
     top:138px;

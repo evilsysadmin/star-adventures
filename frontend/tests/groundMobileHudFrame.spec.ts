@@ -25,7 +25,8 @@ for(const width of [360,390,430]){
   }
   // The view toggles never collide with the shell chips.
   const toggles=(await page.locator('.firstperson-top').boundingBox())!;
-  expect(toggles.x+toggles.width).toBeLessThanOrEqual(row[1].x);
+  // At least 6px of air, even with wider CI system fonts.
+  expect(toggles.x+toggles.width).toBeLessThanOrEqual(row[1].x-6);
   // The briefing sits right under the row (was ~83px), not over it.
   const mission=(await page.locator('.mission-transmission').boundingBox())!;
   expect(mission.y).toBeGreaterThanOrEqual(row[0].y+row[0].height);
