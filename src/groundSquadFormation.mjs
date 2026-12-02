@@ -58,48 +58,58 @@ export function orderGroundFormation(world, away, snapshot, selectedIds, anchor)
   });
   if(candidates.some(items=>items.length===0)) throw new RangeError('No available formation slots');
 
-  let best = null;
+  // Every collision-free assignment of followers to candidate cells, in the
+  // historical enumeration order (that order breaks ties between equal ranks).
+  const combos = [];
   const destinations = new Map([[selectedIds[0],anchor]]);
-  const orders = permutations(selectedIds);
-  function score(candidate,routeLength) {
-    const penalty = followers.reduce((sum,id,i) => {
-      const [dx,dy] = OFFSETS[i % OFFSETS.length];
-      return sum + manhattan(candidate.get(id),{x:anchor.x+dx,y:anchor.y+dy})*100;
-    },0);
-    return penalty+routeLength;
-  }
-  function assign(index) {
-    if(index === followers.length) {
-      for(const order of orders) {
-        let working = snapshot;
-        const moves=[];
-        try{
-          for(const officerId of order){
-            const target = destinations.get(officerId);
-            const result = orderGroundOfficerMove(world,away,working,officerId,target);
-            if(result.route.length) moves.push({officerId,to:{...target},steps:result.route.length});
-            working = result.snapshot;
-          }
-          const final = replayGroundSquadPositions(world,away,working).officers;
-          if(final.some(unit => selectedIds.includes(unit.id) &&
-                pos(unit)!==pos(destinations.get(unit.id)))) continue;
-          const rank=score(destinations,moves.reduce((sum,m)=>sum+m.steps,0));
-          if(!best || rank<best.rank) best={snapshot:working,moves,rank};
-        }catch{
-          // A proposed ordering is not navigable; do not apply partial orders.
-        }
-      }
-      return;
-    }
+  (function enumerate(index) {
+    if(index === followers.length) { combos.push(new Map(destinations)); return; }
     const officerId=followers[index];
     for(const cell of candidates[index]){
       if([...destinations.values()].some(existing => pos(existing)===pos(cell))) continue;
       destinations.set(officerId,cell);
-      assign(index+1);
+      enumerate(index+1);
       destinations.delete(officerId);
     }
+  })(0);
+  const orders = permutations(selectedIds);
+  // rank = formation penalty (multiples of 100) + total route length, so the
+  // penalty alone is a lower bound. Simulating assignments cheapest-penalty
+  // first lets us stop as soon as no remaining one can beat the best rank:
+  // same result as simulating all of them, at a fraction of the cost (each
+  // simulation replays the whole command journal, which keeps growing).
+  const penalty = candidate => followers.reduce((sum,id,i) => {
+    const [dx,dy] = OFFSETS[i % OFFSETS.length];
+    return sum + manhattan(candidate.get(id),{x:anchor.x+dx,y:anchor.y+dy})*100;
+  },0);
+  const ranked = combos.map((candidate,index) => ({candidate,index,penalty:penalty(candidate)}))
+    .sort((a,b) => a.penalty-b.penalty || a.index-b.index);
+  let best = null;
+  for(const {candidate,index,penalty:floor} of ranked) {
+    if(best && floor > best.rank) break;
+    orders.forEach((order,orderIndex) => {
+      let working = snapshot;
+      const moves=[];
+      try{
+        for(const officerId of order){
+          const target = candidate.get(officerId);
+          const result = orderGroundOfficerMove(world,away,working,officerId,target);
+          if(result.route.length) moves.push({officerId,to:{...target},steps:result.route.length});
+          working = result.snapshot;
+        }
+        const final = replayGroundSquadPositions(world,away,working).officers;
+        if(final.some(unit => selectedIds.includes(unit.id) &&
+              pos(unit)!==pos(candidate.get(unit.id)))) return;
+        const rank=floor+moves.reduce((sum,m)=>sum+m.steps,0);
+        // Ties keep the earliest assignment/order, exactly as before.
+        if(!best || rank<best.rank || (rank===best.rank &&
+            (index<best.index || (index===best.index && orderIndex<best.orderIndex))))
+          best={snapshot:working,moves,rank,index,orderIndex};
+      }catch{
+        // A proposed ordering is not navigable; do not apply partial orders.
+      }
+    });
   }
-  assign(0);
   if(!best) throw new RangeError('No collision-free formation route');
   return {snapshot:best.snapshot,moves:best.moves};
 }
