@@ -780,7 +780,10 @@ export function GroundSquadSelection({
   // the classic whole squad uses one shared search (reachableMove). The
   // classic multi-officer formation dry run (~6-230 ms per cell) is skipped;
   // its hover preview still answers per cell.
-  const squadMoving=realtime?realtimeMovingIds.length>0:walks.length>0;
+  // Classic orders commit final cells at once, so the grid stays truthful
+  // for a selection whose officers stand still while teammates walk.
+  const squadMoving=realtime?realtimeMovingIds.length>0
+    :walks.some(walk=>selected.includes(walk.officerId));
   // null = this selection needs the sliced (multi-ms per cell) evaluation.
   const walkableNow=useMemo(()=>{
     if(disabled||!previewMove||!selected.length||squadMoving)return [] as string[];
