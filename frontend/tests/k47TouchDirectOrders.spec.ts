@@ -213,6 +213,32 @@ test('desktop mouse beta: left-click plans then confirms on floor, right-click o
 });
 
 
+test('queued destination mode can be cancelled without altering an active route',async({page})=>{
+ test.setTimeout(70000);
+ await page.setViewportSize({width:1280,height:850});
+ await land(page);
+ await page.locator('.ground-squad-instructions summary').click();
+ await page.getByTestId('ground-realtime-toggle').click();
+ const venn=page.getByTestId('ground-unit-venn');
+ await page.getByTestId('ground-select-venn').click();
+ await page.getByTestId('ground-squad-board').locator('[data-cell-id="3,5"]')
+  .click({button:'right'});
+ await expect(venn).toHaveAttribute('data-walk-phase','moving',{timeout:10000});
+ await page.locator('.ground-squad-instructions summary').click();
+ const queue=page.getByTestId('ground-queue-next');
+ await queue.click();
+ await expect(queue).toHaveAttribute('aria-pressed','true');
+ await expect(queue).toContainText('Cancelar destino en cola');
+ await page.locator('.ground-squad-instructions summary').click();
+ await queue.click();
+ await expect(queue).toHaveAttribute('aria-pressed','false');
+ await expect(page.getByTestId('ground-current-notice'))
+  .toContainText('Añadir destino cancelado');
+ await expect(venn).toHaveAttribute('data-walk-phase','moving');
+ await expect(venn).toHaveAttribute('data-grid-x','3',{timeout:10000});
+ await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:10000});
+});
+
 test('realtime pose handoff keeps one decoded layer opaque and respects reduced motion',async({page})=>{
  test.setTimeout(70000);
  await page.setViewportSize({width:390,height:850});
