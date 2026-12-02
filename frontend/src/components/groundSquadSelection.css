@@ -305,3 +305,10 @@
 [data-testid=ground-squad-board][data-hover-action=allowed]{cursor:pointer}
 [data-testid=ground-squad-board][data-hover-action=blocked]{cursor:not-allowed}
 .ground-move-preview-text{font:700 9px/1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+
+/* Away Team-style hotkey badge on each crew portrait (1, 2, 3...). */
+.ground-squad-crew-portrait{position:relative}
+.ground-squad-crew-hotkey{position:absolute;left:2px;top:2px;min-width:14px;height:14px;
+  padding:0 3px;border-radius:3px;border:1px solid #c9b07a99;background:#07141bd9;
+  color:#f1d396;font:700 10px/12px ui-monospace,monospace;text-align:center;pointer-events:none}
+@media (hover:none) and (pointer:coarse),(max-width:700px){.ground-squad-crew-hotkey{display:none}}

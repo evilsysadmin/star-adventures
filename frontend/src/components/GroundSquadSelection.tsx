@@ -428,6 +428,27 @@ export function GroundSquadSelection({
     window.addEventListener('keydown',onKey);
     return ()=>window.removeEventListener('keydown',onKey);
   },[]);
+  // Away Team-style hotkeys: 1..N select that officer alone, Shift+N adds
+  // or removes them from the selection. Same rule as the crew rail.
+  const hotkeyRef=useRef({disabled,squad});hotkeyRef.current={disabled,squad};
+  useEffect(()=>{
+    const onKey=(event:globalThis.KeyboardEvent)=>{
+      if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
+      const target=event.target as HTMLElement|null;
+      if(target&&(target.isContentEditable||/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)))return;
+      const digit=/^Digit([1-9])$/.exec(event.code)?.[1];
+      if(!digit)return;
+      const {disabled:off,squad:crew}=hotkeyRef.current;
+      const officer=crew[Number(digit)-1];
+      if(off||!officer)return;
+      event.preventDefault();
+      setSelected(previous=>selectOfficer(
+        crew.map(item=>({id:item.id,x:0,y:0,visible:true})),
+        previous,officer.id,event.shiftKey));
+    };
+    window.addEventListener('keydown',onKey);
+    return ()=>window.removeEventListener('keydown',onKey);
+  },[]);
   const [queueFor,setQueueFor]=useState<string[]|null>(null);
   const [moveNotice, setMoveNotice] = useState('Selecciona un oficial o todo el equipo para dar una orden.');
   const [orderedIds,setOrderedIds]=useState<string[]>([]);
@@ -1246,7 +1267,7 @@ export function GroundSquadSelection({
         <span>{selected.length}/{squad.length}</span>
       </div>
       <div className="ground-squad-crew-list">
-        {squad.map(officer => {
+        {squad.map((officer, index) => {
           const unit = units.find(item => item.id === officer.id);
           const rank = OFFICERS.find(item => item.id === officer.id)?.rank;
           const isActive = selected.includes(officer.id);
@@ -1261,6 +1282,8 @@ export function GroundSquadSelection({
               previous, officer.id, additiveRoster))}>
             <span className="ground-squad-crew-portrait" aria-hidden="true">
               <GroundCrewPortrait officerId={officer.id}/>
+              {index<9&&<kbd className="ground-squad-crew-hotkey"
+                data-testid={'ground-hotkey-'+officer.id}>{index+1}</kbd>}
             </span>
             <span className="ground-squad-crew-copy">
               <strong>{officer.name}</strong>
@@ -1391,6 +1414,7 @@ export function GroundSquadSelection({
         ? 'Beta: toca o haz clic en terreno libre para ordenar al oficial o equipo seleccionado. «Añadir destino» prepara una única orden encadenada para la selección. Shift + clic derecho o Shift + Enter en modo Mover añade un destino si las rutas son compatibles. Los compañeros reservan sus rutas. Volver al clásico descarta el recorrido de prueba.'
         : 'El modo clásico conserva el movimiento por casillas. La beta opcional permite que hasta tres oficiales avancen simultáneamente, sin alterar este historial.'}</p>
       <p className="ground-squad-help">Clic en un oficial, Shift+clic o arrastrar para seleccionar.
+      Las teclas 1, 2 y 3 eligen a cada oficial; con Mayús lo suman o lo quitan.
       En móvil, activa «Sumar» y toca los nombres para crear un grupo.
       Con la selección hecha, la casilla decide la orden: suelo libre, mover;
       una estación (o su placa), usarla, acercándose primero si hace falta.
