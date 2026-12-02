@@ -36,3 +36,13 @@ export function curbShrubClumps(walls: readonly PlanterCell[], explored: Readonl
     });
   });
 }
+
+// Lamp posts stand on the two ENDS of the discovered curb run: thin poles
+// frame the plaza (as street lamps do) without hiding the floor behind.
+export const LAMP_POLE_HEIGHT = 46; // SVG px above the curb top
+export function curbLampCells(walls: readonly PlanterCell[], explored: ReadonlySet<string>,
+  stations: readonly PlanterCell[] = []){
+  const cells=curbPlanterCells(walls,explored,stations).sort((a,b)=>a.x-b.x);
+  if(cells.length<2)return cells;
+  return [cells[0],cells[cells.length-1]];
+}

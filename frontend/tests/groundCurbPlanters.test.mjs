@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {curbPlanterCells, curbShrubClumps, CURB_TOP_RISE, SHRUB_MAX_HEIGHT} from '../src/groundCurbPlanters.ts';
+import {curbPlanterCells, curbShrubClumps, curbLampCells, CURB_TOP_RISE, SHRUB_MAX_HEIGHT} from '../src/groundCurbPlanters.ts';
 
 const walls = [{x:2,y:7},{x:3,y:7},{x:4,y:7},{x:12,y:7},{x:3,y:2}];
 
@@ -33,4 +33,13 @@ test('a curb cell with a station right behind it stays clear', () => {
   const explored = new Set(walls.map(c => c.x+','+c.y));
   const cells = curbPlanterCells(walls, explored, [{x:3,y:6}]).map(c => c.key);
   assert.deepEqual(cells, ['2,7','4,7']);
+});
+
+test('lamp posts stand only on the two ends of the discovered curb run', () => {
+  const run = [2,3,4,5,6,7].map(x => ({x,y:7}));
+  const all = new Set(run.map(c => c.x+','+c.y));
+  assert.deepEqual(curbLampCells(run, all).map(c => c.key), ['2,7','7,7']);
+  // Partially discovered: the lamps follow the known ends, never the fog.
+  assert.deepEqual(curbLampCells(run, new Set(['4,7','5,7'])).map(c => c.key), ['4,7','5,7']);
+  assert.deepEqual(curbLampCells(run, new Set()), []);
 });
