@@ -187,6 +187,8 @@ export function GroundArchiveVolume3D({explored,visible}:Vision){
     }catch{
       setStatus('fallback');return;
     }
+    // Production skips three's synchronous link-status query per program.
+    renderer.debug.checkShaderErrors=import.meta.env.DEV;
     renderer.setPixelRatio(1);
     renderer.setSize(ARCHIVE_RENDER_WIDTH,ARCHIVE_RENDER_HEIGHT,false);
     renderer.outputColorSpace=THREE.SRGBColorSpace;

@@ -177,9 +177,28 @@ function buildCourt(scene:THREE.Scene,knownWallColumns:ReadonlySet<number>,
   return ()=>resources.forEach(resource=>resource.dispose());
 }
 
+function createCourtRenderer(canvas:HTMLCanvasElement){
+  const renderer=new THREE.WebGLRenderer({canvas,alpha:true,
+    antialias:true,powerPreference:'low-power'});
+  // Production skips three's synchronous link-status query per program.
+  renderer.debug.checkShaderErrors=import.meta.env.DEV;
+  renderer.setPixelRatio(1);
+  renderer.setSize(ARCHIVE_RENDER_WIDTH,ARCHIVE_RENDER_HEIGHT,false);
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.18;
+  renderer.setClearColor(0x000000,0);
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  return renderer;
+}
+
 export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
  Vision & {architectureOnly?:boolean}){
   const canvas=useRef<HTMLCanvasElement>(null);
+  const rendererRef=useRef<THREE.WebGLRenderer|null>(null);
+  const [sceneBuilds,setSceneBuilds]=useState(0);
+  useEffect(()=>()=>{rendererRef.current?.dispose();rendererRef.current=null;},[]);
   const [state,setState]=useState<'idle'|'ready'|'fallback'>('idle');
   const [artState,setArtState]=useState<'unpublished'|'loading'|'ready'|'fallback'>('unpublished');
   const [loadedArtIds,setLoadedArtIds]=useState('');
@@ -227,16 +246,12 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
     let disposeAuthored:(()=>void)|undefined;
     const abortArt=new AbortController();
     try{
-      renderer=new THREE.WebGLRenderer({canvas:canvas.current,alpha:true,
-        antialias:true,powerPreference:'low-power'});
-      renderer.setPixelRatio(1);
-      renderer.setSize(ARCHIVE_RENDER_WIDTH,ARCHIVE_RENDER_HEIGHT,false);
-      renderer.outputColorSpace=THREE.SRGBColorSpace;
-      renderer.toneMapping=THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure=1.18;
-      renderer.setClearColor(0x000000,0);
-      renderer.shadowMap.enabled=true;
-      renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+      // ONE renderer for the component's lifetime. Each layout change only
+      // rebuilds the scene; the renderer keeps its compiled shader programs.
+      // A fresh renderer per change recompiled every shader synchronously,
+      // a 200-300 ms freeze whenever walking changed the known/visible wall.
+      renderer=rendererRef.current??createCourtRenderer(canvas.current);
+      rendererRef.current=renderer;
       const scene=new THREE.Scene();
       disposeCourt=buildCourt(scene,
         new Set(pbrWallColumns.split(',').filter(Boolean).map(Number)),
@@ -248,6 +263,7 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
         visibleHangarSpans.map(span=>({start:span.start,end:span.end,row:7})));
       const camera=makeGroundArchiveCamera();
       renderer.render(scene,camera);
+      setSceneBuilds(count=>count+1);
       setRenderedHangarKey(hangarKey);
       setState('ready');
       // This fetches NOTHING until an R2 object is explicitly published and
@@ -279,6 +295,7 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
       disposeModular?.();
       disposeCourt?.();
       renderer?.dispose();
+      rendererRef.current=null;
       setArtState('fallback');
       setState('fallback');
       return;
@@ -289,7 +306,6 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
       disposeHangars?.();
       disposeModular?.();
       disposeCourt?.();
-      renderer?.dispose();
     };
   },[active,knownWalls,pbrWallColumns,moduleKey,authoredKey,artManifest,hangarKey,architectureOnly]);
   return <foreignObject data-testid="ground-landing-court-3d"
@@ -311,6 +327,7 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
     data-authored-art-state={artState}
     data-authored-art-ready={loadedArtIds}
     data-renderer-state={state}
+    data-scene-builds={sceneBuilds}
     x="0" y="0" width={ARCHIVE_RENDER_WIDTH} height={ARCHIVE_RENDER_HEIGHT}
     aria-hidden="true" pointerEvents="none"
     visibility={active?'visible':'hidden'}
