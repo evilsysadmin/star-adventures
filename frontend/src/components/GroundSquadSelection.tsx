@@ -1099,6 +1099,20 @@ export function GroundSquadSelection({
         {moveMode && <polygon data-testid="ground-keyboard-destination" points={tileShape(keyboardCell.x,keyboardCell.y)}
           fill="#e8d7a4" fillOpacity=".16" stroke="#e8ca82" strokeWidth="3" strokeDasharray="7 4"
           pointerEvents="none" />}
+        {/* Officer cast shadows (lower-left, like the buildings) live in their
+            own passive layer under every officer: inside a unit's group they
+            would stretch its bounds and steal taps meant for a teammate. */}
+        <g data-testid="ground-officer-cast-shadows" pointerEvents="none" aria-hidden="true">
+          {units.map(unit=>{
+            const point = !realtime && walkPose?.officerId===unit.id
+              ? {x:walkPose.x,y:walkPose.y} : unit;
+            return <ellipse key={unit.id} data-testid={'ground-officer-cast-shadow-'+unit.id}
+              cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
+              transform={'translate('+point.x+' '+point.y+') rotate('+OFFICER_SHADOW.rotate+' '+
+                OFFICER_SHADOW.cx+' '+OFFICER_SHADOW.cy+')'}
+              fill="#02080c" opacity=".42"/>;
+          })}
+        </g>
         {orderGroundOfficersByDepth(units, realtime?null:walkPose).map(unit => {
            // Keep fallback-uniform colours tied to identity, not painter order.
            const index = squad.findIndex(officer => officer.id === unit.id);
@@ -1140,11 +1154,6 @@ export function GroundSquadSelection({
             className={active ? 'ground-unit is-selected' : 'ground-unit'}>
             <circle r="27" cy="-7" fill="transparent" />
             <ellipse rx="13" ry="6" cy="10" fill="#081821" opacity=".85" />
-            {/* Cast shadow stretched to the lower-left, matching the buildings. */}
-            <ellipse data-testid={'ground-officer-cast-shadow-'+unit.id}
-              cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
-              transform={'rotate('+OFFICER_SHADOW.rotate+' '+OFFICER_SHADOW.cx+' '+OFFICER_SHADOW.cy+')'}
-              fill="#02080c" opacity=".42" />
             <ellipse rx="17" ry="8" cy="9" fill="none" stroke={active ? '#e8ca82' : '#69949b'}
               strokeWidth={active ? 3 : 1.5} />
             {/* Reduce art-only size to match the larger colony's building

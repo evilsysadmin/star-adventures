@@ -30,6 +30,16 @@ for(const [width,height] of [[1920,926],[390,844]]){
   // Shadows never intercept clicks/taps on the ground.
   await expect(layer).toHaveAttribute('pointer-events','none');
   await expect(page.getByTestId('ground-officer-cast-shadow-venn')).toHaveCount(1);
+  // Officer shadows sit outside the officer's own group (whose bounds are
+  // the tap target) and follow the officer's real projected position.
+  await expect(page.getByTestId('ground-unit-venn').getByTestId('ground-officer-cast-shadow-venn')).toHaveCount(0);
+  await expect(page.getByTestId('ground-officer-cast-shadows')).toHaveAttribute('pointer-events','none');
+  const follows=await page.evaluate(()=>{
+   const unit=document.querySelector('[data-testid="ground-unit-venn"]')!;
+   const shadow=document.querySelector('[data-testid="ground-officer-cast-shadow-venn"]')!;
+   return (shadow.getAttribute('transform')??'').startsWith('translate('+unit.getAttribute('data-proj-x')+' '+unit.getAttribute('data-proj-y')+')');
+  });
+  expect(follows).toBe(true);
   await page.screenshot({path:'test-results/ground-cast-shadows-'+width+'.png'});
  });
 }
