@@ -1144,6 +1144,27 @@ export function GroundSquadSelection({
             </g>;
           })}
         </g>}
+        {/* Classic mode: like the realtime routes, the confirmed order stays
+            visible while the officer walks: remaining route + destination. */}
+        {!realtime && walking && walkPose && (()=>{
+          const index=squad.findIndex(o=>o.id===walking.officerId);
+          const signature=routeSignature(index<0?0:index);
+          const at=walking.path.findIndex(cell=>cell.x===walkPose.gridX&&cell.y===walkPose.gridY);
+          const rest=walking.path.slice(Math.max(at,0)+1).map(cell=>tile(cell.x,cell.y));
+          const goal=walking.path[walking.path.length-1];
+          const end=tile(goal.x,goal.y);
+          const line=[{x:walkPose.x,y:walkPose.y},...rest].map(p=>p.x+','+p.y).join(' ');
+          return <g data-testid="ground-classic-route" data-officer={walking.officerId}
+            data-destination={goal.x+','+goal.y} pointerEvents="none" aria-hidden="true">
+            <polyline points={line} fill="none" stroke="#091b25" strokeWidth="5"
+              strokeLinecap="round" strokeLinejoin="round" opacity=".85"/>
+            <polyline points={line} fill="none" stroke={signature.color} strokeWidth="2.5"
+              strokeDasharray={signature.dash} strokeLinecap="round" strokeLinejoin="round" opacity=".92"/>
+            <polygon className="ground-classic-route-goal" points={tileShape(goal.x,goal.y)}
+              fill={signature.color} fillOpacity=".16" stroke={signature.color} strokeWidth="2"/>
+            <circle cx={end.x} cy={end.y} r="6" fill="#142e38" stroke={signature.color} strokeWidth="2"/>
+          </g>;
+        })()}
         {hoverPreview && <g data-testid="ground-move-preview" pointerEvents="none" aria-hidden="true"
           data-preview={hoverPreview.ok?'allowed':'blocked'} data-preview-mode={hoverPreview.mode}>
           {hoverPreview.paths.map((path,index)=><polyline key={index}

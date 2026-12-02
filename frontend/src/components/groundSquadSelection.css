@@ -317,3 +317,7 @@
   stroke-linejoin:round;vector-effect:non-scaling-stroke;
   filter:drop-shadow(0 0 1.5px rgba(10,40,34,.85))}
 .ground-squad-crew-enroute{font-weight:700;white-space:nowrap}
+/* Confirmed classic order: the destination tile breathes until arrival. */
+.ground-classic-route-goal{animation:ground-route-goal 1.2s ease-in-out infinite alternate}
+@keyframes ground-route-goal{from{fill-opacity:.08}to{fill-opacity:.3}}
+@media (prefers-reduced-motion:reduce){.ground-classic-route-goal{animation:none}}
