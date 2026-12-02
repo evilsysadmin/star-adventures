@@ -30,6 +30,13 @@ test('keys 1-3 select each officer, Shift+key adds and removes, typing never ste
  await expect.poll(pressed).toEqual(['mira']);
  await page.keyboard.press('1');
  await expect.poll(pressed).toEqual(['venn']);
+ // A selects the whole team (same as «Todos»); Shift+A is not a binding.
+ await expect(page.getByTestId('ground-hotkey-all')).toHaveText('A');
+ await page.keyboard.press('a');
+ await expect.poll(pressed).toEqual(['venn','dorn','mira']);
+ await page.keyboard.press('1');
+ await page.keyboard.press('Shift+KeyA');
+ await expect.poll(pressed).toEqual(['venn']);
  // A real order now goes to the hotkey-selected officer only.
  const dorn=page.getByTestId('ground-unit-dorn');
  const before=[await dorn.getAttribute('data-grid-x'),await dorn.getAttribute('data-grid-y')];
@@ -57,6 +64,7 @@ test('phones keep the compact crew rail: no keyboard badges at 390',async({page}
  await page.getByTestId('transport-confirm').click();
  await expect(page.getByTestId('ground-squad-board').locator('polygon[data-cell-id]')).toHaveCount(216);
  await expect(page.getByTestId('ground-hotkey-venn')).toBeHidden();
+ await expect(page.getByTestId('ground-hotkey-all')).toBeHidden();
  await expect(page.getByTestId('ground-select-venn')).toBeVisible();
  await page.screenshot({path:'test-results/ground-officer-hotkeys-390.png'});
 });
