@@ -316,3 +316,4 @@
 .ground-walkable-area{fill:#19c99a;fill-opacity:.2;stroke:#3ff2c0;stroke-opacity:.9;stroke-width:1.4;
   stroke-linejoin:round;vector-effect:non-scaling-stroke;
   filter:drop-shadow(0 0 1.5px rgba(10,40,34,.85))}
+.ground-squad-crew-enroute{font-weight:700;white-space:nowrap}
