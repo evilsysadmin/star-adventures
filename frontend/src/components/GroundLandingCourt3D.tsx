@@ -5,7 +5,7 @@ import {ARCHIVE_RENDER_HEIGHT,ARCHIVE_RENDER_WIDTH,
   makeGroundArchiveCamera} from '../groundArchiveCamera';
 import {
   addK47AuthoredEnvironment,eligiblePublishedK47ArtIds,
-  k47ArtManifestForRendering,
+  k47ArtManifestForRendering,attachCachedK47Art,createK47ArtCache,releaseK47ArtCache,
 } from './GroundK47AuthoredEnvironment';
 import {southIndustrialSpans,southIndustrialCoveredColumns} from '../groundSouthIndustrialSpans';
 import {compileGroundVisualScene} from '../groundVisual/compileGroundVisualScene';
@@ -201,6 +201,7 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
   // three frees a shader program when its last material is disposed, so
   // disposing first forced every program to recompile on the next build.
   const retiredScenes=useRef<Array<()=>void>>([]);
+  const artCache=useRef(createK47ArtCache());
   const releaseRetired=()=>{
     const pending=retiredScenes.current;retiredScenes.current=[];
     pending.forEach(release=>release());
@@ -269,6 +270,9 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
       disposeHangars=addIndustrialSpanHangars(scene,
         visibleHangarSpans.map(span=>({start:span.start,end:span.end,row:7})));
       const camera=makeGroundArchiveCamera();
+      // Already-verified authored art joins the new scene before its first
+      // frame, so rebuilding while walking never blinks the building out.
+      const cachedArtIds=authoredKey?attachCachedK47Art(scene,explored,artManifest,artCache.current):[];
       renderer.render(scene,camera);
       releaseRetired();
       setSceneBuilds(count=>count+1);
@@ -277,8 +281,9 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
       // This fetches NOTHING until an R2 object is explicitly published and
       // all of the asset's actual blocked cells are known to the squad.
       if(authoredKey){
-        setArtState('loading');
-        void addK47AuthoredEnvironment(scene,explored,abortArt.signal,artManifest).then(result=>{
+        const allCached=authoredKey.split(' ').every(id=>cachedArtIds.includes(id));
+        if(!allCached)setArtState('loading');
+        void addK47AuthoredEnvironment(scene,explored,abortArt.signal,artManifest,artCache.current).then(result=>{
           if(abortArt.signal.aborted){
             result.dispose();return;
           }
@@ -323,6 +328,7 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
   // also releases the scene that effect just retired.
   useEffect(()=>()=>{
     releaseRetired();
+    releaseK47ArtCache(artCache.current);
     rendererRef.current?.dispose();rendererRef.current=null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);

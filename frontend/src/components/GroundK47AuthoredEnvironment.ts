@@ -76,11 +76,59 @@ async function fetchVerifiedGLB(slot:ArtSlot,signal:AbortSignal){
   return model;
 }
 
+// Verified models kept for the landing's lifetime. Walking rebuilds the 3D
+// court scene several times; without this every rebuild re-fetched,
+// re-hashed and re-parsed each GLB and the building blinked out meanwhile.
+export type K47ArtCache={
+  models:Map<string,THREE.Object3D>;
+  pending:Map<string,Promise<THREE.Object3D>>;
+  controller:AbortController;
+};
+export function createK47ArtCache():K47ArtCache{
+  return {models:new Map(),pending:new Map(),controller:new AbortController()};
+}
+// Disposes every cached model and leaves the cache empty and reusable.
+export function releaseK47ArtCache(cache:K47ArtCache){
+  cache.controller.abort();
+  for(const model of cache.models.values()){model.removeFromParent();disposeGroup(model);}
+  cache.models.clear();cache.pending.clear();
+  cache.controller=new AbortController();
+}
+const cacheKey=(slot:ArtSlot)=>slot.id+':'+(slot.asset?.sha256??'');
+function cachedModel(slot:ArtSlot,cache:K47ArtCache){
+  const key=cacheKey(slot);
+  const ready=cache.models.get(key);
+  if(ready)return Promise.resolve(ready);
+  let pending=cache.pending.get(key);
+  if(!pending){
+    const controller=cache.controller;
+    pending=fetchVerifiedGLB(slot,controller.signal).then(model=>{
+      if(controller.signal.aborted){disposeGroup(model);throw new DOMException('Art cache released','AbortError');}
+      cache.models.set(key,model);return model;
+    }).finally(()=>{if(cache.pending.get(key)===pending)cache.pending.delete(key);});
+    cache.pending.set(key,pending);
+  }
+  return pending;
+}
+// Synchronously attaches already-verified cached models (no network, no
+// parse) so a rebuilt scene's very first frame still shows the building.
+export function attachCachedK47Art(
+  scene:THREE.Scene,explored:ReadonlySet<string>,manifest:ArtManifest,cache:K47ArtCache,
+):string[]{
+  const ids:string[]=[];
+  for(const slot of eligibleAuthoredSlots(manifest,runtimeWorld,explored)){
+    const model=cache.models.get(cacheKey(slot));
+    if(model){scene.add(model);ids.push(slot.id);}
+  }
+  return ids;
+}
+
 export async function addK47AuthoredEnvironment(
   scene:THREE.Scene,
   explored:ReadonlySet<string>,
   signal:AbortSignal,
   manifest:ArtManifest=runtimeManifest,
+  cache?:K47ArtCache,
 ):Promise<K47ArtResult>{
   const slots=eligibleAuthoredSlots(manifest,runtimeWorld,explored);
   const models:THREE.Object3D[]=[];
@@ -88,9 +136,10 @@ export async function addK47AuthoredEnvironment(
   for(const slot of slots){
     if(signal.aborted)break;
     try{
-      const model=await fetchVerifiedGLB(slot,signal);
+      const model=cache?await cachedModel(slot,cache):await fetchVerifiedGLB(slot,signal);
       if(signal.aborted){
-        disposeGroup(model);break;
+        if(!cache)disposeGroup(model);
+        break;
       }
       scene.add(model);models.push(model);
     }catch{
@@ -104,7 +153,8 @@ export async function addK47AuthoredEnvironment(
     loadedIds:models.map(model=>model.name.slice('K47-authored-'.length)),
     failedIds,
     dispose(){
-      for(const model of models){scene.remove(model);disposeGroup(model);}
+      // Cached models are owned by the cache: only detach them here.
+      for(const model of models){scene.remove(model);if(!cache)disposeGroup(model);}
     },
   };
 }
