@@ -197,8 +197,15 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
  Vision & {architectureOnly?:boolean}){
   const canvas=useRef<HTMLCanvasElement>(null);
   const rendererRef=useRef<THREE.WebGLRenderer|null>(null);
+  // The previous scene is released only AFTER the next one has rendered:
+  // three frees a shader program when its last material is disposed, so
+  // disposing first forced every program to recompile on the next build.
+  const retiredScenes=useRef<Array<()=>void>>([]);
+  const releaseRetired=()=>{
+    const pending=retiredScenes.current;retiredScenes.current=[];
+    pending.forEach(release=>release());
+  };
   const [sceneBuilds,setSceneBuilds]=useState(0);
-  useEffect(()=>()=>{rendererRef.current?.dispose();rendererRef.current=null;},[]);
   const [state,setState]=useState<'idle'|'ready'|'fallback'>('idle');
   const [artState,setArtState]=useState<'unpublished'|'loading'|'ready'|'fallback'>('unpublished');
   const [loadedArtIds,setLoadedArtIds]=useState('');
@@ -263,6 +270,7 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
         visibleHangarSpans.map(span=>({start:span.start,end:span.end,row:7})));
       const camera=makeGroundArchiveCamera();
       renderer.render(scene,camera);
+      releaseRetired();
       setSceneBuilds(count=>count+1);
       setRenderedHangarKey(hangarKey);
       setState('ready');
@@ -294,6 +302,7 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
       disposeHangars?.();
       disposeModular?.();
       disposeCourt?.();
+      releaseRetired();
       renderer?.dispose();
       rendererRef.current=null;
       setArtState('fallback');
@@ -302,12 +311,21 @@ export function GroundLandingCourt3D({explored,visible,architectureOnly=false}:
     }
     return ()=>{
       abortArt.abort();
-      disposeAuthored?.();
-      disposeHangars?.();
-      disposeModular?.();
-      disposeCourt?.();
+      retiredScenes.current.push(()=>{
+        disposeAuthored?.();
+        disposeHangars?.();
+        disposeModular?.();
+        disposeCourt?.();
+      });
     };
   },[active,knownWalls,pbrWallColumns,moduleKey,authoredKey,artManifest,hangarKey,architectureOnly]);
+  // Declared after the scene effect so its unmount cleanup runs last and
+  // also releases the scene that effect just retired.
+  useEffect(()=>()=>{
+    releaseRetired();
+    rendererRef.current?.dispose();rendererRef.current=null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
   return <foreignObject data-testid="ground-landing-court-3d"
     data-topology-valid={topologyValid?'true':'false'}
     data-painted-cells={architectureOnly?0:courtCells.length}

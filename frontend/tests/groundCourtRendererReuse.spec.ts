@@ -5,10 +5,17 @@ import {expect,test} from '@playwright/test';
 // rebuild recompiles every shader synchronously, a visible 200-300 ms freeze.
 test.use({storageState:{cookies:[],origins:[]}});
 
-test('court scene rebuilds while walking without creating a new WebGL renderer',async({page})=>{
+test('court scene rebuilds while walking without a new WebGL renderer or shader relink',async({page})=>{
  test.setTimeout(120_000);
  await page.addInitScript(()=>{
-  const w=window as unknown as {__courtContexts:number};w.__courtContexts=0;
+  const w=window as unknown as {__courtContexts:number;__courtLinks:number};w.__courtContexts=0;w.__courtLinks=0;
+  for(const proto of [WebGLRenderingContext.prototype,WebGL2RenderingContext.prototype]){
+   const link=proto.linkProgram;
+   proto.linkProgram=function(this:WebGLRenderingContext,program:WebGLProgram){
+    if((this.canvas as HTMLCanvasElement).closest?.('[data-testid="ground-landing-court-3d"]'))w.__courtLinks++;
+    return link.call(this,program);
+   };
+  }
   const original=HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,kind:string,...rest:unknown[]){
    if(/webgl/.test(kind)&&this.closest('[data-testid="ground-landing-court-3d"]'))w.__courtContexts++;
@@ -27,6 +34,8 @@ test('court scene rebuilds while walking without creating a new WebGL renderer',
  await page.waitForTimeout(500);
  const buildsBefore=Number(await court.getAttribute('data-scene-builds'));
  const contextsBefore=await page.evaluate(()=>(window as unknown as {__courtContexts:number}).__courtContexts);
+ const linksBefore=await page.evaluate(()=>(window as unknown as {__courtLinks:number}).__courtLinks);
+ expect(linksBefore).toBeGreaterThan(0);
  expect(contextsBefore).toBeGreaterThan(0);
  // A real plan+confirm walk across the yard (Venn lands at 2,3) and back.
  const venn=page.getByTestId('ground-unit-venn');
@@ -45,9 +54,12 @@ test('court scene rebuilds while walking without creating a new WebGL renderer',
  await page.waitForTimeout(500);
  const buildsAfter=Number(await court.getAttribute('data-scene-builds'));
  const contextsAfter=await page.evaluate(()=>(window as unknown as {__courtContexts:number}).__courtContexts);
+ const linksAfter=await page.evaluate(()=>(window as unknown as {__courtLinks:number}).__courtLinks);
  // The walk really changed the 3D layout...
  expect(buildsAfter).toBeGreaterThan(buildsBefore);
  // ...and every rebuild reused the same renderer.
  expect(contextsAfter).toBe(contextsBefore);
+ // ...and kept its compiled shader programs (no relink per rebuild).
+ expect(linksAfter).toBe(linksBefore);
  await expect(court).toHaveAttribute('data-renderer-state','ready');
 });
