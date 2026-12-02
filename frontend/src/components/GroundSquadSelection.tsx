@@ -17,6 +17,8 @@ import { groundRealtimeMoveNotice, groundMoveTargetLabel } from '../groundMoveNo
 import { groundRoutePreviews } from '../groundRoutePreview';
 import { officerRouteStepAt, reconcileWalkStarts, realtimeOfficerFrame } from '../isoOfficerAnimation';
 import { WALK_ATLAS } from '../tacticalAnimation';
+import { groundCastShadows, OFFICER_SHADOW } from '../groundCastShadows';
+import { SOUTH_FACTORY_ROW } from '../groundSouthIndustrialSpans';
 import { isoSpriteSideFromPoints, retainIsoSpriteSides, type IsoSpriteSide } from '../isoActorFacing';
 import { startAwayTeam } from '../../../src/awayTeam.mjs';
 import { OFFICERS } from '../../../src/crew.mjs';
@@ -64,6 +66,9 @@ const officerWalkArt: Record<string,string> = {
   varela: maleWalk, solan: maleWalk, dorn: maleWalk, rhee: maleWalk,
 };
 const blocked = new Set(scene.walls.map(cell => cell.x + ',' + cell.y));
+const shadowCasters=[...scene.walls,...scene.objects].map(cell=>({x:cell.x,y:cell.y}));
+// The camera-facing south perimeter is drawn as a knee-high cutaway curb.
+const southCutaway=new Set(scene.walls.filter(cell=>cell.y===SOUTH_FACTORY_ROW).map(cell=>cell.x+','+cell.y));
 // Stations and transition objects are not ordinary walkable floor either.
 // Keep the presentation-only camera survey aligned with the real route map.
 const cameraObstacles = new Set([...scene.walls,...scene.objects]
@@ -233,6 +238,8 @@ export function GroundSquadSelection({
     ? {visible:renderedVision,
        explored:new Set([...fogBeforeWalk.explored,...renderedVision])}
     : fog;
+  const castShadows=useMemo(()=>groundCastShadows(shadowCasters,displayedFog.explored,southCutaway),
+    [displayedFog.explored]);
   const [additiveRoster, setAdditiveRoster] = useState(false);
   const selectedUnit = selected.length === 1 ? units.find(unit => unit.id === selected[0]) : null;
   const leaderUnit = units.find(unit => unit.id === selected[0]);
@@ -929,6 +936,12 @@ export function GroundSquadSelection({
           <GroundRescueBayDeck explored={displayedFog.explored}
             visible={displayedFog.visible} layer="overlay"/>
         </>}
+        {/* Directional cast shadows (sun at the upper-right) on the floor,
+            under every building. One group opacity: overlaps never double. */}
+        <g data-testid="ground-cast-shadows" pointerEvents="none" opacity=".5" fill="#02080c">
+          {castShadows.map(shadow=><polygon key={shadow.key} data-shadow-cell={shadow.key}
+            points={shadow.points.map(p=>p.x+','+p.y).join(' ')}/>)}
+        </g>
         {/* Optional world-space 3D volume: the SVG tiles/units remain authoritative,
             and the original vector architecture remains a graphics fallback. */}
         <GroundArchiveVolume3D explored={displayedFog.explored} visible={displayedFog.visible} />
@@ -1088,6 +1101,20 @@ export function GroundSquadSelection({
         {moveMode && <polygon data-testid="ground-keyboard-destination" points={tileShape(keyboardCell.x,keyboardCell.y)}
           fill="#e8d7a4" fillOpacity=".16" stroke="#e8ca82" strokeWidth="3" strokeDasharray="7 4"
           pointerEvents="none" />}
+        {/* Officer cast shadows (lower-left, like the buildings) live in their
+            own passive layer under every officer: inside a unit's group they
+            would stretch its bounds and steal taps meant for a teammate. */}
+        <g data-testid="ground-officer-cast-shadows" pointerEvents="none" aria-hidden="true">
+          {units.map(unit=>{
+            const point = !realtime && walkPose?.officerId===unit.id
+              ? {x:walkPose.x,y:walkPose.y} : unit;
+            return <ellipse key={unit.id} data-testid={'ground-officer-cast-shadow-'+unit.id}
+              cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
+              transform={'translate('+point.x+' '+point.y+') rotate('+OFFICER_SHADOW.rotate+' '+
+                OFFICER_SHADOW.cx+' '+OFFICER_SHADOW.cy+')'}
+              fill="#02080c" opacity=".42"/>;
+          })}
+        </g>
         {orderGroundOfficersByDepth(units, realtime?null:walkPose).map(unit => {
            // Keep fallback-uniform colours tied to identity, not painter order.
            const index = squad.findIndex(officer => officer.id === unit.id);
