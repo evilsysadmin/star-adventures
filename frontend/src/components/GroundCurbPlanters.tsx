@@ -1,5 +1,5 @@
 import world from '../../../content/scenes/meridian.json';
-import { curbShrubClumps, curbLampCells, CURB_TOP_RISE, LAMP_POLE_HEIGHT } from '../groundCurbPlanters';
+import { curbShrubClumps, curbLampCells, curbBenchCell, curbBenchShape, CURB_TOP_RISE, LAMP_POLE_HEIGHT } from '../groundCurbPlanters';
 
 const walls = world.scenes.surface.walls;
 const stations = world.scenes.surface.objects;
@@ -15,6 +15,7 @@ export function GroundCurbPlanters({explored,visible}:
   {explored:ReadonlySet<string>;visible:ReadonlySet<string>}){
   const clumps=curbShrubClumps(walls,explored,stations);
   const lamps=curbLampCells(walls,explored,stations);
+  const bench=curbBenchCell(walls,explored,stations);
   if(!clumps.length&&!lamps.length)return null;
   return <g data-testid="ground-curb-planters" pointerEvents="none" aria-hidden="true">
     {clumps.map((c,i)=>{
@@ -29,6 +30,14 @@ export function GroundCurbPlanters({explored,visible}:
         <ellipse cx={c.cx-c.r*.2} cy={c.cy-c.r*.6} rx={c.r*.38} ry={c.r*.26} fill={tone.light} opacity=".8"/>
       </g>;
     })}
+    {bench&&(()=>{const shape=curbBenchShape(bench),lit=visible.has(bench.key);
+      return <g data-curb-bench-cell={bench.key} data-fog={lit?'visible':'remembered'}
+        opacity={lit?1:.36}>
+        <path d={shape.legs} stroke="#1b2a2e" strokeWidth="2"/>
+        <path d={shape.back} fill="#7c6a4f" stroke="#3a2f22" strokeWidth=".8"/>
+        <path d={shape.seat} fill="#a98d63" stroke="#4a3b29" strokeWidth=".8"/>
+        <path d={shape.seatFront} fill="#6b583e"/>
+      </g>;})()}
     {lamps.map(cell=>{
       const x=440+(cell.x-cell.y)*40,base=52+(cell.x+cell.y)*20-CURB_TOP_RISE;
       const top=base-LAMP_POLE_HEIGHT,lit=visible.has(cell.key);
