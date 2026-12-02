@@ -4,6 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 // walk — every officer that changes cell walks at the same time, along a
 // route, and arrives (no teleport).
 
+// Captain landing UI, not the legacy diagnostics default of the CI config.
+test.use({storageState:{cookies:[],origins:[]}});
+
 const IDS=['venn','dorn','mira'];
 
 async function land(page:Page,width:number){
