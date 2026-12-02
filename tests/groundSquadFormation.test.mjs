@@ -63,3 +63,40 @@ test('blocked/invalid group commands reject atomically without mutating saved hi
   assert.throws(()=>command(['venn','dorn'],{x:18,y:5}),/Invalid/);
   assert.equal(JSON.stringify(snapshot),saved);
 });
+
+test('pruned formation search returns exactly the exhaustive result, much faster',async()=>{
+  const {referenceOrderGroundFormation}=await import('./fixtures/groundSquadFormationReference.mjs');
+  const scene=world.scenes.surface;
+  const free=[];
+  const blocked=new Set([...scene.walls,...scene.objects].map(p=>p.x+','+p.y));
+  for(let y=0;y<scene.height;y++)for(let x=0;x<scene.width;x++)if(!blocked.has(x+','+y))free.push({x,y});
+  // Deterministic PRNG: dispersed squads with growing journals.
+  let seed=0x5eed;
+  const random=()=>((seed=(seed*1103515245+12345)>>>0)/2**32);
+  const pick=items=>items[Math.floor(random()*items.length)];
+  const outcome=(fn,snapshot,ids,anchor)=>{
+    try{return fn(world,away,snapshot,ids,anchor);}
+    catch(error){return {error:error.constructor.name+': '+error.message};}
+  };
+  let snapshot=initial(),compared=0,fast=0,slow=0;
+  for(let round=0;round<3;round++){
+    for(let step=0;step<3;step++){
+      const officer=pick(['venn','dorn','mira']);
+      try{snapshot=orderGroundOfficerMove(world,away,snapshot,officer,pick(free)).snapshot;}catch{/* occupied/unreachable: keep */}
+    }
+    for(const ids of [['venn','dorn','mira'],['mira','venn','dorn'],['dorn','mira']]){
+      for(let n=0;n<3;n++){
+        const anchor=n===0?{x:0,y:0}:pick(free);
+        let t=performance.now();
+        const expected=outcome(referenceOrderGroundFormation,snapshot,ids,anchor);
+        slow+=performance.now()-t;t=performance.now();
+        const actual=outcome(orderGroundFormation,snapshot,ids,anchor);
+        fast+=performance.now()-t;
+        assert.deepEqual(actual,expected,'ids '+ids+' anchor '+anchor.x+','+anchor.y+' round '+round);
+        compared++;
+      }
+    }
+  }
+  assert.equal(compared,27);
+  assert.ok(fast*3<slow,'pruned '+fast.toFixed(0)+' ms vs exhaustive '+slow.toFixed(0)+' ms');
+});
