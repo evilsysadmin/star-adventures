@@ -1214,6 +1214,13 @@ export function GroundSquadSelection({
             points={path.map(point=>{const p=tile(point.x,point.y);return p.x+','+p.y;}).join(' ')}
             fill="none" stroke="#7ce8a4" strokeWidth="3" strokeDasharray="6 5"
             strokeLinecap="round" strokeLinejoin="round" opacity=".9"/>)}
+          {/* Group orders: where each officer will stand on arrival. */}
+          {hoverPreview.paths.length>1&&hoverPreview.paths.map((path,index)=>{
+            const end=path.at(-1)!,p=tile(end.x,end.y);
+            return <circle key={'slot-'+index} data-testid="ground-move-preview-slot"
+              data-cell={end.x+','+end.y} cx={p.x} cy={p.y} r="5"
+              fill="#0b1e2a" stroke="#9cf5bf" strokeWidth="2"/>;
+          })}
           {hoverPreview.target&&(()=>{const [x,y]=hoverPreview.target.split(',').map(Number);
             return <polygon data-testid="ground-move-preview-target" points={tileShape(x,y)}
               fill={hoverPreview.ok?'#5fd88f':'#ff5a4f'} fillOpacity=".3"

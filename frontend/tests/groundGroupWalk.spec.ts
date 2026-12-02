@@ -129,3 +129,29 @@ for(const width of [1280,390]){
     expect(formation.maxTogether).toBeGreaterThanOrEqual(2);
   });
 }
+
+for(const width of [1280,390])
+test('planning a whole-squad order previews every officer route and arrival slot at '+width,async({page})=>{
+  test.setTimeout(90_000);
+  await land(page,width);
+  await page.getByTestId('ground-select-all').click();
+  const before=Object.fromEntries(await Promise.all(IDS.map(async id=>[id,await gridOf(page,id)])));
+  const grid=await cellsOfGrid(page);
+  const far=await farCell(page,grid,before.venn);
+  const target=page.getByTestId('ground-squad-board').locator('polygon[data-cell-id="'+far+'"]');
+  await target.click();
+  const preview=page.getByTestId('ground-move-preview');
+  await expect(preview).toHaveAttribute('data-preview-mode','planned');
+  const paths=preview.getByTestId('ground-move-preview-path');
+  const slots=preview.getByTestId('ground-move-preview-slot');
+  expect(await paths.count()).toBeGreaterThanOrEqual(2);
+  const planned=(await slots.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-cell')))).sort();
+  await page.screenshot({path:'test-results/ground-group-preview-'+width+'.png'});
+  // The preview is the truth: confirming lands every walker on its slot.
+  await target.click();
+  for(const id of IDS)
+    await expect(page.getByTestId('ground-unit-'+id)).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+  const after=await Promise.all(IDS.map(id=>gridOf(page,id)));
+  const moved=IDS.filter((id,i)=>before[id]!==after[i]).map(id=>after[IDS.indexOf(id)]).sort();
+  expect(planned).toEqual(moved);
+});
