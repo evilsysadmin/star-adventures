@@ -84,6 +84,8 @@ const floorMaterial=(cell:{x:number;y:number;key:string})=>
     : 'url(#ground-continuous-colony)';
 const cellPath=(cell:{x:number;y:number})=>
   'M'+tileShape(cell.x,cell.y).replaceAll(' ','L')+'Z';
+// Realtime destinations may be sub-cell points; grid ones stay integers.
+const cellLabel=(value:number)=>Number.isInteger(value)?String(value):value.toFixed(1);
 const sceneTiles = Array.from({ length: scene.height }, (_, y) =>
   Array.from({ length: scene.width }, (_, x) => ({ x, y, key: x + ',' + y }))).flat();
 
@@ -1320,8 +1322,13 @@ export function GroundSquadSelection({
           const isActive = selected.includes(officer.id);
           const routeActive=realtime&&isActive&&realtimeMovingIds.includes(officer.id);
           const signature=routeSignature(squad.findIndex(o=>o.id===officer.id));
+          // Where this officer is heading right now (real walk state only).
+          const heading=!realtime&&walking?.officerId===officer.id
+            ? walking.path[walking.path.length-1]
+            : realtime&&realtimeMovingIds.includes(officer.id)
+              ? officers.find(o=>o.id===officer.id)?.route?.at(-1) : undefined;
           return <button key={officer.id} type="button"
-            style={routeActive?{borderLeftColor:signature.color}:undefined}
+            style={routeActive||heading?{borderLeftColor:signature.color}:undefined}
             className="ground-squad-crew-entry" data-testid={'ground-select-' + officer.id}
             aria-pressed={isActive} disabled={disabled}
             onClick={() => setSelected(previous => selectOfficer(
@@ -1334,9 +1341,15 @@ export function GroundSquadSelection({
             </span>
             <span className="ground-squad-crew-copy">
               <strong>{officer.name}</strong>
-              <small>{rank ?? 'Oficial'}{unit ? ' · ' + (realtime ?
-                unit.gridX.toFixed(1)+':'+unit.gridY.toFixed(1) :
-                unit.gridX+':'+unit.gridY) : ''}</small>
+              {heading
+                ? <small data-testid={'ground-crew-heading-'+officer.id}
+                    data-destination={cellLabel(heading.x)+','+cellLabel(heading.y)}>
+                    <span className="ground-squad-crew-enroute"
+                      style={{color:signature.color}}>En marcha → {cellLabel(heading.x)}:{cellLabel(heading.y)}</span>
+                  </small>
+                : <small>{rank ?? 'Oficial'}{unit ? ' · ' + (realtime ?
+                    unit.gridX.toFixed(1)+':'+unit.gridY.toFixed(1) :
+                    unit.gridX+':'+unit.gridY) : ''}</small>}
             </span>
             <span className="ground-squad-crew-indicator" aria-hidden="true">
               {isActive ? '◆' : '◇'}
