@@ -39,7 +39,9 @@ for(const width of [390,1280]) {
   // and tiny per-wall modules. Its footprint must be the real discovered
   // south walls (including the originally visible contiguous 5,7/6,7 pair).
   const south=page.getByTestId('ground-south-industrial-wing');
-  const hangar=south.locator('[data-render-class="single-continuous-industrial-hangar"]'+
+  // Camera-facing south row is an isometric cutaway (low parapet) so the
+  // walkable plaza behind it never reads as this building's roof.
+  const hangar=south.locator('[data-render-class="front-cutaway-parapet"]'+
     '[data-footprint~="5,7"][data-footprint~="6,7"]');
   await expect(hangar).toHaveCount(1);
   const footprint=await hangar.getAttribute('data-footprint');
@@ -55,7 +57,6 @@ for(const width of [390,1280]) {
       passive:getComputedStyle(element).pointerEvents==='none'};
   });
   expect(silhouette.width).toBeGreaterThan(90);
-  expect(silhouette.height).toBeGreaterThan(70);
   expect(silhouette.passive).toBe(true);
   for(const x of [5,6]){
     await expect(page.getByTestId('ground-architecture-wall-'+x+',7')).toHaveCount(0);
@@ -186,7 +187,7 @@ for(const width of [390,1280]) {
   await expect(page.getByTestId('ground-architecture-wall-8,3')).toHaveCSS('opacity','0.88');
   await expect(page.getByTestId('ground-gateway-8,4')).toHaveAttribute('data-fog','remembered');
   await expect(page.getByTestId('ground-south-industrial-wing')
-    .locator('[data-render-class="single-continuous-industrial-hangar"]'+
+    .locator('[data-render-class="front-cutaway-parapet"]'+
       '[data-footprint~="5,7"][data-footprint~="6,7"]')).toHaveCount(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });

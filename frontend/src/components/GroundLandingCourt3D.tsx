@@ -142,9 +142,10 @@ function buildCourt(scene:THREE.Scene,knownWallColumns:ReadonlySet<number>,
   // cells only. It casts physically coherent shadow onto the public court.
   for(const x of [3,4,5,6,7]){
     if(!occupied.has(id(x,7))||!knownWallColumns.has(x))continue;
-    box('court-wall-base-'+x,x,.26,7,.94,.52,.93,shadow);
-    box('court-wall-cap-'+x,x,.57,7,.96,.11,.94,metal);
-    box('court-wall-conduit-'+x,x,.38,6.58,.93,.07,.095,bronze);
+    // Camera-facing row: cutaway curb height, never a facade over the floor.
+    box('court-wall-base-'+x,x,.06,7,.94,.12,.93,shadow);
+    box('court-wall-cap-'+x,x,.14,7,.96,.04,.94,metal);
+    box('court-wall-conduit-'+x,x,.1,6.58,.93,.04,.095,bronze);
   }
   // Industrial seams and embedded service conduits are flush with the
   // original *walkable* floor. They never form new collision geometry.
@@ -156,8 +157,9 @@ function buildCourt(scene:THREE.Scene,knownWallColumns:ReadonlySet<number>,
   // Only authentic blocked wall cells receive tall utility housings.
   for(const x of [3,6]){
     if(!occupied.has(id(x,7))||!knownWallColumns.has(x))continue;
-    box('court-service-unit-'+x,x,.84,7,.48,.45,.37,metal);
-    box('court-service-cap-'+x,x,1.11,7,.54,.09,.43,bronze);
+    // Cutaway height: low utility housings on the camera-facing wall row.
+    box('court-service-unit-'+x,x,.1,7,.48,.1,.37,metal);
+    box('court-service-cap-'+x,x,.165,7,.54,.03,.43,bronze);
   }
   scene.add(new THREE.HemisphereLight(0xbed0d0,0x21363b,2.05));
   const sun=new THREE.DirectionalLight(0xffd3a3,3.1);

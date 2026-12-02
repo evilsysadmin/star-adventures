@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import world from '../../../content/scenes/meridian.json';
 import artManifest from '../../../content/scenes/k47-environment-art.json';
+import {applyFrontageCutaway} from '../groundVisual/frontageCutaway';
 import {
   eligibleAuthoredSlots,validateAuthoredSlots,verifyPublishedGLBBytes,assertModelWithinFootprint,
   type ArtManifest,type ArtSlot,
@@ -65,6 +66,7 @@ async function fetchVerifiedGLB(slot:ArtSlot,signal:AbortSignal){
   }catch(error){
     disposeGroup(model);throw error;
   }
+  applyFrontageCutaway(runtimeWorld,slot,model);
   model.name='K47-authored-'+slot.id;
   model.traverse(node=>{
     if(node instanceof THREE.Mesh){
