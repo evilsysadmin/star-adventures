@@ -13,7 +13,7 @@ import { visibleGroundNameplates } from '../groundNameplateLayout';
 import { GroundArchiveVolume3D as ArchiveVolumeLayer } from './GroundArchiveVolume3D';
 import { GroundCurbPlanters as CurbPlantersLayer } from './GroundCurbPlanters';
 import { useStableCellSet } from '../stableCellSet';
-import { walkableCells, insetDiamond } from '../groundWalkableArea';
+import { walkableCells, walkableCellsSliced, insetDiamond } from '../groundWalkableArea';
 import { GroundCrewPortrait } from './GroundCrewPortrait';
 import { groundRealtimeMoveNotice, groundMoveTargetLabel } from '../groundMoveNotice';
 import { groundRoutePreviews } from '../groundRoutePreview';
@@ -752,16 +752,27 @@ export function GroundSquadSelection({
   // classic multi-officer formation dry run (~6-230 ms per cell) is skipped;
   // its hover preview still answers per cell.
   const squadMoving=realtime?realtimeMovingIds.length>0:!!walking;
-  const walkable=useMemo(()=>{
+  // null = this selection needs the sliced (multi-ms per cell) evaluation.
+  const walkableNow=useMemo(()=>{
     if(disabled||!previewMove||!selected.length||squadMoving)return [] as string[];
     const bulk=realtime?null:reachableMove?.([...selected])??null;
     if(bulk)return walkableCells(sceneTiles,displayedFog.explored,cameraObstacles,
       target=>bulk.has(target.x+','+target.y));
-    if(!realtime&&selected.length>1)return [] as string[];
+    if(!realtime&&selected.length>1)return null;
     return walkableCells(sceneTiles,displayedFog.explored,cameraObstacles,
       target=>previewMove(target,[...selected]).ok);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[realtime,selectionKey,unitsKey,displayedFog.explored,squadMoving,disabled,previewMove,reachableMove]);
+  const walkableKey=selectionKey+'|'+unitsKey+'|'+displayedFog.explored.size;
+  const [slicedWalkable,setSlicedWalkable]=useState<{key:string;cells:string[]}|null>(null);
+  useEffect(()=>{
+    if(walkableNow!==null||!previewMove)return;
+    const key=walkableKey,ids=[...selected];
+    return walkableCellsSliced(sceneTiles,displayedFog.explored,cameraObstacles,
+      target=>previewMove(target,ids).ok,cells=>setSlicedWalkable({key,cells}));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[walkableNow,walkableKey,previewMove]);
+  const walkable=walkableNow??(slicedWalkable?.key===walkableKey?slicedWalkable.cells:[]);
   const shown=planned??hover;
   const ORDER_LABELS:Record<string,string>={'inspect-probe':'Investigar',
     'assist-civilians':'Atender civiles','perimeter-contact':'Establecer contacto'};
