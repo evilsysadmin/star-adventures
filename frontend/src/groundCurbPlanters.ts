@@ -1,0 +1,38 @@
+// Planted curb on the camera-facing south perimeter (Away Team plaza look).
+// Pure layout: shrubs grow ONLY on discovered, canonical BLOCKED wall cells of
+// the south cutaway row inside the colony, so greenery never pretends a
+// walkable tile is blocked, nor a blocked one walkable.
+
+export type PlanterCell = Readonly<{x:number;y:number}>;
+export type ShrubClump = Readonly<{cell:string;cx:number;cy:number;r:number;tone:0|1|2}>;
+
+export const CURB_ROW = 7;
+export const CURB_TOP_RISE = 7;      // SVG px: matches the cutaway parapet
+export const SHRUB_MAX_HEIGHT = 14;  // SVG px above the curb top
+const COLONY_MAX_X = 8;
+const project=(x:number,y:number)=>({x:440+(x-y)*40,y:52+(x+y)*20});
+
+// A station standing right behind a curb cell (y-1) keeps that cell clear:
+// its art overlaps the curb, and hedges there would hide the station's base.
+export function curbPlanterCells(walls: readonly PlanterCell[], explored: ReadonlySet<string>,
+  stations: readonly PlanterCell[] = []){
+  const behind=new Set(stations.map(s=>s.x+','+(s.y+1)));
+  return walls.filter(c=>c.y===CURB_ROW&&c.x<=COLONY_MAX_X&&explored.has(c.x+','+c.y)
+    &&!behind.has(c.x+','+c.y))
+    .map(c=>({x:c.x,y:c.y,key:c.x+','+c.y}));
+}
+
+// Three clumps per cell, spaced along the row (+x is screen (40,20)), with a
+// deterministic per-cell variation so the hedge never reads as a stamp.
+export function curbShrubClumps(walls: readonly PlanterCell[], explored: ReadonlySet<string>,
+  stations: readonly PlanterCell[] = []): ShrubClump[] {
+  return curbPlanterCells(walls,explored,stations).flatMap(cell=>{
+    const c=project(cell.x,cell.y);
+    return [-.3,0,.3].map((t,i)=>{
+      const h=(cell.x*31+i*17)%7;
+      const r=6+(h%3);
+      return {cell:cell.key,cx:c.x+40*t,cy:c.y+20*t-CURB_TOP_RISE-r*.55,
+        r,tone:((cell.x+i)%3) as 0|1|2};
+    });
+  });
+}
