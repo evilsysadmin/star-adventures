@@ -1,0 +1,287 @@
+// In-place turn-based combat on the landing map (decided 2026-12-03).
+// Pure, deterministic rules: no React, renderer, storage, clock or RNG.
+// The authored scene supplies terrain and hostile contacts; crew skills
+// decide who can hit harder, negotiate a ceasefire or treat a wounded ally,
+// so the same encounter plays differently with different away teams.
+import { OFFICERS } from './crew.mjs';
+
+export const GROUND_COMBAT_RULES = Object.freeze({
+  actionsPerRound: 3,
+  moveRange: 5,
+  fireRange: 6,
+  parleyRange: 2,
+  officerHp: 3,
+  hostileHp: 2,
+  hostileMove: 3,
+});
+// Skill thresholds (crew.mjs scale 1-5).
+const HEAVY_FIRE_TACTICAL = 4;
+const PARLEY_DIPLOMACY = 2;
+const PARLEY_TACTICAL = 4;
+const TREAT_MEDICINE = 4;
+
+export class GroundCombatError extends Error {
+  constructor(message) { super(message); this.name = 'GroundCombatError'; }
+}
+const fail = message => { throw new GroundCombatError(message); };
+const key = (x, y) => x + ',' + y;
+const OFFSETS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const HEADINGS = { '0,-1': 'N', '1,0': 'E', '0,1': 'S', '-1,0': 'W' };
+const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+const skills = id => OFFICERS.find(officer => officer.id === id)?.skills ?? null;
+const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+function surface(world) {
+  const scene = world?.scenes?.surface;
+  if (!scene || !Number.isSafeInteger(scene.width) || !Number.isSafeInteger(scene.height) ||
+      !Array.isArray(scene.walls) || !Array.isArray(scene.objects) ||
+      !Array.isArray(scene.hostiles) || !scene.hostiles.length) fail('Scene has no hostile contacts');
+  return scene;
+}
+const inside = (scene, x, y) => Number.isSafeInteger(x) && Number.isSafeInteger(y) &&
+  x >= 0 && y >= 0 && x < scene.width && y < scene.height;
+// Terrain that blocks both movement and sight; units only block movement.
+const terrain = scene => new Set([...scene.walls, ...scene.objects].map(cell => key(cell.x, cell.y)));
+const freeze = state => Object.freeze({
+  ...state,
+  officers: Object.freeze(state.officers.map(unit => Object.freeze({ ...unit }))),
+  hostiles: Object.freeze(state.hostiles.map(unit => Object.freeze({ ...unit }))),
+  log: Object.freeze([...state.log]),
+});
+const clone = state => ({
+  ...state,
+  officers: state.officers.map(unit => ({ ...unit })),
+  hostiles: state.hostiles.map(unit => ({ ...unit })),
+  log: [...state.log],
+});
+const living = units => units.filter(unit => unit.hp > 0);
+
+/**
+ * Sight between two cell centres: every cell the segment crosses (sampled
+ * finely, endpoints excluded) must be free of walls and station footprints.
+ */
+export function groundLineOfSight(world, from, to) {
+  const scene = surface(world);
+  const opaque = terrain(scene);
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) * 8));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const x = Math.round(from.x + (to.x - from.x) * t), y = Math.round(from.y + (to.y - from.y) * t);
+    if ((x === from.x && y === from.y) || (x === to.x && y === to.y)) continue;
+    if (opaque.has(key(x, y))) return false;
+  }
+  return true;
+}
+const inRange = (a, b, range) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= range * range;
+
+/** Shortest 4-way route (excluding start) to `goal`, or null. */
+function route(scene, blocked, start, goal, maxSteps = Infinity) {
+  const startKey = key(start.x, start.y), goalKey = key(goal.x, goal.y);
+  if (startKey === goalKey) return [];
+  const previous = new Map([[startKey, null]]);
+  const queue = [{ ...start, depth: 0 }];
+  for (let i = 0; i < queue.length && !previous.has(goalKey); i++) {
+    const current = queue[i];
+    if (current.depth >= maxSteps) continue;
+    for (const [dx, dy] of OFFSETS) {
+      const x = current.x + dx, y = current.y + dy, next = key(x, y);
+      if (!inside(scene, x, y) || previous.has(next) || blocked.has(next)) continue;
+      previous.set(next, key(current.x, current.y));
+      queue.push({ x, y, depth: current.depth + 1 });
+    }
+  }
+  if (!previous.has(goalKey)) return null;
+  const path = [];
+  for (let cell = goalKey; cell !== startKey; cell = previous.get(cell)) {
+    const [x, y] = cell.split(',').map(Number);
+    path.push({ x, y });
+  }
+  return path.reverse();
+}
+function unitBlockers(scene, state, except) {
+  const blocked = terrain(scene);
+  for (const unit of [...state.officers, ...state.hostiles])
+    if (unit.hp > 0 && unit !== except) blocked.add(key(unit.x, unit.y));
+  return blocked;
+}
+
+/** Contact: the squad, where it actually stands, meets the authored hostiles. */
+export function startGroundCombat(world, officers) {
+  const scene = surface(world);
+  if (!Array.isArray(officers) || officers.length < 1 || officers.length > 6) fail('Invalid squad');
+  const seen = new Set(), blocked = terrain(scene);
+  for (const hostile of scene.hostiles) seen.add(key(hostile.x, hostile.y));
+  const ids = new Set();
+  for (const officer of officers) {
+    if (!skills(officer?.id) || ids.has(officer.id) || !inside(scene, officer.x, officer.y) ||
+        blocked.has(key(officer.x, officer.y)) || seen.has(key(officer.x, officer.y)))
+      fail('Invalid officer placement');
+    ids.add(officer.id); seen.add(key(officer.x, officer.y));
+  }
+  const { actionsPerRound, officerHp, hostileHp } = GROUND_COMBAT_RULES;
+  return freeze({
+    version: 1, phase: 'squad', round: 1,
+    officers: officers.map(({ id, x, y }) => ({ id, x, y, hp: officerHp, ap: actionsPerRound })),
+    hostiles: scene.hostiles.map(({ id, label, x, y, heading }) =>
+      ({ id, label, x, y, heading, hp: hostileHp })),
+    log: [{ type: 'contact', round: 1 }],
+  });
+}
+
+function actor(state, officerId) {
+  if (state.phase !== 'squad') fail('Combat is not awaiting squad orders');
+  const officer = state.officers.find(unit => unit.id === officerId);
+  if (!officer || officer.hp <= 0) fail('Officer cannot act');
+  if (officer.ap < 1) fail('No orders left this round');
+  return officer;
+}
+
+/** Move up to moveRange cells around terrain and units; costs one order. */
+export function combatMove(world, state, officerId, target) {
+  const scene = surface(world);
+  const next = clone(state);
+  const officer = actor(next, officerId);
+  if (!inside(scene, target?.x, target?.y)) fail('Destination outside map');
+  const path = route(scene, unitBlockers(scene, next, officer), officer, target, GROUND_COMBAT_RULES.moveRange);
+  if (!path || !path.length) fail('Destination unreachable this order');
+  officer.x = target.x; officer.y = target.y; officer.ap -= 1;
+  next.log.push({ type: 'move', round: next.round, officer: officerId, path });
+  return freeze(next);
+}
+
+/** What a shot from this officer at this contact would do, or why not. */
+export function combatShotPreview(world, state, officerId, hostileId) {
+  const scene = surface(world);
+  const officer = state.officers.find(unit => unit.id === officerId);
+  const hostile = state.hostiles.find(unit => unit.id === hostileId);
+  if (state.phase !== 'squad') return { ok: false, reason: 'not-squad-phase' };
+  if (!officer || officer.hp <= 0) return { ok: false, reason: 'officer-down' };
+  if (officer.ap < 1) return { ok: false, reason: 'no-orders' };
+  if (!hostile || hostile.hp <= 0) return { ok: false, reason: 'target-down' };
+  if (!inRange(officer, hostile, GROUND_COMBAT_RULES.fireRange)) return { ok: false, reason: 'out-of-range' };
+  if (!groundLineOfSight({ scenes: { surface: scene } }, officer, hostile)) return { ok: false, reason: 'no-line-of-sight' };
+  const damage = skills(officerId).tactical >= HEAVY_FIRE_TACTICAL ? 2 : 1;
+  return { ok: true, damage, remainingHp: Math.max(0, hostile.hp - damage) };
+}
+
+export function combatFire(world, state, officerId, hostileId) {
+  const preview = combatShotPreview(world, state, officerId, hostileId);
+  if (!preview.ok) fail('Shot not possible: ' + preview.reason);
+  const next = clone(state);
+  const officer = actor(next, officerId);
+  const hostile = next.hostiles.find(unit => unit.id === hostileId);
+  officer.ap -= 1;
+  hostile.hp = preview.remainingHp;
+  next.log.push({ type: 'fire', round: next.round, officer: officerId, hostile: hostileId,
+    damage: preview.damage, remainingHp: hostile.hp });
+  if (!living(next.hostiles).length) {
+    next.phase = 'victory';
+    next.log.push({ type: 'victory', round: next.round });
+  }
+  return freeze(next);
+}
+
+/** Ceasefire: a qualified negotiator, close and in sight of a live contact. */
+export function combatParleyPreview(world, state, officerId) {
+  const officer = state.officers.find(unit => unit.id === officerId);
+  if (state.phase !== 'squad') return { ok: false, reason: 'not-squad-phase' };
+  if (!officer || officer.hp <= 0) return { ok: false, reason: 'officer-down' };
+  if (officer.ap < 1) return { ok: false, reason: 'no-orders' };
+  const crew = skills(officerId);
+  if (!(crew.diplomacy >= PARLEY_DIPLOMACY || crew.tactical >= PARLEY_TACTICAL))
+    return { ok: false, reason: 'not-a-negotiator' };
+  const near = living(state.hostiles).some(hostile => manhattan(officer, hostile) <= GROUND_COMBAT_RULES.parleyRange &&
+    groundLineOfSight(world, officer, hostile));
+  return near ? { ok: true } : { ok: false, reason: 'too-far' };
+}
+
+export function combatParley(world, state, officerId) {
+  const preview = combatParleyPreview(world, state, officerId);
+  if (!preview.ok) fail('Ceasefire not possible: ' + preview.reason);
+  const next = clone(state);
+  actor(next, officerId).ap -= 1;
+  next.phase = 'truce';
+  next.log.push({ type: 'truce', round: next.round, officer: officerId });
+  return freeze(next);
+}
+
+/** A trained medic restores one point to themself or an adjacent ally. */
+export function combatTreat(world, state, medicId, targetId) {
+  const next = clone(state);
+  const medic = actor(next, medicId);
+  if (skills(medicId).medicine < TREAT_MEDICINE) fail('Officer is not a medic');
+  const target = next.officers.find(unit => unit.id === targetId);
+  if (!target || target.hp <= 0) fail('Target cannot be treated');
+  if (manhattan(medic, target) > 1) fail('Target not adjacent');
+  if (target.hp >= GROUND_COMBAT_RULES.officerHp) fail('Target is unhurt');
+  medic.ap -= 1;
+  target.hp += 1;
+  next.log.push({ type: 'treat', round: next.round, officer: medicId, target: targetId, hp: target.hp });
+  return freeze(next);
+}
+
+function nearestOfficer(hostile, officers) {
+  return [...officers].sort((a, b) => manhattan(hostile, a) - manhattan(hostile, b) || byId(a, b))[0];
+}
+function hostileShot(world, next, hostile) {
+  const targets = living(next.officers).filter(officer =>
+    inRange(hostile, officer, GROUND_COMBAT_RULES.fireRange) && groundLineOfSight(world, hostile, officer));
+  if (!targets.length) return false;
+  const target = nearestOfficer(hostile, targets);
+  target.hp = Math.max(0, target.hp - 1);
+  if (target.hp === 0) target.ap = 0;
+  next.log.push({ type: 'hostile-fire', round: next.round, hostile: hostile.id, officer: target.id,
+    remainingHp: target.hp });
+  return true;
+}
+
+/** Squad hands over; every live contact acts (shoot, else close in and shoot). */
+export function combatEndTurn(world, state) {
+  const scene = surface(world);
+  if (state.phase !== 'squad') fail('Combat is not awaiting squad orders');
+  const next = clone(state);
+  next.log.push({ type: 'end-turn', round: next.round });
+  for (const hostile of living(next.hostiles).sort(byId)) {
+    if (!living(next.officers).length) break;
+    if (hostileShot(world, next, hostile)) continue;
+    const goal = nearestOfficer(hostile, living(next.officers));
+    const blocked = unitBlockers(scene, next, hostile);
+    blocked.delete(key(goal.x, goal.y));
+    const path = (route(scene, blocked, hostile, goal) ?? []).slice(0, -1)
+      .slice(0, GROUND_COMBAT_RULES.hostileMove);
+    if (path.length) {
+      const last = path.at(-1), before = path.at(-2) ?? hostile;
+      hostile.heading = HEADINGS[key(last.x - before.x, last.y - before.y)] ?? hostile.heading;
+      hostile.x = last.x; hostile.y = last.y;
+      next.log.push({ type: 'hostile-move', round: next.round, hostile: hostile.id, path });
+    }
+    hostileShot(world, next, hostile);
+  }
+  if (!living(next.officers).length) {
+    next.phase = 'defeat';
+    next.log.push({ type: 'defeat', round: next.round });
+    return freeze(next);
+  }
+  next.round += 1;
+  for (const officer of next.officers) officer.ap = officer.hp > 0 ? GROUND_COMBAT_RULES.actionsPerRound : 0;
+  return freeze(next);
+}
+
+const COMMANDS = {
+  move: (world, state, c) => combatMove(world, state, c.officer, { x: c.x, y: c.y }),
+  fire: (world, state, c) => combatFire(world, state, c.officer, c.hostile),
+  parley: (world, state, c) => combatParley(world, state, c.officer),
+  treat: (world, state, c) => combatTreat(world, state, c.officer, c.target),
+  'end-turn': (world, state) => combatEndTurn(world, state),
+};
+/** Rebuild combat from the contact positions and the order journal. */
+export function replayGroundCombat(world, officers, commands) {
+  if (!Array.isArray(commands) || commands.length > 2048) fail('Invalid combat journal');
+  let state = startGroundCombat(world, officers);
+  for (const command of commands) {
+    const apply = COMMANDS[command?.type];
+    if (!apply) fail('Unknown combat command');
+    state = apply(world, state, command);
+  }
+  return state;
+}
