@@ -326,3 +326,21 @@
 @media (prefers-reduced-motion:reduce){.ground-classic-route-goal{animation:none}}
 /* Hostile contacts on the landing map: red, never mistaken for crew. */
 .ground-hostile-name{fill:#ffd6cf}
+
+/* In-place turn-based combat on the landing map. */
+.ground-combat-hud{position:absolute;left:8px;top:8px;z-index:4;display:grid;gap:6px;
+  width:min(330px,calc(100% - 16px));padding:8px 10px;border:1px solid #ff7a6b;border-radius:6px;
+  background:rgba(24,8,10,.9);color:#ffe3dc;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.ground-combat-hud[data-phase="truce"],.ground-combat-hud[data-phase="victory"]{border-color:#8fd3a6;background:rgba(8,24,16,.92);color:#dcf5e5}
+.ground-combat-title{letter-spacing:.08em;font-size:12px}
+.ground-combat-log{margin:0;display:grid;gap:2px;line-height:1.3}
+.ground-combat-log span:last-child{font-weight:700}
+.ground-combat-actions{display:flex;flex-wrap:wrap;gap:6px}
+.ground-combat-hud button{min-height:32px;padding:4px 10px;border:1px solid currentColor;border-radius:4px;
+  background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.ground-combat-hud button:disabled{opacity:.45;cursor:not-allowed}
+.ground-combat-down{color:#ff8b7d;font-weight:700}
+@media (max-width:520px){
+  .ground-combat-hud{top:auto;bottom:8px;font-size:11px;padding:6px 8px}
+  .ground-combat-hud button{min-height:36px}
+}

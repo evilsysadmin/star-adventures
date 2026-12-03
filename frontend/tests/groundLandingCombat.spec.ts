@@ -1,0 +1,97 @@
+import {expect,test,type Page} from '@playwright/test';
+
+// In-place combat on the K-47 landing map: walking into contact pauses
+// exploration where the officers really stand; fire, the enemy turn, F5 and
+// a ceasefire all run on the same board, then exploration resumes in place.
+test.use({storageState:{cookies:[],origins:[]}});
+
+async function land(page:Page,width:number,height:number){
+  await page.setViewportSize({width,height});
+  await page.goto('/');
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+  await page.getByTestId('captain-transport').click({timeout:25_000});
+  await page.getByTestId('transport-confirm').click();
+  await expect(page.getByTestId('ground-squad-board').locator('polygon[data-cell-id]')).toHaveCount(216);
+}
+const cell=(page:Page,x:number,y:number)=>
+  page.getByTestId('ground-squad-board').locator('polygon[data-cell-id="'+x+','+y+'"]');
+async function order(page:Page,officer:string,x:number,y:number){
+  await page.getByTestId('ground-select-'+officer).click();
+  await expect(page.getByTestId('ground-select-'+officer)).toHaveAttribute('aria-pressed','true');
+  // The phone camera re-centres on the new selection: let it settle first.
+  const board=page.getByTestId('ground-squad-board');
+  let pan=await board.getAttribute('data-camera-pan');
+  await expect.poll(async()=>{
+    await page.waitForTimeout(250);
+    const now=await board.getAttribute('data-camera-pan');
+    const settled=now===pan;pan=now;return settled;
+  },{timeout:10_000}).toBe(true);
+  const unit=page.getByTestId('ground-unit-'+officer);
+  await cell(page,x,y).click({force:true});
+  await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
+  await cell(page,x,y).click({force:true});
+  await expect(unit).toHaveAttribute('data-grid-x',String(x),{timeout:20_000});
+  await expect(unit).toHaveAttribute('data-grid-y',String(y));
+  await expect(unit).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+}
+
+for(const [width,height] of [[1280,850],[390,844]] as const)
+test('contact starts turn-based combat in place; ceasefire returns to exploration at '+width,async({page})=>{
+  test.setTimeout(180_000);
+  await land(page,width,height);
+  const hud=page.getByTestId('ground-combat-hud');
+  await order(page,'venn',7,4);
+  await order(page,'venn',9,4);
+  await order(page,'dorn',8,4);
+  await expect(hud).toHaveCount(0);
+  // Two cells from the raider, in sight: the squad stops and combat begins.
+  await order(page,'venn',10,4);
+  await expect(hud).toHaveAttribute('data-phase','squad');
+  await expect(hud).toHaveAttribute('data-round','1');
+  await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','3');
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','8');
+  const aegis=page.getByTestId('ground-hostile-aegis');
+  await expect(aegis).toHaveAttribute('data-hp','2');
+  // Plan the shot, read its exact effect, then fire.
+  await page.getByTestId('ground-select-venn').click();
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis: −1 (PV 1)');
+  await cell(page,11,3).click({force:true});
+  await expect(aegis).toHaveAttribute('data-hp','1');
+  await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','2');
+  // Venn cannot negotiate; the order is offered but unavailable.
+  await expect(page.getByTestId('ground-combat-parley')).toBeDisabled();
+  await page.screenshot({path:'test-results/ground-combat-contact-'+width+'.png'});
+  // F5 resumes the same encounter from its journal.
+  await page.reload();
+  await expect(hud).toHaveAttribute('data-round','1',{timeout:25_000});
+  await expect(aegis).toHaveAttribute('data-hp','1');
+  await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','2');
+  // Enemy turn: both contacts have Venn in range and sight (deterministic).
+  await page.getByTestId('ground-combat-end-turn').click();
+  await expect(hud).toHaveAttribute('data-round','2');
+  await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-hp','1');
+  await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-hp','3');
+  await expect(page.getByTestId('ground-combat-log')).toContainText('dispara a Venn');
+  // Venn falls back out of the doorway; Dorn closes in and calls a ceasefire.
+  await order(page,'venn',11,6);
+  await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','2');
+  await order(page,'dorn',10,3);
+  await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','2');
+  await expect(page.getByTestId('ground-combat-parley')).toBeEnabled();
+  await page.getByTestId('ground-combat-parley').click();
+  await expect(hud).toHaveAttribute('data-phase','truce');
+  await page.screenshot({path:'test-results/ground-combat-truce-'+width+'.png'});
+  await page.getByTestId('ground-combat-finish').click();
+  await expect(hud).toHaveCount(0);
+  await expect(aegis).toHaveCount(0);
+  // Exploration resumes exactly where the encounter ended, also after F5.
+  await page.reload();
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','10',{timeout:25_000});
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-y','3');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','11');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','6');
+  await expect(hud).toHaveCount(0);
+  await expect(aegis).toHaveCount(0);
+  await order(page,'venn',11,3);
+});
