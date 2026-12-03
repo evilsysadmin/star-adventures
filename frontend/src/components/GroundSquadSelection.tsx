@@ -67,13 +67,23 @@ const officerWalkArt: Record<string,string> = {
   venn: femaleWalk, mira: femaleWalk,
   varela: maleWalk, solan: maleWalk, dorn: maleWalk, rhee: maleWalk,
 };
-const blocked = new Set(scene.walls.map(cell => cell.x + ',' + cell.y));
+// Authored hostile contacts stand on real floor and block movement exactly
+// like the engine's blockingTiles(); they are drawn only while in sight.
+type SurfaceHostile = {id:string; label:string; x:number; y:number; heading:string};
+const surfaceHostiles: readonly SurfaceHostile[] = (scene as {hostiles?:SurfaceHostile[]}).hostiles ?? [];
+const hostileAt = new Map(surfaceHostiles.map(hostile => [hostile.x+','+hostile.y, hostile]));
+const hostileIdleArt: Record<string,string> = {
+  aegis: r2Assets.assets['starAdventures.tactical.aegisRaiderIdleV1'].url,
+  veil: r2Assets.assets['starAdventures.tactical.veilAgentIdleV1'].url,
+};
+const HOSTILE_STEP: Record<string,Point> = {N:{x:0,y:-1},E:{x:1,y:0},S:{x:0,y:1},W:{x:-1,y:0}};
+const blocked = new Set([...scene.walls,...surfaceHostiles].map(cell => cell.x + ',' + cell.y));
 const shadowCasters=[...scene.walls,...scene.objects].map(cell=>({x:cell.x,y:cell.y}));
 // The camera-facing south perimeter is drawn as a knee-high cutaway curb.
 const southCutaway=new Set(scene.walls.filter(cell=>cell.y===SOUTH_FACTORY_ROW).map(cell=>cell.x+','+cell.y));
 // Stations and transition objects are not ordinary walkable floor either.
 // Keep the presentation-only camera survey aligned with the real route map.
-const cameraObstacles = new Set([...scene.walls,...scene.objects]
+const cameraObstacles = new Set([...scene.walls,...scene.objects,...surfaceHostiles]
   .map(cell=>cell.x+','+cell.y));
 // Canonical cell polygons remain the *only* pointer targets. Original
 // per-cell terrain palettes made the colony resemble a checkerboard even
@@ -298,6 +308,12 @@ export function GroundSquadSelection({
   const stableVisible=useStableCellSet(frameFog.visible);
   const displayedFog=useMemo(()=>({explored:stableExplored,visible:stableVisible}),
     [stableExplored,stableVisible]);
+  // Only contacts in the squad's current line of sight are shown: the player
+  // never learns a hostile position through fog.
+  const visibleHostiles=useMemo(()=>surfaceHostiles
+    .filter(hostile=>displayedFog.visible.has(hostile.x+','+hostile.y))
+    .map(hostile=>({id:'hostile:'+hostile.id,hostile,...tile(hostile.x,hostile.y)})),
+    [displayedFog.visible]);
   const castShadows=useMemo(()=>groundCastShadows(shadowCasters,displayedFog.explored,southCutaway),
     [displayedFog.explored]);
   const [additiveRoster, setAdditiveRoster] = useState(false);
@@ -821,7 +837,9 @@ export function GroundSquadSelection({
     const order=planned?.order??null;
     const station=shown.station?scene.objects.find(object=>object.id===shown.station)??null:null;
     const stationCell=station?station.x+','+station.y:null;
-    const labelFor=(ok:boolean)=>!ok?(shown.kind==='blocked'?'Bloqueado':'Sin ruta')
+    const hostileHere=shown.cell?hostileAt.get(shown.cell):undefined;
+    const labelFor=(ok:boolean)=>!ok?(hostileHere?'Hostil · '+hostileHere.label
+      :shown.kind==='blocked'?'Bloqueado':'Sin ruta')
       :shown.kind==='move'?'Mover':order?ORDER_LABELS[order]??'Usar'
       :shown.kind==='use'?'Usar':'Acercarse';
     if(shown.kind==='blocked')return {mode,ok:false,target:shown.cell,stationCell:null,
@@ -889,7 +907,8 @@ export function GroundSquadSelection({
             exact:realtime?pickFreePoint(event.clientX,event.clientY):null});
           setLastNotice('move');
           setMoveNotice(action.kind==='blocked'
-            ? 'Casilla bloqueada u ocupada; elige otro destino.'
+            ? (hostileAt.has(cell??'') ? 'Contacto hostil: '+hostileAt.get(cell??'')!.label+' ocupa esa casilla.'
+              : 'Casilla bloqueada u ocupada; elige otro destino.')
             : 'Orden prevista. Toca o haz clic otra vez para confirmar; Esc cancela.');
           return;
         }
@@ -909,7 +928,9 @@ export function GroundSquadSelection({
       }
       if(action.kind==='blocked'){
         setLastNotice('move');
-        setMoveNotice('Casilla bloqueada u ocupada; el equipo no se mueve.');
+        const contact='cell' in action?hostileAt.get(action.cell as string):undefined;
+        setMoveNotice(contact?'Contacto hostil: '+contact.label+' ocupa esa casilla; el equipo no se mueve.'
+          :'Casilla bloqueada u ocupada; el equipo no se mueve.');
         return;
       }
       if(action.kind==='use'&&runStationOrder(action.order as StationOrder))return;
@@ -1241,7 +1262,12 @@ export function GroundSquadSelection({
               strokeDasharray="5 4"/>;})()}
           {hoverPreview.anchor&&(()=>{const [x,y]=hoverPreview.anchor.split(',').map(Number);
             const p=tile(x,y),w=Math.max(52,hoverPreview.label.length*6.6+16);
-            return <g data-testid="ground-move-preview-label" transform={'translate('+p.x+' '+(p.y-30)+')'}>
+            // A visible contact stands on its own cell: lift the verdict above
+            // its sprite and name plate instead of drawing under the art.
+            const lift=hostileAt.has(hoverPreview.anchor)&&
+              visibleHostiles.some(item=>item.hostile===hostileAt.get(hoverPreview.anchor!))
+              ? -GROUND_OFFICER_PLATES.art.plateY+22 : 30;
+            return <g data-testid="ground-move-preview-label" transform={'translate('+p.x+' '+(p.y-lift)+')'}>
               <rect x={-w/2} y="-11" width={w} height="17" rx="4" fill="#0b1e2a" fillOpacity=".92"
                 stroke={hoverPreview.ok?'#9cf5bf':'#ff8a80'} strokeWidth="1.2"/>
               <text y="1" textAnchor="middle" className="ground-move-preview-text"
@@ -1265,7 +1291,42 @@ export function GroundSquadSelection({
               fill="#02080c" opacity=".42"/>;
           })}
         </g>
-        {orderGroundOfficersByDepth(units, realtime?null:[...walkPoses.values()]).map(unit => {
+        {orderGroundOfficersByDepth([...units,...visibleHostiles], realtime?null:[...walkPoses.values()]).map(unit => {
+          if('hostile' in unit){
+            const {hostile}=unit, step=HOSTILE_STEP[hostile.heading];
+            const side=step?isoSpriteSideFromPoints(hostile,{x:hostile.x+step.x,y:hostile.y+step.y}):null;
+            const name=hostile.label.split(' ').at(-1)!, width=Math.max(34,name.length*6.4+14);
+            return <g key={unit.id} data-testid={'ground-hostile-'+hostile.id}
+              data-hostile-id={hostile.id} data-grid-x={hostile.x} data-grid-y={hostile.y}
+              data-heading={hostile.heading} className="ground-hostile"
+              transform={'translate('+unit.x+' '+unit.y+')'} pointerEvents="none">
+              <title>{hostile.label}</title>
+              <ellipse cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
+                transform={'rotate('+OFFICER_SHADOW.rotate+' '+OFFICER_SHADOW.cx+' '+OFFICER_SHADOW.cy+')'}
+                fill="#02080c" opacity=".42"/>
+              <ellipse rx="17" ry="8" cy="9" fill="#ff5a4f" fillOpacity=".16"
+                stroke="#ff7a6b" strokeWidth="2" strokeDasharray="5 3"/>
+              <g transform={'translate(0 9) scale('+GROUND_OFFICER_ART_SCALE+') translate(0 -9)'}>
+                <foreignObject x="-27" y="-72" width="54" height="80"
+                  transform={side==='left'?'scale(-1 1)':undefined}>
+                  <div aria-hidden="true" data-testid={'ground-hostile-art-'+hostile.id} style={{
+                    width:'100%',height:'100%',
+                    backgroundImage:'url("'+hostileIdleArt[hostile.id]+'")',
+                    backgroundRepeat:'no-repeat',
+                    backgroundSize:(WALK_ATLAS.columns*100)+'% '+(WALK_ATLAS.rows*100)+'%',
+                    backgroundPosition:'0% 0%',
+                  }}/>
+                </foreignObject>
+              </g>
+              <g className="ground-hostile-plate"
+                transform={'translate(0 '+GROUND_OFFICER_PLATES.art.plateY+')'}>
+                <rect x={-width/2} y="-10" width={width} height="15" rx="3"
+                  fill="#2a0d10" fillOpacity=".92" stroke="#ff7a6b" strokeWidth="1"/>
+                <path d="M-3 5L0 8L3 5" fill="#2a0d10" stroke="#ff7a6b" strokeWidth=".8"/>
+                <text y="0" textAnchor="middle" className="ground-unit-name ground-hostile-name">{name}</text>
+              </g>
+            </g>;
+          }
            // Keep fallback-uniform colours tied to identity, not painter order.
            const index = squad.findIndex(officer => officer.id === unit.id);
           const active = selected.includes(unit.id);

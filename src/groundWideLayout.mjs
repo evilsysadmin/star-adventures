@@ -82,12 +82,15 @@ export function composeGroundExpansion(baseWorld,plan){
       fail('decorative scenery must be inside a REAL traversable cell');
     scenery.push({...item});
   }
+  // Authored hostile contacts belong to the shipped 18×12 map only; this
+  // design-time expansion redraws walls and never carries them over.
+  const {hostiles:_hostiles,...originalScene}=original;
   const next={
     ...baseWorld,
     scenes:{
       ...baseWorld.scenes,
       surface:{
-        ...original,
+        ...originalScene,
         width:plan.width,height:plan.height,
         walls:[...obstacles.values()].sort((a,b)=>a.y-b.y||a.x-b.x),
         objects:original.objects.map(item=>({...item})),

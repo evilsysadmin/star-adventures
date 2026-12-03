@@ -14,10 +14,14 @@ const tileId = (x, y) => `${x},${y}`;
 function validCoordinate(scene, x, y) {
   return integer(x) && integer(y) && x >= 0 && y >= 0 && x < scene.width && y < scene.height;
 }
+// Every tile that movement can never enter in exploration: walls, stations,
+// transitions and stationary hostile contacts (optional per scene).
+export function blockingTiles(scene) {
+  return [...scene.walls, ...scene.objects, ...(scene.hostiles ?? [])];
+}
 function hasBlockingTile(scene, x, y) {
   if (!validCoordinate(scene, x, y)) return true;
-  return scene.walls.some(tile => tile.x === x && tile.y === y) ||
-    scene.objects.some(item => item.x === x && item.y === y);
+  return blockingTiles(scene).some(tile => tile.x === x && tile.y === y);
 }
 
 export function validateWorld(world) {
@@ -50,6 +54,19 @@ export function validateWorld(world) {
       if (item.type === 'station' && !string(item.action)) fail('Station needs real action ID');
       if (item.type === 'transition' &&
         (!string(item.to) || !Object.hasOwn(world.scenes, item.to))) fail('Invalid destination');
+    }
+    // Optional authored hostile contacts: unique IDs, real floor, facing.
+    if (scene.hostiles !== undefined) {
+      if (!Array.isArray(scene.hostiles) || scene.hostiles.length > 32) fail('Invalid hostiles');
+      for (const hostile of scene.hostiles) {
+        if (!object(hostile) || !/^[a-z][a-z0-9-]{0,31}$/.test(hostile.id ?? '') ||
+          !string(hostile.label) || !validCoordinate(scene, hostile.x, hostile.y) ||
+          !HEADINGS.includes(hostile.heading)) fail('Invalid hostile');
+        const key = tileId(hostile.x, hostile.y);
+        if (occupied.has(key) || ids.has(hostile.id)) fail('Duplicate hostile/tile');
+        occupied.add(key);
+        ids.add(hostile.id);
+      }
     }
     if (!validCoordinate(scene, scene.spawn.x, scene.spawn.y) ||
       !HEADINGS.includes(scene.spawn.heading) ||

@@ -1,11 +1,11 @@
-import { validateExploration } from './spatial.mjs';
+import { validateExploration, blockingTiles } from './spatial.mjs';
 
 const HEADINGS = ['N', 'E', 'S', 'W'];
 const ADJACENT = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const id = (x, y) => x + ',' + y;
 
 function surfaceObstacles(scene) {
-  return new Set([...scene.walls, ...scene.objects].map(tile => id(tile.x, tile.y)));
+  return new Set(blockingTiles(scene).map(tile => id(tile.x, tile.y)));
 }
 
 // Breadth-first search from the squad anchor; stops early once `finish`

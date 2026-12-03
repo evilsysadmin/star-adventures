@@ -324,3 +324,5 @@
 .ground-classic-route-goal{animation:ground-route-goal 1.2s ease-in-out infinite alternate}
 @keyframes ground-route-goal{from{fill-opacity:.08}to{fill-opacity:.3}}
 @media (prefers-reduced-motion:reduce){.ground-classic-route-goal{animation:none}}
+/* Hostile contacts on the landing map: red, never mistaken for crew. */
+.ground-hostile-name{fill:#ffd6cf}

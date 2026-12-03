@@ -1,6 +1,7 @@
 // Collision-safe formation orders for the existing versioned ground-squad journal.
 // Pure orchestration: simulate every individual command before accepting the group.
 import { replayGroundSquadPositions, orderGroundOfficerMove } from './groundSquadPositions.mjs';
+import { blockingTiles } from './spatial.mjs';
 
 const pos = unit => unit.x + ',' + unit.y;
 const manhattan = (a,b) => Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
@@ -34,7 +35,7 @@ export function orderGroundFormation(world, away, snapshot, selectedIds, anchor)
       anchor.x<0 || anchor.y<0 || anchor.x>=scene.width || anchor.y>=scene.height) {
     throw new TypeError('Invalid formation destination');
   }
-  const blocked = new Set([...scene.walls,...scene.objects].map(pos));
+  const blocked = new Set(blockingTiles(scene).map(pos));
   // Unselected officers are immovable obstacles.
   for(const unit of before) if(!selectedIds.includes(unit.id)) blocked.add(pos(unit));
   if(blocked.has(pos(anchor))) throw new RangeError('Formation leader destination occupied');
