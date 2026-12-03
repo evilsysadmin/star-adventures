@@ -1,6 +1,6 @@
 // Independent away-officer positions for future isometric exploration.
 // Pure deterministic rules: never read browser storage or silently mutate campaign state.
-import { validateWorld, validateExploration } from './spatial.mjs';
+import { validateWorld, validateExploration, blockingTiles } from './spatial.mjs';
 import { validateAwayTeam } from './awayTeam.mjs';
 
 const OFFSETS = [[0,-1],[1,0],[0,1],[-1,0]];
@@ -13,7 +13,7 @@ const hasKeys = (value,keys) => isObject(value) &&
   Object.keys(value).sort().join('|') === keys.slice().sort().join('|');
 const safeCell = (scene,x,y) => Number.isSafeInteger(x) && Number.isSafeInteger(y) &&
   x >= 0 && y >= 0 && x < scene.width && y < scene.height;
-const obstacles = scene => new Set([...scene.walls,...scene.objects].map(cell => coord(cell.x,cell.y)));
+const obstacles = scene => new Set(blockingTiles(scene).map(cell => coord(cell.x,cell.y)));
 
 function freeCells(scene,start) {
   const blocked = obstacles(scene);

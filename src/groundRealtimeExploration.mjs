@@ -22,7 +22,7 @@ function topology(scene){
      !Array.isArray(scene.walls)||!Array.isArray(scene.objects))
     throw new TypeError('Invalid exploration scene');
   const blocked=new Set();
-  for(const obstacle of [...scene.walls,...scene.objects]){
+  for(const obstacle of [...scene.walls,...scene.objects,...(scene.hostiles??[])]){
     if(!Number.isSafeInteger(obstacle?.x)||!Number.isSafeInteger(obstacle?.y)||
        obstacle.x<0||obstacle.y<0||obstacle.x>=scene.width||obstacle.y>=scene.height)
       throw new TypeError('Invalid exploration obstacle');

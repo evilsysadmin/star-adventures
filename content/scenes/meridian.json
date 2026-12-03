@@ -664,6 +664,22 @@
           "x": 15,
           "y": 10
         }
+      ],
+      "hostiles": [
+        {
+          "id": "aegis",
+          "label": "Incursor Aegis",
+          "x": 11,
+          "y": 3,
+          "heading": "W"
+        },
+        {
+          "id": "veil",
+          "label": "Agente Velo",
+          "x": 14,
+          "y": 8,
+          "heading": "N"
+        }
       ]
     }
   }
