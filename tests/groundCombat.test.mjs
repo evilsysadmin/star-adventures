@@ -131,3 +131,50 @@ test('the order journal replays to the identical state; bad journals fail closed
   assert.throws(()=>replayGroundCombat(world,corridor,[{type:'teleport'}]),/Unknown/);
   assert.throws(()=>replayGroundCombat(world,corridor,[{type:'move',officer:'venn',x:0,y:0}]));
 });
+
+test('contact needs range and sight; a walk stops at its first contact cell',async()=>{
+  const {groundContacts,firstContactOnPath,GROUND_COMBAT_RULES:R}=await import('../src/groundCombat.mjs');
+  assert.equal(R.contactRange,2);
+  assert.deepEqual(groundContacts(world,[{id:'venn',x:9,y:4}]),[],'distance 3: no contact yet');
+  assert.deepEqual(groundContacts(world,[{id:'venn',x:10,y:4}]),[{officer:'venn',hostile:'aegis'}]);
+  assert.deepEqual(groundContacts(world,[{id:'venn',x:11,y:1}]),[{officer:'venn',hostile:'aegis'}]);
+  const path=[{x:8,y:4},{x:9,y:4},{x:10,y:4},{x:11,y:4},{x:13,y:4}];
+  assert.equal(firstContactOnPath(world,'venn',path),2);
+  assert.equal(firstContactOnPath(world,'venn',path.slice(0,2)),-1);
+  assert.deepEqual(groundContacts(world,[{id:'venn',x:10,y:4}],[{id:'aegis',x:11,y:3,hp:0}]),[],'downed contacts never engage');
+});
+
+test('move preview and reachable cells agree with the real move order',async()=>{
+  const {combatMovePreview,combatReachable}=await import('../src/groundCombat.mjs');
+  const start=startGroundCombat(world,corridor);
+  const reach=new Set(combatReachable(world,start,'venn'));
+  assert.ok(reach.has('10,4')&&!reach.has('12,3')&&!reach.has('11,3')&&!reach.has('8,4'));
+  for(const cell of ['10,4','9,3','11,4','13,4','16,4','9,8']){
+    const [x,y]=cell.split(',').map(Number);
+    const preview=combatMovePreview(world,start,'venn',{x,y});
+    assert.equal(preview.ok,reach.has(cell),cell);
+    if(preview.ok)assert.equal(unit(combatMove(world,start,'venn',{x,y}),'venn').x,x);
+    else assert.throws(()=>combatMove(world,start,'venn',{x,y}));
+  }
+  assert.deepEqual(combatMovePreview(world,combatEndTurn(world,start),'venn',{x:10,y:4}).ok,true);
+});
+
+test('after a resolved encounter the exploration area is clear',async()=>{
+  const {groundWorldAfterCombat}=await import('../src/groundCombat.mjs');
+  const {validateWorld}=await import('../src/spatial.mjs');
+  let state=startGroundCombat(world,[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}]);
+  state=combatFire(world,state,'dorn','veil');
+  assert.throws(()=>groundWorldAfterCombat(world,state),/not resolved/);
+  const truce=combatParley(world,combatMove(world,state,'dorn',{x:11,y:5}),'dorn');
+  assert.equal(truce.phase,'truce');
+  const afterTruce=groundWorldAfterCombat(world,truce);
+  assert.deepEqual(afterTruce.scenes.surface.hostiles,[],'under a ceasefire the contacts withdraw');
+  assert.equal(truce.hostiles.find(h=>h.id==='aegis').hp,2,'…unharmed: the outcome differs from a victory');
+  assert.equal(validateWorld(afterTruce),true);
+  state=combatFire(world,combatFire(world,state,'venn','aegis'),'venn','aegis');
+  assert.equal(state.phase,'victory');
+  const afterWin=groundWorldAfterCombat(world,state);
+  assert.deepEqual(afterWin.scenes.surface.hostiles,[]);
+  assert.equal(validateWorld(afterWin),true);
+  assert.equal(world.scenes.surface.hostiles.length,2,'authored data untouched');
+});

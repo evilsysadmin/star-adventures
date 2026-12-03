@@ -28,6 +28,7 @@ import { orderGroundOfficersByDepth } from '../../../src/groundIsoDepth.mjs';
 import { groundFogOfWar, groundVisionCells } from '../../../src/groundFogOfWar.mjs';
 import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.mjs';
 import { groundContextAction } from '../../../src/groundContextAction.mjs';
+import { SHOT_REASONS } from '../groundCombatSession';
 import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
 import type { GroundSnapshot } from '../groundSquadSession';
 import { isSelectionDrag, selectOfficer, selectOfficerRectangle } from '../../../src/tacticalSelection.mjs';
@@ -69,15 +70,35 @@ const officerWalkArt: Record<string,string> = {
 };
 // Authored hostile contacts stand on real floor and block movement exactly
 // like the engine's blockingTiles(); they are drawn only while in sight.
-type SurfaceHostile = {id:string; label:string; x:number; y:number; heading:string};
+export type SurfaceHostile = {id:string; label:string; x:number; y:number; heading:string; hp?:number};
 const surfaceHostiles: readonly SurfaceHostile[] = (scene as {hostiles?:SurfaceHostile[]}).hostiles ?? [];
-const hostileAt = new Map(surfaceHostiles.map(hostile => [hostile.x+','+hostile.y, hostile]));
+// In-place turn-based combat on this same board (src/groundCombat.mjs).
+// FirstPersonView owns the rules and the journal; this view only presents
+// the encounter and turns clicks into the same engine commands.
+export type GroundCombatCommand =
+  | {type:'fire';officer:string;hostile:string}
+  | {type:'parley';officer:string}
+  | {type:'treat';officer:string;target:string}
+  | {type:'end-turn'};
+export type GroundCombatView = {
+  phase:'squad'|'victory'|'truce'|'defeat'; round:number;
+  officers: readonly {id:string;hp:number;ap:number}[];
+  maxHp:number;
+  log: readonly string[];
+  shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string};
+  parley:(officerId:string)=>{ok:boolean;reason?:string};
+  treatTarget:(officerId:string)=>string|null;
+  command:(command:GroundCombatCommand)=>boolean;
+  finish:()=>void;
+  retry:()=>void;
+};
 const hostileIdleArt: Record<string,string> = {
   aegis: r2Assets.assets['starAdventures.tactical.aegisRaiderIdleV1'].url,
   veil: r2Assets.assets['starAdventures.tactical.veilAgentIdleV1'].url,
 };
 const HOSTILE_STEP: Record<string,Point> = {N:{x:0,y:-1},E:{x:1,y:0},S:{x:0,y:1},W:{x:-1,y:0}};
-const blocked = new Set([...scene.walls,...surfaceHostiles].map(cell => cell.x + ',' + cell.y));
+// Terrain only: contacts never repaint the floor they stand on.
+const wallCells = new Set(scene.walls.map(cell => cell.x + ',' + cell.y));
 const shadowCasters=[...scene.walls,...scene.objects].map(cell=>({x:cell.x,y:cell.y}));
 // The camera-facing south perimeter is drawn as a knee-high cutaway curb.
 const southCutaway=new Set(scene.walls.filter(cell=>cell.y===SOUTH_FACTORY_ROW).map(cell=>cell.x+','+cell.y));
@@ -89,7 +110,7 @@ const cameraObstacles = new Set([...scene.walls,...scene.objects,...surfaceHosti
 // per-cell terrain palettes made the colony resemble a checkerboard even
 // after the undiscoved-fog treatment; material shading is now world-space.
 const floorMaterial=(cell:{x:number;y:number;key:string})=>
-  blocked.has(cell.key) ? 'url(#ground-continuous-wallstone)'
+  wallCells.has(cell.key) ? 'url(#ground-continuous-wallstone)'
     : cell.x>=9||cell.y>=8 ? 'url(#ground-continuous-outside)'
     : 'url(#ground-continuous-colony)';
 const cellPath=(cell:{x:number;y:number})=>
@@ -116,7 +137,7 @@ const GroundCurbPlanters=memo(CurbPlantersLayer);
 const STATIC_GROUND_TILES=<>
   {(['colony','outside'] as const).map(area=><path key={area}
     data-testid={'ground-continuous-floor-'+area}
-    d={sceneTiles.filter(cell=>!blocked.has(cell.key)&&
+    d={sceneTiles.filter(cell=>!wallCells.has(cell.key)&&
        (area==='outside' ? cell.x>=9||cell.y>=8
          : cell.x<9&&cell.y<8)).map(cellPath).join(' ')}
     fill={area==='outside'
@@ -124,7 +145,7 @@ const STATIC_GROUND_TILES=<>
       : 'url(#ground-continuous-colony)'}
     pointerEvents="none" aria-hidden="true"/>)}
   {sceneTiles.map(cell => <polygon key={cell.key}
-    data-cell-id={cell.key} data-ground-material={blocked.has(cell.key)
+    data-cell-id={cell.key} data-ground-material={wallCells.has(cell.key)
       ? 'wallstone' : cell.x>=9||cell.y>=8 ? 'outside' : 'colony'}
     points={tileShape(cell.x, cell.y)}
     fill={floorMaterial(cell)}
@@ -133,6 +154,7 @@ const STATIC_GROUND_TILES=<>
 
 export function GroundSquadSelection({
   squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
+  hostiles=surfaceHostiles, combat=null, mapWorld=world,
 }: {
   squad: Officer[];
   position: { x: number; y: number };
@@ -154,7 +176,21 @@ export function GroundSquadSelection({
   onRealtimeToggle?:()=>void;
   onWideTrial?:()=>void;
   disabled?: boolean;
+  // Contacts still on the map (authored, or none once an encounter ends).
+  hostiles?: readonly SurfaceHostile[];
+  combat?: GroundCombatView|null;
+  // The world the saved squad journal replays in (clear after an encounter).
+  mapWorld?: unknown;
 }) {
+  // During combat the encounter's live contacts are authoritative.
+  const liveHostiles=combat?hostiles.filter(hostile=>(hostile.hp??1)>0):hostiles;
+  const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+(h.hp??'')).join('|');
+  const hostileAt=useMemo(()=>new Map(liveHostiles.map(hostile=>[hostile.x+','+hostile.y,hostile])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hostilesKey]);
+  const blocked=useMemo(()=>new Set([...wallCells,...hostileAt.keys()]),[hostileAt]);
+  // Same call signs as the combat log (crew id, capitalised).
+  const officerName=(id:string)=>id.charAt(0).toUpperCase()+id.slice(1);
   // Every sprite has a validated, replayed cell; the classic FPS position is separate.
   const units = squad.map(officer => {
     const location = officers.find(unit => unit.id === officer.id);
@@ -182,9 +218,9 @@ export function GroundSquadSelection({
   const rosterKey = squad.map(officer=>officer.id).join('|');
   // Terrain memory comes from the accepted command replay, not a second
   // browser storage key that could diverge from the saved squad history.
-  const fog = useMemo(() => groundFogOfWar(world,
+  const fog = useMemo(() => groundFogOfWar(mapWorld,
     {...startAwayTeam(),squad:squad.map(officer=>officer.id)},snapshot),
-    [snapshot,rosterKey]);
+    [snapshot,rosterKey,mapWorld]);
   useEffect(()=>{
     // Browser-side preload avoids adding invisible SVG geometry that would
     // enlarge clickable officer bounds or make Playwright select the wrong tile.
@@ -310,10 +346,12 @@ export function GroundSquadSelection({
     [stableExplored,stableVisible]);
   // Only contacts in the squad's current line of sight are shown: the player
   // never learns a hostile position through fog.
-  const visibleHostiles=useMemo(()=>surfaceHostiles
-    .filter(hostile=>displayedFog.visible.has(hostile.x+','+hostile.y))
+  // Engaged contacts stay tracked for the whole encounter.
+  const visibleHostiles=useMemo(()=>[...hostileAt.values()]
+    .filter(hostile=>combat||displayedFog.visible.has(hostile.x+','+hostile.y))
     .map(hostile=>({id:'hostile:'+hostile.id,hostile,...tile(hostile.x,hostile.y)})),
-    [displayedFog.visible]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayedFog.visible,hostileAt,!!combat]);
   const castShadows=useMemo(()=>groundCastShadows(shadowCasters,displayedFog.explored,southCutaway),
     [displayedFog.explored]);
   const [additiveRoster, setAdditiveRoster] = useState(false);
@@ -578,6 +616,7 @@ export function GroundSquadSelection({
   // The single canonical path for station orders: the toolbar buttons and
   // the contextual click both call it, so mission effects never diverge.
   const runStationOrder=(order:StationOrder)=>{
+    if(combat)return false;
     if(disabled||!selectedUnit||!orderAtHand(order))return false;
     if(order==='inspect-probe'){setLastNotice('science');setScienceNotice(onInspectProbe(selectedUnit.id));}
     else if(order==='assist-civilians'){setLastNotice('medical');setMedicalNotice(onAssistCivilians(selectedUnit.id));}
@@ -838,6 +877,12 @@ export function GroundSquadSelection({
     const station=shown.station?scene.objects.find(object=>object.id===shown.station)??null:null;
     const stationCell=station?station.x+','+station.y:null;
     const hostileHere=shown.cell?hostileAt.get(shown.cell):undefined;
+    if(combat&&hostileHere&&shown.cell){
+      const shot=selected.length===1?combat.shot(selected[0],hostileHere.id):{ok:false,reason:'select-one'};
+      return {mode,ok:shot.ok,target:shown.cell,stationCell:null,paths:[] as Point[][],
+        label:shot.ok?'Disparar · −'+shot.damage:hostileHere.label+' · '+(SHOT_REASONS[shot.reason??'']??'Elige un oficial'),
+        anchor:shown.cell};
+    }
     const labelFor=(ok:boolean)=>!ok?(hostileHere?'Hostil · '+hostileHere.label
       :shown.kind==='blocked'?'Bloqueado':'Sin ruta')
       :shown.kind==='move'?'Mover':order?ORDER_LABELS[order]??'Usar'
@@ -854,7 +899,7 @@ export function GroundSquadSelection({
     }
     return null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[shown,planned,disabled,selectionKey,unitsKey,previewMove]);
+  },[shown,planned,disabled,selectionKey,unitsKey,previewMove,combat,hostileAt]);
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (!gesture.current && event.pointerType==='mouse' && !disabled) {
       const onOfficer=!!(event.target as Element).closest('[data-officer-id]');
@@ -897,6 +942,31 @@ export function GroundSquadSelection({
       // Plan first, confirm second (Away Team): the first click/tap shows
       // the route and what will happen there; another click/tap on the same
       // shown target executes it; a different target re-plans; Esc cancels.
+      const contactHere=combat&&action.kind==='blocked'?hostileAt.get(action.cell as string):undefined;
+      if(combat&&contactHere){
+        setLastNotice('move');
+        const shooter=selected.length===1?selected[0]:null;
+        if(!shooter){setMoveNotice('Selecciona un solo oficial para disparar.');return;}
+        const shot=combat.shot(shooter,contactHere.id);
+        const key='fire|'+action.cell+'|'+shooter;
+        if(planned?.key!==key){
+          setPlanned({key,kind:'blocked',cell:action.cell as string,station:null,order:null,exact:null});
+          setMoveNotice(shot.ok
+            ? 'Disparo de '+officerName(shooter)+' a '+contactHere.label+': −'+shot.damage+
+              ' (PV '+shot.remainingHp+'). Toca otra vez para disparar.'
+            : officerName(shooter)+' no puede disparar: '+(SHOT_REASONS[shot.reason??'']??shot.reason)+'.');
+          return;
+        }
+        setPlanned(null);setHover(null);
+        if(shot.ok)combat.command({type:'fire',officer:shooter,hostile:contactHere.id});
+        setMoveNotice('');
+        return;
+      }
+      if(combat&&(action.kind==='use'||action.kind==='approach')){
+        setLastNotice('move');
+        setMoveNotice('En combate: resuelve el contacto antes de usar estaciones.');
+        return;
+      }
       if(action.kind!=='select'){
         const cell='cell' in action?action.cell as string:null;
         const station='station' in action?action.station as string:null;
@@ -1298,7 +1368,7 @@ export function GroundSquadSelection({
             const name=hostile.label.split(' ').at(-1)!, width=Math.max(34,name.length*6.4+14);
             return <g key={unit.id} data-testid={'ground-hostile-'+hostile.id}
               data-hostile-id={hostile.id} data-grid-x={hostile.x} data-grid-y={hostile.y}
-              data-heading={hostile.heading} className="ground-hostile"
+              data-heading={hostile.heading} data-hp={hostile.hp} className="ground-hostile"
               transform={'translate('+unit.x+' '+unit.y+')'} pointerEvents="none">
               <title>{hostile.label}</title>
               <ellipse cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
@@ -1324,6 +1394,10 @@ export function GroundSquadSelection({
                   fill="#2a0d10" fillOpacity=".92" stroke="#ff7a6b" strokeWidth="1"/>
                 <path d="M-3 5L0 8L3 5" fill="#2a0d10" stroke="#ff7a6b" strokeWidth=".8"/>
                 <text y="0" textAnchor="middle" className="ground-unit-name ground-hostile-name">{name}</text>
+                {combat&&hostile.hp!==undefined&&<g data-testid={'ground-hostile-hp-'+hostile.id}>
+                  {Array.from({length:2},(_,i)=><rect key={i} x={-9+i*10} y="-19" width="8" height="4" rx="1"
+                    fill={i<hostile.hp!?'#ff7a6b':'#3a1a1d'} stroke="#ff7a6b" strokeWidth=".6"/>)}
+                </g>}
               </g>
             </g>;
           }
@@ -1446,6 +1520,36 @@ export function GroundSquadSelection({
         })}
       </svg>
       {marqueeStyle && <div data-testid="ground-selection-marquee" className="ground-selection-marquee" style={marqueeStyle} />}
+      {combat&&!animating&&(()=>{
+        const actor=selected.length===1?selected[0]:null;
+        const parley=actor?combat.parley(actor):{ok:false,reason:'select-one'};
+        const treat=actor?combat.treatTarget(actor):null;
+        const title=combat.phase==='squad'?'COMBATE · RONDA '+combat.round
+          :combat.phase==='victory'?'CONTACTOS NEUTRALIZADOS'
+          :combat.phase==='truce'?'ALTO EL FUEGO':'EQUIPO ABATIDO';
+        return <div className="ground-combat-hud" data-testid="ground-combat-hud"
+          data-phase={combat.phase} data-round={combat.round} role="region" aria-label="Combate por turnos">
+          <strong className="ground-combat-title">{title}</strong>
+          <p className="ground-combat-log" data-testid="ground-combat-log" role="status" aria-live="polite">
+            {combat.log.slice(-2).map((line,i)=><span key={i}>{line}</span>)}
+          </p>
+          {combat.phase==='squad'&&<div className="ground-combat-actions">
+            <button type="button" data-testid="ground-combat-parley" disabled={disabled||!parley.ok}
+              title={parley.ok?'Negociar un alto el fuego':SHOT_REASONS[parley.reason??'']??'Elige un oficial'}
+              onClick={()=>{if(actor)combat.command({type:'parley',officer:actor});}}>Alto el fuego</button>
+            <button type="button" data-testid="ground-combat-treat" disabled={disabled||!treat}
+              title={treat?'Atender a '+officerName(treat):'Solo la médica, junto a un herido'}
+              onClick={()=>{if(actor&&treat)combat.command({type:'treat',officer:actor,target:treat});}}>
+              {treat?'Curar a '+officerName(treat):'Curar'}</button>
+            <button type="button" data-testid="ground-combat-end-turn" disabled={disabled}
+              onClick={()=>{setPlanned(null);combat.command({type:'end-turn'});}}>Fin del turno</button>
+          </div>}
+          {(combat.phase==='victory'||combat.phase==='truce')&&<button type="button"
+            data-testid="ground-combat-finish" disabled={disabled} onClick={combat.finish}>Volver a explorar</button>}
+          {combat.phase==='defeat'&&<button type="button"
+            data-testid="ground-combat-retry" disabled={disabled} onClick={combat.retry}>Reintentar desde el contacto</button>}
+        </div>;
+      })()}
     </div>
     {/* One canonical set of selection buttons. A desktop crew rail and a
         compact mobile row present the SAME state and IDs; never clone buttons
@@ -1489,6 +1593,14 @@ export function GroundSquadSelection({
                     <span className="ground-squad-crew-enroute"
                       style={{color:signature.color}}>En marcha → {cellLabel(heading.x)}:{cellLabel(heading.y)}</span>
                   </small>
+                : combat ? (()=>{
+                    const status=combat.officers.find(item=>item.id===officer.id);
+                    return <small data-testid={'ground-combat-officer-'+officer.id}
+                      data-hp={status?.hp} data-ap={status?.ap}
+                      className={status&&status.hp<=0?'ground-combat-down':undefined}>
+                      {status&&status.hp<=0?'Abatido':'PV '+status?.hp+'/'+combat.maxHp+' · Órdenes '+status?.ap}
+                    </small>;
+                  })()
                 : <small>{rank ?? 'Oficial'}{unit ? ' · ' + (realtime ?
                     unit.gridX.toFixed(1)+':'+unit.gridY.toFixed(1) :
                     unit.gridX+':'+unit.gridY) : ''}</small>}

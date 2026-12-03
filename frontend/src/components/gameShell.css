@@ -1073,3 +1073,14 @@
     top:138px;
   }
 }
+
+/* In-place combat panel: top centre, clear of the crew rail, the camera bar
+   and the bottom order bars; on phones it sits under the camera button. */
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-combat-hud{
+  top:64px;left:50%;transform:translateX(-50%);z-index:6;
+}
+@media(max-width:700px){
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-combat-hud{
+    top:186px;bottom:auto;left:8px;right:8px;width:auto;transform:none;
+  }
+}

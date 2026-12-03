@@ -1,11 +1,18 @@
 import { requestCaptainTransport } from '../../../src/captainOrders.mjs';
 import type { BridgeCrewRoster } from '../bridge/bridgeInterior';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import world from '../../../content/scenes/meridian.json';
 import { startExploration, applyExploration, faceTile } from '../../../src/spatial.mjs';
 import { BridgeScene } from './BridgeScene';
 import { BridgeInteriorView } from './BridgeInteriorView';
-import { GroundSquadSelection } from './GroundSquadSelection';
+import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type SurfaceHostile } from './GroundSquadSelection';
+import {
+  groundContacts, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
+} from '../../../src/groundCombat.mjs';
+import {
+  loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
+  describeCombatEvent, COMBAT_RULES, type CombatRecord, type CombatCommand,
+} from '../groundCombatSession';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
 import { useGroundRealtime } from '../hooks/useGroundRealtime';
@@ -443,7 +450,7 @@ const WAYPOINT_ORDERS: Record<WaypointCommand, string> = {
 
 // Presentation only: how each officer walks from one ground journal to the
 // regrouped one around a new anchor (shared by the move and its preview).
-function regroupWalks(ids: string[], before: GroundSnapshot | null, after: GroundSnapshot | null): GroundWalk[] {
+function regroupWalks(world: unknown, ids: string[], before: GroundSnapshot | null, after: GroundSnapshot | null): GroundWalk[] {
   const walks: GroundWalk[] = [];
   if (!before || !after) return walks;
   const from = groundOfficers(world, ids, before);
@@ -457,16 +464,28 @@ function regroupWalks(ids: string[], before: GroundSnapshot | null, after: Groun
 }
 
 export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: (() => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
-  const [exploration, setExploration] = useState<ViewState>(() => initialState ?? startExploration(world));
+  // In-place landing combat (src/groundCombat.mjs). The encounter always
+  // replays on the authored world; exploration uses the world it leaves
+  // behind (contacts gone once the encounter is resolved).
+  const [combatRecord, setCombatRecord] = useState<CombatRecord | null>(() =>
+    loadGroundCombat(world, localStorageOrNull()));
+  const combatRef = useRef(combatRecord);
+  combatRef.current = combatRecord;
+  const liveWorld = useMemo(() => {
+    try { return explorationWorld(world, combatRecord); } catch { return world; }
+  }, [combatRecord]);
+  const liveWorldRef = useRef(liveWorld);
+  liveWorldRef.current = liveWorld;
+  const [exploration, setExploration] = useState<ViewState>(() => initialState ?? startExploration(liveWorldRef.current));
   const [event, setEvent] = useState<ExplorationEvent | null>(null);
   const [showMap, setShowMap] = useState(false);
   // Planetary exploration starts with visible, selectable officers. F5 on a
   // surface checkpoint returns straight to this view; the classic camera
   // stays reachable explicitly for interactions not yet migrated.
   const [showSquad, setShowSquad] = useState(() =>
-    (initialState ?? startExploration(world)).area === 'surface');
+    (initialState ?? startExploration(liveWorldRef.current)).area === 'surface');
   const [wideTrial,setWideTrial]=useState(()=>{
-    if((initialState??startExploration(world)).area!=='surface')return false;
+    if((initialState??startExploration(liveWorldRef.current)).area!=='surface')return false;
     try{return localStorageOrNull()?.getItem(K47_WIDE_TRIAL_ACTIVE_KEY)==='yes';}
     catch{return false;}
   });
@@ -479,7 +498,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     setWideTrial(false);
   };
   const [groundSnapshot, setGroundSnapshot] = useState<GroundSnapshot | null>(() =>
-    restoreGroundSnapshot(world, initialState ?? startExploration(world),
+    restoreGroundSnapshot(liveWorldRef.current, initialState ?? startExploration(liveWorldRef.current),
       squad.map(officer => officer.id), localStorageOrNull()));
   const groundRef = useRef(groundSnapshot);
   const squadKey = squad.map(officer => officer.id).join(',');
@@ -498,16 +517,16 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   const useCompatibleBridge = useCallback(() => setBridgeFallback(true), []);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef(exploration);
-  const area = (world.scenes as Record<string, Scene>)[exploration.area];
+  const area = (liveWorldRef.current.scenes as Record<string, Scene>)[exploration.area];
   const front = faceTile(exploration);
   const facing = area.objects.find(object => object.x === front.x && object.y === front.y);
   const seated = captainMode && exploration.area === 'bridge';
-  const bridgePose = seated ? { ...exploration, ...world.scenes.bridge.spawn } as ViewState : exploration;
-  const waypoint = seated ? null : missionWaypoint(world, exploration, missionTargetId);
+  const bridgePose = seated ? { ...exploration, ...liveWorldRef.current.scenes.bridge.spawn } as ViewState : exploration;
+  const waypoint = seated ? null : missionWaypoint(liveWorldRef.current, exploration, missionTargetId);
   const dispatch = useCallback((type: Command) => {
     // Sync ref prevents dropped turns when two keyboard events arrive before React rerenders.
     const previousArea = stateRef.current.area;
-    const result = applyExploration(world, stateRef.current, { type });
+    const result = applyExploration(liveWorldRef.current, stateRef.current, { type });
     if (!result) return;
     if (result.state.area !== previousArea) {
       // Enter surface in squad mode, return to bridge in its native view.
@@ -527,24 +546,45 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       groundRef.current = null;
       setGroundSnapshot(null);
       clearGroundSnapshot(localStorageOrNull());
+      // A new landing starts a new encounter.
+      clearGroundCombat(localStorageOrNull());
+      combatRef.current = null;
+      setCombatRecord(null);
       return;
     }
     if (exploration.pending) return;
     if (groundRef.current && matchesGroundAnchor(groundRef.current, exploration, squadIds)) return;
-    const restored = restoreGroundSnapshot(world, exploration, squadIds, localStorageOrNull());
+    const restored = restoreGroundSnapshot(liveWorldRef.current, exploration, squadIds, localStorageOrNull());
     groundRef.current = restored;
     setGroundSnapshot(restored);
   }, [exploration.area, exploration.x, exploration.y, exploration.pending, squadKey]);
 
+  // Contact: once an accepted order leaves an officer within contact range
+  // and sight of a live contact, exploration pauses and the encounter starts
+  // in place, from the cells the officers really occupy.
+  const engageIfContact = (snapshot: GroundSnapshot | null) => {
+    if (!snapshot || (combatRef.current && !combatRef.current.resolved)) return;
+    const live = liveWorldRef.current;
+    try {
+      const officers = groundOfficers(live, squadIds, snapshot);
+      if (!groundContacts(live, officers).length) return;
+      const record: CombatRecord = {version: 1, journal: [], resolved: null,
+        start: officers.map(({id, x, y}) => ({id, x, y}))};
+      combatState(world, record);
+      saveGroundCombat(record, localStorageOrNull());
+      combatRef.current = record;
+      setCombatRecord(record);
+    } catch { /* not a valid encounter: exploration continues */ }
+  };
   const moveWholeSquad = useCallback((destination: { x:number; y:number }) => {
     if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending) return false;
-    const commands = planGroundSquadRoute(world, stateRef.current, destination);
+    const commands = planGroundSquadRoute(liveWorldRef.current, stateRef.current, destination);
     if (!commands || commands.length === 0) return false;
     // Only the final canonical pose is committed; the same movement/obstacle
     // rules validate every intermediate step and existing F5 saves stay valid.
     let next = stateRef.current;
     for (const type of commands as Command[]) {
-      const result = applyExploration(world, next, { type });
+      const result = applyExploration(liveWorldRef.current, next, { type });
       if (!result || result.event.type === 'blocked') return false;
       next = result.state;
     }
@@ -555,13 +595,14 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     onSpatialEvent?.(next, {type:'moved'});
     // Deliberate regroup: a whole-team order makes one new canonical anchor.
     // Its independent preview begins with fresh, non-overlapping positions.
-    const relocated = restoreGroundSnapshot(world, next, squadIds, null);
+    const relocated = restoreGroundSnapshot(liveWorldRef.current, next, squadIds, null);
     groundRef.current = relocated;
     setGroundSnapshot(relocated);
-    if (relocated) persistGroundSnapshot(world, squadIds, relocated, localStorageOrNull());
+    if (relocated) persistGroundSnapshot(liveWorldRef.current, squadIds, relocated, localStorageOrNull());
+    engageIfContact(relocated);
     // Animation only: each officer walks the surface grid from where it
     // stood to its new place around the anchor (state is already final).
-    return {moved: true, walks: regroupWalks(squadIds, before, relocated)};
+    return {moved: true, walks: regroupWalks(liveWorldRef.current, squadIds, before, relocated)};
   }, [paused, showSquad, onSpatialEvent, squadKey]);
 
   const moveSelected = useCallback((destination: {x:number;y:number}, selection: string[]) => {
@@ -575,18 +616,19 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       // The legacy group anchor remains untouched by dispersed/partial moves.
       // Formations are committed only after every per-officer route succeeds.
       const moved = selection.length === 1
-        ? moveGroundOfficer(world, squadIds, current, selection[0], destination)
-        : moveGroundFormation(world, squadIds, current, selection, destination);
+        ? moveGroundOfficer(liveWorldRef.current, squadIds, current, selection[0], destination)
+        : moveGroundFormation(liveWorldRef.current, squadIds, current, selection, destination);
       if (!moved.moved) return false;
       groundRef.current = moved.snapshot;
       setGroundSnapshot(moved.snapshot);
-      persistGroundSnapshot(world, squadIds, moved.snapshot, localStorageOrNull());
+      persistGroundSnapshot(liveWorldRef.current, squadIds, moved.snapshot, localStorageOrNull());
+      engageIfContact(moved.snapshot);
       // Only an accepted canonical BFS route can drive sprite animation.
       // Game state and F5 restoration remain immediately authoritative.
       // Formations animate every officer's leg, replayed with the same
       // shortest-route rule as the authoritative journal.
       try {
-        return {moved: true, walks: groundAppendedWalks(world, squadIds, current, moved.snapshot)};
+        return {moved: true, walks: groundAppendedWalks(liveWorldRef.current, squadIds, current, moved.snapshot)};
       } catch {
         return true;
       }
@@ -605,27 +647,27 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     if (!selection.length || selection.length > squadIds.length) return none;
     try {
       if (selection.length === squadIds.length && current.commands.length === 0) {
-        const commands = planGroundSquadRoute(world, stateRef.current, destination);
+        const commands = planGroundSquadRoute(liveWorldRef.current, stateRef.current, destination);
         if (!commands || commands.length === 0) return none;
         let next = stateRef.current;
         for (const type of commands as Command[]) {
-          const result = applyExploration(world, next, { type });
+          const result = applyExploration(liveWorldRef.current, next, { type });
           if (!result || result.event.type === 'blocked') return none;
           next = result.state;
         }
         // Same routes the confirmed order will animate.
-        return {ok:true,paths:regroupWalks(squadIds, current,
-          restoreGroundSnapshot(world, next, squadIds, null)).map(walk => walk.path)};
+        return {ok:true,paths:regroupWalks(liveWorldRef.current, squadIds, current,
+          restoreGroundSnapshot(liveWorldRef.current, next, squadIds, null)).map(walk => walk.path)};
       }
       if (selection.length === 1) {
-        const moved = moveGroundOfficer(world, squadIds, current, selection[0], destination);
-        const start = groundOfficers(world, squadIds, current).find(officer => officer.id === selection[0]);
+        const moved = moveGroundOfficer(liveWorldRef.current, squadIds, current, selection[0], destination);
+        const start = groundOfficers(liveWorldRef.current, squadIds, current).find(officer => officer.id === selection[0]);
         return moved.moved && start
           ? {ok:true,paths:[[{x:start.x,y:start.y},...moved.route]]} : none;
       }
-      const formation = moveGroundFormation(world, squadIds, current, selection, destination);
+      const formation = moveGroundFormation(liveWorldRef.current, squadIds, current, selection, destination);
       if (!formation.moved) return none;
-      return {ok:true,paths:groundAppendedWalks(world, squadIds, current, formation.snapshot)
+      return {ok:true,paths:groundAppendedWalks(liveWorldRef.current, squadIds, current, formation.snapshot)
         .map(walk => walk.path)};
     } catch { return none; }
   }, [paused, showSquad, squadKey]);
@@ -637,7 +679,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     const current = groundRef.current;
     if (!current || !matchesGroundAnchor(current, stateRef.current, squadIds)) return null;
     if (selection.length !== squadIds.length || current.commands.length !== 0) return null;
-    try { return new Set(reachableGroundSquadCells(world, stateRef.current)); } catch { return null; }
+    try { return new Set(reachableGroundSquadCells(liveWorldRef.current, stateRef.current)); } catch { return null; }
   }, [paused, showSquad, squadKey]);
   const useGroundStation = useCallback((officerId: string, stationId: 'probe' | 'relief-point' | 'perimeter-uplink'): string => {
     if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending)
@@ -648,7 +690,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     try {
       const action = realtime.state
         ? realtime.station(officerId,stationId)
-        : groundStationUse(world, {...startAwayTeam(), squad: squadIds}, current, officerId, stationId);
+        : groundStationUse(liveWorldRef.current, {...startAwayTeam(), squad: squadIds}, current, officerId, stationId);
       if (stationId === 'probe' && action.event.action === 'inspect-probe')
         return onGroundProbe?.(action.pose as ViewState, officerId) ?? 'Investigación no disponible.';
       if (stationId === 'relief-point' && action.event.action === 'assist-evacuees')
@@ -667,7 +709,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     squadKey, realtime.state, realtime.station]);
 
   const requestTransport = useCallback(() => {
-    const result = requestCaptainTransport(world, stateRef.current);
+    const result = requestCaptainTransport(liveWorldRef.current, stateRef.current);
     stateRef.current = result.state; setExploration(result.state); setEvent(result.event);
     onSpatialEvent?.(result.state, result.event);
   }, [onSpatialEvent]);
@@ -703,6 +745,86 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [dispatch, exploration.pending, showMap, showSquad, paused, seated]);
+  const combat = useMemo(() => {
+    if (!combatRecord || combatRecord.resolved) return null;
+    try { return combatState(world, combatRecord); } catch { return null; }
+  }, [combatRecord]);
+  const commitCombat = (journal: CombatCommand[]): boolean => {
+    const current = combatRef.current;
+    if (!current || current.resolved) return false;
+    const record: CombatRecord = {...current, journal};
+    try { combatState(world, record); } catch { return false; }
+    saveGroundCombat(record, localStorageOrNull());
+    combatRef.current = record;
+    setCombatRecord(record);
+    return true;
+  };
+  const combatMoveOrder = useCallback((destination: {x:number;y:number}, selection: string[]) => {
+    const record = combatRef.current;
+    if (paused || !record || record.resolved || selection.length !== 1) return false;
+    const state = combatState(world, record);
+    const preview = combatMovePreview(world, state, selection[0], destination);
+    const from = state.officers.find(officer => officer.id === selection[0]);
+    if (!preview.ok || !from) return false;
+    if (!commitCombat([...record.journal, {type: 'move', officer: selection[0], x: destination.x, y: destination.y}]))
+      return false;
+    return {moved: true, walks: [{officerId: selection[0], path: [{x: from.x, y: from.y}, ...(preview.path ?? [])]}]};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused]);
+  const combatPreview = useCallback((destination: {x:number;y:number}, selection: string[]) => {
+    const record = combatRef.current;
+    if (!record || record.resolved || selection.length !== 1) return {ok: false, paths: []};
+    const state = combatState(world, record);
+    const preview = combatMovePreview(world, state, selection[0], destination);
+    const from = state.officers.find(officer => officer.id === selection[0]);
+    return preview.ok && from ? {ok: true, paths: [[{x: from.x, y: from.y}, ...(preview.path ?? [])]]} : {ok: false, paths: []};
+  }, []);
+  const combatReach = useCallback((selection: string[]) => {
+    const record = combatRef.current;
+    if (!record || record.resolved || selection.length !== 1) return new Set<string>();
+    return new Set<string>(combatReachable(world, combatState(world, record), selection[0]));
+  }, []);
+  const combatView: GroundCombatView | null = combat && combatRecord ? {
+    phase: combat.phase, round: combat.round, officers: combat.officers, maxHp: COMBAT_RULES.officerHp,
+    log: combat.log.map(event => describeCombatEvent(event, combat.hostiles)).filter(Boolean),
+    shot: (officerId, hostileId) => combatShotPreview(world, combat, officerId, hostileId),
+    parley: officerId => combatParleyPreview(world, combat, officerId),
+    treatTarget: officerId => {
+      const order = [...combat.officers].sort((a, b) => a.hp - b.hp || (a.id < b.id ? -1 : 1));
+      for (const target of order) {
+        try { combatTreat(world, combat, officerId, target.id); return target.id; } catch { /* next */ }
+      }
+      return null;
+    },
+    command: (command: GroundCombatCommand) => commitCombat([...combatRecord.journal, command as CombatCommand]),
+    retry: () => { if (combat.phase === 'defeat') commitCombat([]); },
+    finish: () => {
+      if (combat.phase !== 'victory' && combat.phase !== 'truce') return;
+      const resolved: CombatRecord = {...combatRecord, resolved: combat.phase};
+      const live = explorationWorld(world, resolved);
+      // The squad stays exactly where the fight left it: the encounter's
+      // moves join the ground journal, replayed in the now-clear area.
+      let snapshot = groundRef.current;
+      try {
+        for (const command of combatRecord.journal) {
+          if (command.type !== 'move' || !snapshot) continue;
+          const moved = moveGroundOfficer(live, squadIds, snapshot, command.officer, {x: command.x, y: command.y});
+          if (moved.moved) snapshot = moved.snapshot;
+        }
+      } catch { snapshot = groundRef.current; }
+      saveGroundCombat(resolved, localStorageOrNull());
+      combatRef.current = resolved;
+      liveWorldRef.current = live;
+      setCombatRecord(resolved);
+      if (snapshot) {
+        groundRef.current = snapshot;
+        setGroundSnapshot(snapshot);
+        persistGroundSnapshot(live, squadIds, snapshot, localStorageOrNull());
+      }
+    },
+  } : null;
+  const surfaceHostiles = (combat ? combat.hostiles
+    : (liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? []) as SurfaceHostile[];
   return (
     <section id="exploration" className={`firstperson firstperson-${exploration.area}${exploration.area === 'surface' && showSquad ? ' firstperson-is-squad' : ''}${exploration.area === 'surface' && showSquad && wideTrial ? ' firstperson-is-wide' : ''}`} aria-label="Exploración del puente y del equipo de desembarco">
       <div className="firstperson-top">
@@ -724,22 +846,27 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
             ? <GroundWideTrial key={squadKey} squad={squad} paused={paused || !!exploration.pending}/>
             : exploration.area === 'surface' && showSquad && groundSnapshot
             ? <GroundSquadSelection squad={squad} position={exploration}
-                officers={realtime.state ? realtime.state.motion.officers.map(officer=>({
+                officers={combat ? groundOfficers(liveWorldRef.current, squadIds, groundSnapshot).map(officer => {
+                  const engaged = combat.officers.find(item => item.id === officer.id);
+                  return engaged ? {...officer, x: engaged.x, y: engaged.y} : officer;
+                }) : realtime.state ? realtime.state.motion.officers.map(officer=>({
                   ...officer,heading:'N',
-                })) : groundOfficers(world, squadIds, groundSnapshot)}
-                snapshot={groundSnapshot} onMove={realtime.state?realtime.order:moveSelected}
-                previewMove={realtime.state?realtime.preview:previewSelected}
-                reachableMove={realtime.state?undefined:reachableSelected}
-                realtime={!!realtime.state} realtimeFog={realtime.vision}
+                })) : groundOfficers(liveWorldRef.current, squadIds, groundSnapshot)}
+                snapshot={groundSnapshot}
+                onMove={combat?combatMoveOrder:realtime.state?realtime.order:moveSelected}
+                previewMove={combat?combatPreview:realtime.state?realtime.preview:previewSelected}
+                reachableMove={combat?combatReach:realtime.state?undefined:reachableSelected}
+                hostiles={surfaceHostiles} combat={combatView} mapWorld={liveWorld}
+                realtime={!combat&&!!realtime.state} realtimeFog={combat?null:realtime.vision}
                 realtimeMovingIds={realtime.state?.motion.officers
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}
                 onRealtimeStop={realtime.stop}
-                onRealtimeToggle={()=>realtime.state?realtime.disable():realtime.enable()}
-                onWideTrial={enterWideTrial}
+                onRealtimeToggle={combat?undefined:()=>realtime.state?realtime.disable():realtime.enable()}
+                onWideTrial={combat?undefined:enterWideTrial}
                 onInspectProbe={id => useGroundStation(id, 'probe')}
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
-                allowWholeMove={groundSnapshot.commands.length === 0}
+                allowWholeMove={!combat && groundSnapshot.commands.length === 0}
                 disabled={paused || !!exploration.pending} />
             : exploration.area === 'bridge' && !bridgeFallback
             ? <BridgeInteriorView pose={{ ...bridgePose, seated }} alert={alert} roster={bridgeCrew}
@@ -763,7 +890,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
             <span className="firstperson-waypoint-steps">{waypoint.steps === 0 ? 'Objetivo al alcance' : `${waypoint.steps} ${waypoint.steps === 1 ? 'casilla' : 'casillas'} por recorrer`}</span>
           </div>}
           {showSquad ? null : seated ? <div className="captain-controls" aria-label="Puesto del capitán" data-testid="captain-controls">
-            {world.scenes.bridge.objects.filter(item => item.type === 'station').map(item =>
+            {liveWorldRef.current.scenes.bridge.objects.filter(item => item.type === 'station').map(item =>
               <button key={item.id} type="button" disabled={paused || !!exploration.pending}
                 aria-label={item.id === 'comms' ? 'Comunicaciones' : undefined} data-testid={`captain-${item.id}`}
                 onPointerEnter={() => setPreviewStation(item.id)}
