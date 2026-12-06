@@ -84,6 +84,8 @@ export type GroundCombatView = {
   phase:'squad'|'victory'|'truce'|'defeat'; round:number;
   officers: readonly {id:string;hp:number;ap:number}[];
   maxHp:number;
+  // Officer cells now, and every cell walked since contact (fog memory).
+  sight:{now:readonly Point[];trail:readonly Point[]};
   log: readonly string[];
   shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string};
   parley:(officerId:string)=>{ok:boolean;reason?:string};
@@ -188,7 +190,6 @@ export function GroundSquadSelection({
   const hostileAt=useMemo(()=>new Map(liveHostiles.map(hostile=>[hostile.x+','+hostile.y,hostile])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hostilesKey]);
-  const blocked=useMemo(()=>new Set([...wallCells,...hostileAt.keys()]),[hostileAt]);
   // Same call signs as the combat log (crew id, capitalised).
   const officerName=(id:string)=>id.charAt(0).toUpperCase()+id.slice(1);
   // Every sprite has a validated, replayed cell; the classic FPS position is separate.
@@ -336,10 +337,29 @@ export function GroundSquadSelection({
         return pose ? {x:pose.gridX,y:pose.gridY} : {x:unit.gridX,y:unit.gridY};
       }))
     : fog.visible;
+  // In combat the officers stand on encounter cells, not on the exploration
+  // journal: sight comes from where they really are, and memory keeps every
+  // cell seen since contact (replayed, so F5 keeps it too).
+  const combatSightKey=combat?JSON.stringify(combat.sight):'';
+  const combatFog=useMemo(()=>{
+    if(!combat)return null;
+    const visible=groundVisionCells(scene,[...combat.sight.now]);
+    return {visible,explored:new Set([...fog.explored,
+      ...groundVisionCells(scene,[...combat.sight.trail]),...visible])};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[combatSightKey,fog]);
+  // Terrain seen at ANY point of the walk stays remembered (grey) for the
+  // rest of it: the rule state already keeps every route step's sightline,
+  // so the animation must not forget a cell the officer has walked past.
+  const walkMemory=useRef<{from:unknown;cells:Set<string>}>({from:null,cells:new Set()});
+  if(animating&&fogBeforeWalk){
+    if(walkMemory.current.from!==fogBeforeWalk)
+      walkMemory.current={from:fogBeforeWalk,cells:new Set(fogBeforeWalk.explored)};
+    for(const cell of renderedVision)walkMemory.current.cells.add(cell);
+  }
   const frameFog = realtime && realtimeFog ? realtimeFog : animating && fogBeforeWalk
-    ? {visible:renderedVision,
-       explored:new Set([...fogBeforeWalk.explored,...renderedVision])}
-    : fog;
+    ? {visible:renderedVision,explored:new Set(walkMemory.current.cells)}
+    : combatFog ?? fog;
   const stableExplored=useStableCellSet(frameFog.explored);
   const stableVisible=useStableCellSet(frameFog.visible);
   const displayedFog=useMemo(()=>({explored:stableExplored,visible:stableVisible}),
@@ -352,6 +372,12 @@ export function GroundSquadSelection({
     .map(hostile=>({id:'hostile:'+hostile.id,hostile,...tile(hostile.x,hostile.y)})),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [displayedFog.visible,hostileAt,!!combat]);
+  // Remembered (grey) terrain shows WHAT is there, never WHO: only a contact
+  // in sight (or engaged) blocks a pick, gets named or can be targeted. An
+  // unseen contact's cell answers like any other floor the crew cannot reach.
+  const knownHostileAt=useMemo(()=>new Map(visibleHostiles.map(item=>
+    [item.hostile.x+','+item.hostile.y,item.hostile])),[visibleHostiles]);
+  const blocked=useMemo(()=>new Set([...wallCells,...knownHostileAt.keys()]),[knownHostileAt]);
   const castShadows=useMemo(()=>groundCastShadows(shadowCasters,displayedFog.explored,southCutaway),
     [displayedFog.explored]);
   const [additiveRoster, setAdditiveRoster] = useState(false);
@@ -876,7 +902,7 @@ export function GroundSquadSelection({
     const order=planned?.order??null;
     const station=shown.station?scene.objects.find(object=>object.id===shown.station)??null:null;
     const stationCell=station?station.x+','+station.y:null;
-    const hostileHere=shown.cell?hostileAt.get(shown.cell):undefined;
+    const hostileHere=shown.cell?knownHostileAt.get(shown.cell):undefined;
     if(combat&&hostileHere&&shown.cell){
       const shot=selected.length===1?combat.shot(selected[0],hostileHere.id):{ok:false,reason:'select-one'};
       return {mode,ok:shot.ok,target:shown.cell,stationCell:null,paths:[] as Point[][],
@@ -899,7 +925,7 @@ export function GroundSquadSelection({
     }
     return null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[shown,planned,disabled,selectionKey,unitsKey,previewMove,combat,hostileAt]);
+  },[shown,planned,disabled,selectionKey,unitsKey,previewMove,combat,knownHostileAt]);
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (!gesture.current && event.pointerType==='mouse' && !disabled) {
       const onOfficer=!!(event.target as Element).closest('[data-officer-id]');
@@ -942,7 +968,7 @@ export function GroundSquadSelection({
       // Plan first, confirm second (Away Team): the first click/tap shows
       // the route and what will happen there; another click/tap on the same
       // shown target executes it; a different target re-plans; Esc cancels.
-      const contactHere=combat&&action.kind==='blocked'?hostileAt.get(action.cell as string):undefined;
+      const contactHere=combat&&action.kind==='blocked'?knownHostileAt.get(action.cell as string):undefined;
       if(combat&&contactHere){
         setLastNotice('move');
         const shooter=selected.length===1?selected[0]:null;
@@ -977,7 +1003,7 @@ export function GroundSquadSelection({
             exact:realtime?pickFreePoint(event.clientX,event.clientY):null});
           setLastNotice('move');
           setMoveNotice(action.kind==='blocked'
-            ? (hostileAt.has(cell??'') ? 'Contacto hostil: '+hostileAt.get(cell??'')!.label+' ocupa esa casilla.'
+            ? (knownHostileAt.has(cell??'') ? 'Contacto hostil: '+knownHostileAt.get(cell??'')!.label+' ocupa esa casilla.'
               : 'Casilla bloqueada u ocupada; elige otro destino.')
             : 'Orden prevista. Toca o haz clic otra vez para confirmar; Esc cancela.');
           return;
@@ -998,7 +1024,7 @@ export function GroundSquadSelection({
       }
       if(action.kind==='blocked'){
         setLastNotice('move');
-        const contact='cell' in action?hostileAt.get(action.cell as string):undefined;
+        const contact='cell' in action?knownHostileAt.get(action.cell as string):undefined;
         setMoveNotice(contact?'Contacto hostil: '+contact.label+' ocupa esa casilla; el equipo no se mueve.'
           :'Casilla bloqueada u ocupada; el equipo no se mueve.');
         return;
@@ -1334,8 +1360,7 @@ export function GroundSquadSelection({
             const p=tile(x,y),w=Math.max(52,hoverPreview.label.length*6.6+16);
             // A visible contact stands on its own cell: lift the verdict above
             // its sprite and name plate instead of drawing under the art.
-            const lift=hostileAt.has(hoverPreview.anchor)&&
-              visibleHostiles.some(item=>item.hostile===hostileAt.get(hoverPreview.anchor!))
+            const lift=knownHostileAt.has(hoverPreview.anchor)
               ? -GROUND_OFFICER_PLATES.art.plateY+22 : 30;
             return <g data-testid="ground-move-preview-label" transform={'translate('+p.x+' '+(p.y-lift)+')'}>
               <rect x={-w/2} y="-11" width={w} height="17" rx="4" fill="#0b1e2a" fillOpacity=".92"
