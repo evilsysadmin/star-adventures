@@ -6,7 +6,7 @@ import {
   startGroundSquadPositions,orderGroundOfficerMove,
   groundSquadVisitedCells,serializeGroundSquadPositions,deserializeGroundSquadPositions,
 } from '../src/groundSquadPositions.mjs';
-import {GROUND_VISION_RADIUS,groundVisionCells,groundFogOfWar} from '../src/groundFogOfWar.mjs';
+import {GROUND_VISION_RADIUS,groundVisionCells,groundFogOfWar,rememberGroundTerrain} from '../src/groundFogOfWar.mjs';
 
 const world=JSON.parse(readFileSync(new URL('../content/scenes/meridian.json',import.meta.url),'utf8'));
 const away=startAwayTeam();
@@ -77,4 +77,28 @@ test('input invalidity cannot reveal an infinite/off-grid region',()=>{
  const scene={width:2,height:2,walls:[],objects:[]};
  assert.throws(()=>groundVisionCells(scene,[{x:5,y:5}]),/outside map/);
  assert.throws(()=>groundVisionCells(scene,[{x:1,y:1}],200),/Invalid/);
+});
+
+test('whole-squad reanchor retains earlier terrain, not live vision, through F5 and later commands',()=>{
+ const initial=deploy();
+ const east=startGroundSquadPositions(world,
+  {version:1,area:'surface',x:9,y:4,heading:'E',pending:null},away);
+ const outward=rememberGroundTerrain(world,away,initial,east);
+ const seen=groundFogOfWar(world,away,outward);
+ assert.ok(seen.visible.has('10,4'));
+ assert.ok(seen.explored.has('10,4'));
+ const returned=rememberGroundTerrain(world,away,outward,deploy());
+ const remembered=groundFogOfWar(world,away,returned);
+ assert.ok(remembered.explored.has('10,4'));
+ assert.ok(!remembered.visible.has('10,4'));
+ assert.ok(!groundFogOfWar(world,away,initial).explored.has('10,4'));
+ const restored=deserializeGroundSquadPositions(world,away,
+  serializeGroundSquadPositions(world,away,returned));
+ assert.deepEqual(groundFogOfWar(world,away,restored),remembered);
+ const later=orderGroundOfficerMove(world,away,restored,'venn',{x:3,y:5}).snapshot;
+ assert.ok(groundFogOfWar(world,away,later).explored.has('10,4'));
+ assert.throws(()=>serializeGroundSquadPositions(world,away,
+  {...returned,remembered:['999,999']}),/remembered/);
+ assert.throws(()=>serializeGroundSquadPositions(world,away,
+  {...returned,remembered:['1,1','1,1']}),/remembered/);
 });

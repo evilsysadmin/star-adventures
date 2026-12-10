@@ -204,3 +204,45 @@ for(const width of [390,1280]){
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
 }
+
+for(const width of [390,1280]){
+ test('whole squad retains explored terrain after two anchor changes and reload '+width,async({page})=>{
+  test.setTimeout(115_000);
+  page.setDefaultTimeout(18_000);
+  await page.setViewportSize({width,height:850});
+  await page.goto('/');
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+  await page.getByTestId('captain-transport').click({timeout:25_000});
+  await page.getByTestId('transport-confirm').click();
+  const board=page.getByTestId('ground-squad-board');
+  await expect(board).toBeVisible();
+  await page.getByTestId('ground-camera-toggle').click();
+  if(width<=520)await page.getByTestId('ground-map-sector').selectOption('all');
+  await page.getByTestId('ground-select-all').click();
+  const cell=board.locator('[data-fog-cell="10,4"]');
+  await expect(cell).toHaveAttribute('data-fog-state','unknown');
+  const arrive=async(x:number,y:number)=>{
+   await orderCell(page,x,y);
+   const leader=page.getByTestId('ground-unit-venn');
+   await expect(leader).toHaveAttribute('data-grid-x',String(x));
+   await expect(leader).toHaveAttribute('data-grid-y',String(y));
+   for(const id of ['venn','dorn','mira'])
+    await expect(page.getByTestId('ground-unit-'+id)).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+  };
+  // At anchor 9,4 a follower reaches contact range and triggers combat.
+  // Anchor 8,4 still reveals 10,4 from the eastern follower at 9,4,
+  // while all officers remain outside automatic contact range.
+  await arrive(8,4);
+  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  await expect(cell).toHaveCount(0);
+  await arrive(4,5);
+  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  await expect(cell).toHaveAttribute('data-fog-state','remembered');
+  await expect(cell).toHaveAttribute('fill-opacity','0.5');
+  await board.screenshot({path:'test-results/away-fog-whole-squad-memory-'+width+'.png'});
+  await page.reload();
+  await expect(board).toBeVisible();
+  await expect(cell).toHaveAttribute('data-fog-state','remembered');
+  await expect(board.locator('[data-fog-cell="16,10"]')).toHaveAttribute('data-fog-state','unknown');
+ });
+}
