@@ -115,8 +115,10 @@ for(const width of [390,1280]){
     return {
       count:cells.length,
       fills:[...new Set(cells.map(cell=>cell.getAttribute('fill')))],
-      opaque:cells.every(cell=>cell.getAttribute('fill-opacity')==='1'&&
-        cell.getAttribute('stroke-opacity')==='0'),
+      opaque:cells.every(cell=>cell.getAttribute('fill-opacity')==='1'),
+      grid:cells.every(cell=>cell.getAttribute('stroke')==='#76969f'&&
+        cell.getAttribute('stroke-opacity')==='0.28'&&
+        getComputedStyle(cell).pointerEvents==='none'),
       worldSpace:gradient?.getAttribute('gradientUnits'),
       unionPathLength:field?.getAttribute('d')?.length??0,
     };
@@ -124,11 +126,12 @@ for(const width of [390,1280]){
   expect(fogMaterial.count).toBeGreaterThan(40);
   expect(fogMaterial.fills).toEqual(['url(#ground-undiscovered-gradient)']);
   expect(fogMaterial.opaque).toBe(true);
+  expect(fogMaterial.grid).toBe(true);
   expect(fogMaterial.worldSpace).toBe('userSpaceOnUse');
   expect(fogMaterial.unionPathLength).toBeGreaterThan(300);
 
-  // The undiscovered perimeter must not outline a floating island:
-  // surround and hidden tiles share the exact world-space paint.
+  // The whole uncharted grid must read as map, not dissolve into exterior
+  // atmosphere. The uniform opaque fog discloses no authored features.
   const seam=await board.evaluate(root=>{
     const surround=root.querySelector('[data-testid="ground-fog-seamless-surround"]');
     const unknown=root.querySelector('[data-fog-state="unknown"]');
@@ -163,7 +166,7 @@ for(const width of [390,1280]){
     };
   });
   expect(seam).toEqual({
-    matchingFill:true,fullBleed:true,sameWorldCoords:true,
+    matchingFill:false,fullBleed:true,sameWorldCoords:true,
     passive:true,hazePassive:true,hazeNoTargets:true,
     backdropAboveUniformFog:true,backdropUnderTileFog:true,
     backdropUnderTileTargets:true,noOpaqueLandscapePlate:true,

@@ -87,12 +87,14 @@ for(const width of [390,1280]) {
     await expect(board.locator('[data-fog-cell="'+id+'"][data-fog-state="unknown"]')).toHaveCount(0);
   }
   await expect(page.getByTestId('ground-architecture-wall-8,3')).toHaveCount(0);
-  // Unknown ground is genuinely opaque: no misleading checkerboard contours
-  // or hints of unrevealed obstacles remain in the dark part of the scene.
+  // Unknown ground remains opaque. A uniform neutral chart outline shows
+  // cell extent only, without revealing unrevealed obstacles or actors.
   const unseen=board.locator('[data-fog-cell="11,7"]');
   await expect(unseen).toHaveAttribute('data-fog-state','unknown');
   await expect(unseen).toHaveAttribute('fill-opacity','1');
-  await expect(unseen).toHaveAttribute('stroke-opacity','0');
+  await expect(unseen).toHaveAttribute('stroke-opacity','0.28');
+  await expect(unseen).toHaveAttribute('stroke','#76969f');
+  await expect(unseen).toHaveCSS('pointer-events','none');
   for(const id of ['probe','sensor-vault','relief-point','perimeter-uplink','beam-out'])
    await expect(page.getByTestId('ground-landmark-'+id)).toHaveCount(1);
   // The authored science objective is now an actual volumetric receiver,
