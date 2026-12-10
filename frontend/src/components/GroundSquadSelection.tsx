@@ -34,6 +34,7 @@ import { GroundShotEffects, GroundFirePose, GroundFallenContact, useGroundShotPl
 import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
 import type { GroundSnapshot } from '../groundSquadSession';
 import { isSelectionDrag, selectOfficer, selectOfficerRectangle } from '../../../src/tacticalSelection.mjs';
+import { GroundLootPanel, type GroundLootItem } from './GroundLootPanel';
 import './groundSquadSelection.css';
 
 type Officer = { id: string; name: string };
@@ -81,7 +82,8 @@ export type GroundCombatCommand =
   | {type:'fire';officer:string;hostile:string}
   | {type:'parley';officer:string}
   | {type:'treat';officer:string;target:string}
-  | {type:'end-turn'};
+  | {type:'end-turn'}
+  | {type:'loot';officer:string;hostile:string;item:string};
 export type GroundCombatView = {
   phase:'squad'|'victory'|'truce'|'defeat'; round:number;
   officers: readonly {id:string;hp:number;ap:number}[];
@@ -93,6 +95,8 @@ export type GroundCombatView = {
   shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string};
   parley:(officerId:string)=>{ok:boolean;reason?:string};
   treatTarget:(officerId:string)=>string|null;
+  loot:(officerId:string,hostileId:string)=>{ok:boolean;items:readonly GroundLootItem[]};
+  recovered:(officerId:string)=>readonly GroundLootItem[];
   command:(command:GroundCombatCommand)=>boolean;
   finish:()=>void;
   retry:()=>void;
@@ -1595,6 +1599,17 @@ export function GroundSquadSelection({
             <button type="button" data-testid="ground-combat-end-turn" disabled={disabled}
               onClick={()=>{setPlanned(null);combat.command({type:'end-turn'});}}>Fin del turno</button>
           </div>}
+          {combat.phase==='squad'&&actor&&combat.officers.some(o=>o.id===actor&&o.hp>0)&&
+            <GroundLootPanel key={actor} officer={actor} officerName={officerName(actor)}
+              sources={fallenContacts.filter(contact=>displayedFog.visible.has(contact.x+','+contact.y)&&
+                !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id))
+                .flatMap(contact=>{
+                  const preview=combat.loot(actor,contact.id);
+                  return preview.ok?[{id:contact.id,label:contact.label,items:preview.items}]:[];
+                })}
+              recovered={combat.recovered(actor)}
+              disabled={disabled||!combat.officers.some(o=>o.id===actor&&o.ap>0)}
+              onTake={(hostile,item)=>combat.command({type:'loot',officer:actor,hostile,item})}/>}
           {(combat.phase==='victory'||combat.phase==='truce')&&<button type="button"
             data-testid="ground-combat-finish" disabled={disabled} onClick={combat.finish}>Volver a explorar</button>}
           {combat.phase==='defeat'&&<button type="button"
