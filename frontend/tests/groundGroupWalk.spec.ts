@@ -43,15 +43,17 @@ async function farCells(page:Page,cells:string[],from:string){
 async function farCell(page:Page,cells:string[],from:string){
   return (await farCells(page,cells,from))[0];
 }
-// First far candidate whose real hover preview says the order is possible.
+// First far candidate whose real hover preview promises simultaneous movement.
+// A legal formation may leave followers already occupying their ideal slots.
 async function allowedFar(page:Page,cells:string[],from:string){
   for(const cell of (await farCells(page,cells,from)).slice(0,12)){
     await page.getByTestId('ground-squad-board').locator('polygon[data-cell-id="'+cell+'"]').hover();
     const preview=page.getByTestId('ground-move-preview');
     await expect(preview).toHaveCount(1);
-    if(await preview.getAttribute('data-preview')==='allowed')return cell;
+    if(await preview.getAttribute('data-preview')==='allowed' &&
+      await preview.getByTestId('ground-move-preview-path').count()>=2)return cell;
   }
-  throw new Error('No allowed formation target');
+  throw new Error('No allowed formation target with at least two moving officers');
 }
 
 async function gridOf(page:Page,id:string){
@@ -121,10 +123,15 @@ for(const width of [1280,390]){
     await page.getByTestId('ground-select-all').click();
     const mid=Object.fromEntries(await Promise.all(IDS.map(async id=>[id,await gridOf(page,id)])));
     const regroup=await allowedFar(page,wholeGrid.filter(cell=>!Object.values(mid).includes(cell)),mid.venn);
+    const preview=page.getByTestId('ground-move-preview');
+    const planned=(await preview.getByTestId('ground-move-preview-slot')
+      .evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-cell')))).sort();
+    expect(planned.length).toBeGreaterThanOrEqual(2);
     const formation=await planAndConfirm(page,regroup);
     const end=Object.fromEntries(await Promise.all(IDS.map(async id=>[id,await gridOf(page,id)])));
     const changed=IDS.filter(id=>mid[id]!==end[id]);
     expect(changed.length).toBeGreaterThanOrEqual(2);
+    expect(changed.map(id=>end[id]).sort()).toEqual(planned);
     expect(formation.moved.sort()).toEqual([...changed].sort());
     expect(formation.maxTogether).toBeGreaterThanOrEqual(2);
   });
