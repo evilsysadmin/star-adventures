@@ -90,6 +90,26 @@ export function GroundFirePose({url,left,officer}:{url:string;left:boolean;offic
   </foreignObject>;
 }
 
+// Same provisional pose as the end of the fall, now at the authoritative
+// death cell. A small passive silhouette survives an unavailable CDN.
+export function GroundFallenContact({contact}:{contact:Actor}){
+  const point=project(contact),url=hostileArt[contact.id];
+  return <g data-testid={'ground-fallen-contact-'+contact.id}
+    data-grid-x={contact.x} data-grid-y={contact.y} pointerEvents="none"
+    transform={'translate('+point.x+' '+point.y+')'}>
+    <ellipse cx="-18" cy="8" rx="26" ry="7" fill="#08171c" opacity=".55"/>
+    <g className="ground-shot-body-rest">
+      <g transform={'translate(0 9) scale('+GROUND_OFFICER_ART_SCALE+') translate(0 -9)'}>
+        <path d="M-9 2L-10 -25Q-12 -40 0 -43Q12 -40 10 -25L9 2Z" fill="#414b4b" stroke="#71817b"/>
+        <circle cy="-49" r="9" fill="#525f5c"/>
+        {url&&<foreignObject x="-27" y="-72" width="54" height="80">
+          <div className="ground-shot-hostile-pose" style={{backgroundImage:'url("'+url+'")'}}/>
+        </foreignObject>}
+      </g>
+    </g>
+  </g>;
+}
+
 export function GroundShotEffects({shots}:{shots:readonly Shot[]}){
   return <g pointerEvents="none" aria-hidden="true">
     {shots.map(shot=>{

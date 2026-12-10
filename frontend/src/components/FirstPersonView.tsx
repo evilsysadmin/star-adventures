@@ -752,10 +752,14 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [dispatch, exploration.pending, showMap, showSquad, paused, seated]);
-  const combat = useMemo(() => {
-    if (!combatRecord || combatRecord.resolved) return null;
+  // Keep the replayed encounter for its fallen contacts after resolution.
+  // The live combat view still closes exactly as before.
+  const replayedCombat = useMemo(() => {
+    if (!combatRecord) return null;
     try { return combatState(world, combatRecord); } catch { return null; }
   }, [combatRecord]);
+  const combat = combatRecord?.resolved ? null : replayedCombat;
+  const fallenContacts = replayedCombat?.hostiles.filter(hostile=>hostile.hp===0)??[];
   const commitCombat = (journal: CombatCommand[]): boolean => {
     const current = combatRef.current;
     if (!current || current.resolved) return false;
@@ -865,7 +869,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onMove={combat?combatMoveOrder:realtime.state?realtime.order:moveSelected}
                 previewMove={combat?combatPreview:realtime.state?realtime.preview:previewSelected}
                 reachableMove={combat?combatReach:realtime.state?undefined:reachableSelected}
-                hostiles={surfaceHostiles} combat={combatView} mapWorld={liveWorld}
+                hostiles={surfaceHostiles} fallenContacts={fallenContacts} combat={combatView} mapWorld={liveWorld}
                 realtime={!combat&&!!realtime.state} realtimeFog={combat?null:realtime.vision}
                 realtimeMovingIds={realtime.state?.motion.officers
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}
