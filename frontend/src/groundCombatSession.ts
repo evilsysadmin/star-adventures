@@ -69,6 +69,21 @@ export function explorationWorld<W>(world: W, record: CombatRecord | null): W {
   return groundWorldAfterCombat(world, combatState(world, record)) as W;
 }
 
+/**
+ * Where the squad's eyes are during an encounter, from the replayed state:
+ * `now` is every officer's current cell, `trail` every cell an officer stood
+ * on or walked through since contact. Fog memory derives from this, so
+ * terrain seen mid-fight is never forgotten, also after F5.
+ */
+export function combatSight(record: CombatRecord, state: CombatState):
+  {now: Array<{x: number; y: number}>; trail: Array<{x: number; y: number}>} {
+  const trail = record.start.map(({x, y}) => ({x, y}));
+  for (const event of state.log) {
+    if (event.type === 'move' && event.path) trail.push(...event.path.map(({x, y}) => ({x, y})));
+  }
+  return {now: state.officers.map(({x, y}) => ({x, y})), trail};
+}
+
 const OFFICER_NAMES: Record<string, string> = {venn: 'Venn', dorn: 'Dorn', mira: 'Mira'};
 const who = (id?: string) => (id && OFFICER_NAMES[id]) ?? id ?? '';
 /** Short Spanish line for a combat log event (presentation only). */

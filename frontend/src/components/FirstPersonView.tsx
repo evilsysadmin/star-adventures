@@ -11,7 +11,7 @@ import {
 } from '../../../src/groundCombat.mjs';
 import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
-  describeCombatEvent, COMBAT_RULES, type CombatRecord, type CombatCommand,
+  describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
 } from '../groundCombatSession';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
@@ -786,6 +786,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   }, []);
   const combatView: GroundCombatView | null = combat && combatRecord ? {
     phase: combat.phase, round: combat.round, officers: combat.officers, maxHp: COMBAT_RULES.officerHp,
+    sight: combatSight(combatRecord, combat),
     log: combat.log.map(event => describeCombatEvent(event, combat.hostiles)).filter(Boolean),
     shot: (officerId, hostileId) => combatShotPreview(world, combat, officerId, hostileId),
     parley: officerId => combatParleyPreview(world, combat, officerId),
