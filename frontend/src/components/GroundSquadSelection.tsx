@@ -1125,15 +1125,13 @@ export function GroundSquadSelection({
             <stop offset="1" stopColor="#20383f"/>
           </linearGradient>
         </defs>
-        {/* Give the entire visible world the EXACT same atmospheric material
-            as undiscovered terrain. Otherwise the fog's outermost cells draw
-            a giant board-shaped island against an unrelated backdrop. This is
-            only a paint layer: known positions, picking and LOS are unchanged.
-            The root gradient is defined in the fog layer below and uses the
-            same user-space coordinates for every fragment. */}
+        {/* The planetary surround is a separate material from opaque
+            uncharted map cells. The map remains legible beyond the lit area
+            instead of looking like a small floating island. Paint only:
+            known positions, picking and LOS are unchanged. */}
         <rect data-testid="ground-fog-seamless-surround"
           x="-72" y="0" width="1280" height="640"
-          fill="url(#ground-undiscovered-gradient)"
+          fill="url(#ground-surround-gradient)"
           pointerEvents="none" aria-hidden="true"/>
         {/* Away Team direction: the same uniform regolith texture continues
             past the grid to every frame edge, so the outpost sits IN a planet
@@ -1191,17 +1189,24 @@ export function GroundSquadSelection({
             never unseen walls, mission objects or combat data. */}
         <g data-testid="ground-fog-layer" pointerEvents="none">
           <defs>
-            {/* One world-space atmospheric falloff shared by the outside
-                planet AND every unrevealed tile. Soft central dusk light
-                anchors the colony to a real landscape, while the untouched
-                fully opaque fog still hides unknown stations and paths. */}
-            <radialGradient id="ground-undiscovered-gradient"
+            {/* Exterior atmosphere remains independent of the charted map.
+                Unknown cells use their own opaque world-space material. */}
+            <radialGradient id="ground-surround-gradient"
               gradientUnits="userSpaceOnUse" cx="535" cy="265" r="790"
               gradientTransform="matrix(1 0 0 .82 0 30)">
               <stop stopColor="#4a5d56"/>
               <stop offset=".32" stopColor="#3e524e"/>
               <stop offset=".7" stopColor="#2c4143"/>
               <stop offset="1" stopColor="#1c3038"/>
+            </radialGradient>
+            {/* Opaque neutral chart cells: show the extent of the map,
+                not any hidden terrain type, feature, route or actor. */ }
+            <radialGradient id="ground-undiscovered-gradient"
+              gradientUnits="userSpaceOnUse" cx="535" cy="265" r="790"
+              gradientTransform="matrix(1 0 0 .82 0 30)">
+              <stop stopColor="#263a42"/>
+              <stop offset=".55" stopColor="#1c2e37"/>
+              <stop offset="1" stopColor="#14232d"/>
             </radialGradient>
             {/* Two coprime periods avoid a visible wallpaper repeat. */}
             <pattern id="ground-undiscovered-rocks" patternUnits="userSpaceOnUse"
@@ -1242,7 +1247,7 @@ export function GroundSquadSelection({
                 points={tileShape(cell.x,cell.y)}
                 fill={remembered?'#2f4b4c':'url(#ground-undiscovered-gradient)'}
                 fillOpacity={remembered?.5:1}
-                stroke="#8aaba4" strokeOpacity={remembered?.045:0}
+                stroke={remembered?'#8aaba4':'#76969f'} strokeOpacity={remembered?.045:.28}
                 strokeWidth="1" />
             </g>;
           })}
