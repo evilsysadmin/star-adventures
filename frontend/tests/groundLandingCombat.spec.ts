@@ -58,6 +58,12 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis: −1 (PV 1)');
   await cell(page,11,3).click({force:true});
   await expect(aegis).toHaveAttribute('data-hp','1');
+  const shot=page.getByTestId('ground-shot-effect');
+  await expect(shot).toHaveAttribute('data-shooter','venn');
+  await expect(shot).toHaveAttribute('data-target','aegis');
+  await expect(shot).toHaveAttribute('data-lethal','false');
+  await expect(shot.getByTestId('ground-shot-tracer')).toHaveCount(1);
+  await expect(shot).toHaveCSS('pointer-events','none');
   await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','2');
   // Venn cannot negotiate; the order is offered but unavailable.
   await expect(page.getByTestId('ground-combat-parley')).toBeDisabled();
@@ -65,6 +71,7 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   // F5 resumes the same encounter from its journal.
   await page.reload();
   await expect(hud).toHaveAttribute('data-round','1',{timeout:25_000});
+  await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0);
   await expect(aegis).toHaveAttribute('data-hp','1');
   await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','2');
   // Enemy turn: both contacts have Venn in range and sight (deterministic).
@@ -94,4 +101,34 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   await expect(hud).toHaveCount(0);
   await expect(aegis).toHaveCount(0);
   await order(page,'venn',11,3);
+});
+
+for(const [width,height] of [[1280,850],[390,844]] as const)
+test('accepted lethal shot shows tracer and falling hostile without changing replay at '+width,async({page})=>{
+  test.setTimeout(150_000);
+  await land(page,width,height);
+  await order(page,'venn',7,4);
+  await order(page,'venn',9,4);
+  await order(page,'venn',10,4);
+  const aegis=page.getByTestId('ground-hostile-aegis');
+  await expect(aegis).toHaveAttribute('data-hp','2');
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0);
+  await cell(page,11,3).click({force:true});
+  await expect(aegis).toHaveAttribute('data-hp','1');
+  await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0,{timeout:10_000});
+  await cell(page,11,3).click({force:true});
+  await cell(page,11,3).click({force:true});
+  const lethal=page.locator('[data-testid="ground-shot-effect"][data-lethal="true"]');
+  await expect(lethal).toHaveCount(1);
+  await expect(lethal.getByTestId('ground-shot-tracer')).toHaveCount(1);
+  await expect(lethal.getByTestId('ground-shot-fallen')).toHaveCount(1);
+  await expect(aegis).toHaveCount(0);
+  await page.getByTestId('ground-squad-board').screenshot({path:'test-results/ground-lethal-shot-'+width+'.png',animations:'allow'});
+  await expect(lethal).toHaveCount(0,{timeout:10_000});
+  await page.reload();
+  await expect(page.getByTestId('ground-combat-hud')).toHaveAttribute('data-phase','squad',{timeout:25_000});
+  await expect(aegis).toHaveCount(0);
+  await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0);
+  await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','1');
 });

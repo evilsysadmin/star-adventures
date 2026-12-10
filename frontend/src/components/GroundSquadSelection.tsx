@@ -28,7 +28,9 @@ import { orderGroundOfficersByDepth } from '../../../src/groundIsoDepth.mjs';
 import { groundFogOfWar, groundVisionCells } from '../../../src/groundFogOfWar.mjs';
 import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.mjs';
 import { groundContextAction } from '../../../src/groundContextAction.mjs';
-import { SHOT_REASONS } from '../groundCombatSession';
+import { SHOT_REASONS, type CombatLogEvent } from '../groundCombatSession';
+import { playAcceptedTacticalShot } from '../isoTacticalShotAudio';
+import { GroundShotEffects, GroundFirePose, useGroundShotPlayback, useGroundFireAssets } from './GroundShotEffects';
 import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
 import type { GroundSnapshot } from '../groundSquadSession';
 import { isSelectionDrag, selectOfficer, selectOfficerRectangle } from '../../../src/tacticalSelection.mjs';
@@ -87,6 +89,7 @@ export type GroundCombatView = {
   // Officer cells now, and every cell walked since contact (fog memory).
   sight:{now:readonly Point[];trail:readonly Point[]};
   log: readonly string[];
+  events: readonly CombatLogEvent[];
   shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string};
   parley:(officerId:string)=>{ok:boolean;reason?:string};
   treatTarget:(officerId:string)=>string|null;
@@ -187,6 +190,8 @@ export function GroundSquadSelection({
   // During combat the encounter's live contacts are authoritative.
   const liveHostiles=combat?hostiles.filter(hostile=>(hostile.hp??1)>0):hostiles;
   const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+(h.hp??'')).join('|');
+  const shotPlayback=useGroundShotPlayback(combat?.events,officers,hostiles);
+  const fireAssets=useGroundFireAssets();
   const hostileAt=useMemo(()=>new Map(liveHostiles.map(hostile=>[hostile.x+','+hostile.y,hostile])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hostilesKey]);
@@ -984,7 +989,8 @@ export function GroundSquadSelection({
           return;
         }
         setPlanned(null);setHover(null);
-        if(shot.ok)combat.command({type:'fire',officer:shooter,hostile:contactHere.id});
+        if(shot.ok&&combat.command({type:'fire',officer:shooter,hostile:contactHere.id}))
+          playAcceptedTacticalShot();
         setMoveNotice('');
         return;
       }
@@ -1435,6 +1441,9 @@ export function GroundSquadSelection({
           const moving = realtime ? realtimeMovingIds.includes(unit.id) :
             walks.some(walk=>walk.officerId===unit.id) && walkPoses.has(unit.id);
           const showWalk = moving && readyWalk.has(unit.id);
+          const firing=shotPlayback.filter(shot=>!shot.enemy&&shot.shooter===unit.id).at(-1);
+          const fireUrl=firing?fireAssets(unit.id):null;
+          const showFire=!!firing&&!!fireUrl;
           // Only blend two decoded assets in realtime mode. A missing asset
           // must keep the existing immediate idle/proxy fallback.
           const blendWalk = realtime && artReady && readyWalk.has(unit.id) && !!walkUrl;
@@ -1475,7 +1484,7 @@ export function GroundSquadSelection({
             <g data-testid={'ground-officer-visible-art-'+unit.id}
               transform={'translate(0 9) scale('+GROUND_OFFICER_ART_SCALE+') translate(0 -9)'}
               pointerEvents="none">
-            <g data-testid={'ground-officer-proxy-' + unit.id} opacity={artReady || showWalk ? 0 : 1}>
+            <g data-testid={'ground-officer-proxy-' + unit.id} opacity={artReady || showWalk || showFire ? 0 : 1}>
             <path d="M-12 3 L-10 -12 Q0 -20 10 -12 L12 3 Q0 10 -12 3Z"
               fill={['#9c6c4e','#607a87','#517c76'][index % 3]} stroke="#bbd0ca" strokeWidth="1.3" />
             <path d="M-7 -10 L0 -5 7 -10" fill="none" stroke="#ead7ab" strokeWidth="2" />
@@ -1488,7 +1497,7 @@ export function GroundSquadSelection({
               transform={walkSide==='left'?'scale(-1 1)':undefined}
               href={artUrl} x="-27" y="-72" width="54" height="80"
               preserveAspectRatio="xMidYMax meet" pointerEvents="none"
-              opacity={artReady && !showWalk ? 1 : 0}
+              opacity={artReady && !showWalk && !showFire ? 1 : 0}
               onLoad={() => setReadyArt(previous => new Set(previous).add(unit.id))}
               onError={() => setReadyArt(previous => {
                 if (!previous.has(unit.id)) return previous;
@@ -1497,7 +1506,7 @@ export function GroundSquadSelection({
             {(showWalk||blendWalk) && <foreignObject
               data-testid={'ground-officer-walk-'+unit.id}
               className={blendWalk?'ground-officer-walk-blend'+(showWalk?' is-walking':''):undefined}
-              opacity={showWalk?1:0}
+              opacity={showWalk&&!showFire?1:0}
               transform={walkSide==='left'?'scale(-1 1)':undefined}
               x="-27" y="-72" width="54" height="80" pointerEvents="none">
               <div aria-hidden="true" style={{
@@ -1509,6 +1518,8 @@ export function GroundSquadSelection({
                   Math.floor(frame/WALK_ATLAS.columns)*100+'%',
               }} />
             </foreignObject>}
+            {firing&&fireUrl&&<GroundFirePose key={firing.id} url={fireUrl}
+              left={firing.to.x<firing.from.x} officer={unit.id}/>}
             </g>
             {/* A stable, narrow selection silhouette. SVG <g> is not itself
                 painted: its bounding-box midpoint otherwise falls through
@@ -1543,6 +1554,7 @@ export function GroundSquadSelection({
             </g>
           </g>;
         })}
+        <GroundShotEffects shots={shotPlayback}/>
       </svg>
       {marqueeStyle && <div data-testid="ground-selection-marquee" className="ground-selection-marquee" style={marqueeStyle} />}
       {combat&&!animating&&(()=>{
