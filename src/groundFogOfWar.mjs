@@ -53,6 +53,19 @@ export function groundFogOfWar(world,away,snapshot){
  const scene=world.scenes.surface;
  return {
   visible:groundVisionCells(scene,current),
-  explored:groundVisionCells(scene,visited),
+  explored:new Set([...(snapshot.remembered??[]),...groundVisionCells(scene,visited)]),
  };
+}
+
+/** A regroup may replace the movement journal, never the knowledge earned
+ * by that journal. Only already accepted/actually traversed path cells are
+ * supplied by the caller; current visibility is still derived from officers.
+ */
+export function rememberGroundTerrain(world,away,before,after,walked=[]){
+ const previous=groundFogOfWar(world,away,before).explored;
+ replayGroundSquadPositions(world,away,after);
+ const traversed=walked.length?groundVisionCells(world.scenes.surface,walked):new Set();
+ return {...after,remembered:[...new Set([
+  ...previous,...(after.remembered??[]),...traversed,
+ ])].sort()};
 }

@@ -16,7 +16,7 @@ import { localStorageOrNull } from '../session';
 import {
   restoreGroundSnapshot, matchesGroundAnchor, groundOfficers, moveGroundOfficer,
   moveGroundFormation, persistGroundSnapshot, clearGroundSnapshot, type GroundSnapshot,
-  groundAppendedWalks, type GroundWalk,
+  groundAppendedWalks, rememberGroundSnapshot, type GroundWalk,
 } from '../groundSquadSession';
 import { missionWaypoint, type WaypointCommand } from '../missionWaypoint';
 
@@ -531,9 +531,12 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     }
     if (exploration.pending) return;
     if (groundRef.current && matchesGroundAnchor(groundRef.current, exploration, squadIds)) return;
-    const restored = restoreGroundSnapshot(world, exploration, squadIds, localStorageOrNull());
+    const before = groundRef.current;
+    const restored = rememberGroundSnapshot(world, squadIds, before,
+      restoreGroundSnapshot(world, exploration, squadIds, localStorageOrNull()));
     groundRef.current = restored;
     setGroundSnapshot(restored);
+    if (before && restored) persistGroundSnapshot(world, squadIds, restored, localStorageOrNull());
   }, [exploration.area, exploration.x, exploration.y, exploration.pending, squadKey]);
 
   const moveWholeSquad = useCallback((destination: { x:number; y:number }) => {
@@ -555,13 +558,16 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     onSpatialEvent?.(next, {type:'moved'});
     // Deliberate regroup: a whole-team order makes one new canonical anchor.
     // Its independent preview begins with fresh, non-overlapping positions.
-    const relocated = restoreGroundSnapshot(world, next, squadIds, null);
+    const fresh = restoreGroundSnapshot(world, next, squadIds, null);
+    // Keep the accepted walk's discovered terrain across the new anchor.
+    // Preview calls never enter this path or mutate terrain knowledge.
+    const walks = regroupWalks(squadIds, before, fresh);
+    const relocated = rememberGroundSnapshot(world, squadIds, before, fresh,
+      walks.flatMap(walk => walk.path));
     groundRef.current = relocated;
     setGroundSnapshot(relocated);
     if (relocated) persistGroundSnapshot(world, squadIds, relocated, localStorageOrNull());
-    // Animation only: each officer walks the surface grid from where it
-    // stood to its new place around the anchor (state is already final).
-    return {moved: true, walks: regroupWalks(squadIds, before, relocated)};
+    return {moved: true, walks};
   }, [paused, showSquad, onSpatialEvent, squadKey]);
 
   const moveSelected = useCallback((destination: {x:number;y:number}, selection: string[]) => {

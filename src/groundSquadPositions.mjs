@@ -50,7 +50,9 @@ export function startGroundSquadPositions(world, spatial, away) {
 function validateSnapshot(world,away,snapshot){
   validateWorld(world);
   validateAwayTeam(away);
-  if(!hasKeys(snapshot,['version','origin','squad','commands']) || snapshot.version!==1 ||
+  const plain=hasKeys(snapshot,['version','origin','squad','commands']);
+  const withMemory=hasKeys(snapshot,['version','origin','squad','commands','remembered']);
+  if((!plain&&!withMemory) || snapshot.version!==1 ||
     !hasKeys(snapshot.origin,['x','y','heading']) ||
     !safeCell(world.scenes.surface,snapshot.origin.x,snapshot.origin.y) ||
     !HEADINGS.includes(snapshot.origin.heading) ||
@@ -60,6 +62,18 @@ function validateSnapshot(world,away,snapshot){
     snapshot.squad.some((id,i)=>id!==away.squad[i]) ||
     !Array.isArray(snapshot.commands) || snapshot.commands.length>MAX_COMMANDS)
       throw new TypeError('Invalid ground squad snapshot');
+  // Backward-compatible optional terrain memory: only canonical cell IDs,
+  // never actor state, and only bounded by this surface.
+  if(withMemory){
+    const scene=world.scenes.surface;
+    const memory=snapshot.remembered;
+    if(!Array.isArray(memory)||memory.length>scene.width*scene.height||
+       new Set(memory).size!==memory.length||memory.some(id=>{
+         if(typeof id!=='string'||! /^(0|[1-9]\d*),(0|[1-9]\d*)$/.test(id))return true;
+         const [x,y]=id.split(',').map(Number);
+         return !safeCell(scene,x,y);
+       }))throw new TypeError('Invalid remembered ground terrain');
+  }
   for(const command of snapshot.commands){
     if(!hasKeys(command,['officerId','x','y']) ||
        !snapshot.squad.includes(command.officerId) ||
@@ -180,6 +194,7 @@ export function orderGroundOfficerMove(world,away,snapshot,officerId,destination
   const updated={
     version:1,origin:{...snapshot.origin},squad:[...snapshot.squad],
     commands:[...snapshot.commands,{officerId,x:destination.x,y:destination.y}],
+    ...(snapshot.remembered ? {remembered:[...snapshot.remembered]} : {}),
   };
   return {snapshot:updated,route};
 }

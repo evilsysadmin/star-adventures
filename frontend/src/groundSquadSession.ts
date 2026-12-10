@@ -1,4 +1,5 @@
 import { startAwayTeam } from '../../src/awayTeam.mjs';
+import { rememberGroundTerrain } from '../../src/groundFogOfWar.mjs';
 import { orderGroundFormation } from '../../src/groundSquadFormation.mjs';
 import {
   startGroundSquadPositions, deserializeGroundSquadPositions,
@@ -18,6 +19,7 @@ export type GroundSnapshot = {
   origin: {x: number; y: number; heading: string};
   squad: string[];
   commands: Array<{officerId: string; x: number; y: number}>;
+  remembered?: string[];
 };
 export type GroundOfficer = {id: string; x: number; y: number; heading: string};
 type StorageRead = Pick<Storage, 'getItem'> | null;
@@ -47,6 +49,15 @@ export function restoreGroundSnapshot(world: unknown, spatial: SurfaceSpatial, i
     // Corruption, blocked storage, stale roster or impossible replay fail closed.
   }
   return fresh();
+}
+
+// Reanchoring within the same surface and roster must not erase terrain.
+export function rememberGroundSnapshot(world: unknown, ids: string[],
+  before: GroundSnapshot | null, after: GroundSnapshot | null,
+  walked: Array<{x:number;y:number}> = []): GroundSnapshot | null {
+  if (!before || !after || before.squad.length !== ids.length ||
+      before.squad.some((id,index) => id !== ids[index])) return after;
+  return rememberGroundTerrain(world, deployed(ids), before, after, walked) as GroundSnapshot;
 }
 
 export function groundOfficers(world: unknown, ids: string[], snapshot: GroundSnapshot): GroundOfficer[] {
