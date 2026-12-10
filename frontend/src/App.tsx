@@ -20,6 +20,7 @@ import { abandonRescue, returnAfterAbandonedRescue } from '../../src/abandonResc
 import { recoverSensorCore } from '../../src/sensorCoreRecovery.mjs';
 import { MANDATE_DEFINITION, restoreMandateSession, persistMandateSession, type MandateState } from './mandateSession';
 import { restoreSession, persistSession, restoreSpatialSession, persistSpatialSession, restoreAwaySession, persistAwaySession, localStorageOrNull, type SessionState } from './session';
+import { explorationWorld, loadGroundCombat } from './groundCombatSession';
 import { atPerimeterStation, atSquadPerimeterStation, newPerimeterHistory, perimeterResolution, persistPerimeterSession, restorePerimeterSession } from './perimeterSession';
 import type { CombatReplayHistory } from './isoScenarioCombatReplay';
 
@@ -81,7 +82,7 @@ export function App() {
   const [perimeterWarning, setPerimeterWarning] = useState(initialPerimeter.status === 'incompatible' || initialPerimeter.status === 'unavailable');
   const [fieldEncounterOpen, setFieldEncounterOpen] = useState(() =>
     initialPerimeter.active && (atPerimeterStation(world, initialSpatial.state) ||
-      atSquadPerimeterStation(world, initialSpatial.state, initialAway.state.squad,
+      atSquadPerimeterStation(explorationWorld(world, loadGroundCombat(world, localStorageOrNull())), initialSpatial.state, initialAway.state.squad,
         localStorageOrNull())));
   const fieldResolution = useMemo(() => perimeterResolution(fieldHistory), [fieldHistory]);
   const [activeStation, setActiveStation] = useState<string | null>(null);
