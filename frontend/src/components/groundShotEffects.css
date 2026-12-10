@@ -21,6 +21,7 @@
 @keyframes ground-shot-flash{0%{opacity:1}100%{opacity:0}}
 .ground-shot-impact{animation:ground-shot-hit 800ms ease-out both}
 @keyframes ground-shot-hit{0%{opacity:1}65%{opacity:1}100%{opacity:0}}
+.ground-shot-body-rest{transform-box:fill-box;transform-origin:50% 90%;transform:rotate(82deg)}
 .ground-shot-fall{transform-box:fill-box;transform-origin:50% 90%;animation:ground-shot-collapse 1200ms ease-out both}
 @keyframes ground-shot-collapse{0%,20%{transform:rotate(0)}55%,100%{transform:rotate(82deg)}}
 @media(prefers-reduced-motion:reduce){

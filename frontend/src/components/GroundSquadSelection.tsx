@@ -30,7 +30,7 @@ import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.
 import { groundContextAction } from '../../../src/groundContextAction.mjs';
 import { SHOT_REASONS, type CombatLogEvent } from '../groundCombatSession';
 import { playAcceptedTacticalShot } from '../isoTacticalShotAudio';
-import { GroundShotEffects, GroundFirePose, useGroundShotPlayback, useGroundFireAssets } from './GroundShotEffects';
+import { GroundShotEffects, GroundFirePose, GroundFallenContact, useGroundShotPlayback, useGroundFireAssets } from './GroundShotEffects';
 import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
 import type { GroundSnapshot } from '../groundSquadSession';
 import { isSelectionDrag, selectOfficer, selectOfficerRectangle } from '../../../src/tacticalSelection.mjs';
@@ -159,7 +159,7 @@ const STATIC_GROUND_TILES=<>
 
 export function GroundSquadSelection({
   squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
-  hostiles=surfaceHostiles, combat=null, mapWorld=world,
+  hostiles=surfaceHostiles, fallenContacts=[], combat=null, mapWorld=world,
 }: {
   squad: Officer[];
   position: { x: number; y: number };
@@ -183,6 +183,7 @@ export function GroundSquadSelection({
   disabled?: boolean;
   // Contacts still on the map (authored, or none once an encounter ends).
   hostiles?: readonly SurfaceHostile[];
+  fallenContacts?: readonly SurfaceHostile[];
   combat?: GroundCombatView|null;
   // The world the saved squad journal replays in (clear after an encounter).
   mapWorld?: unknown;
@@ -1305,6 +1306,14 @@ export function GroundSquadSelection({
           labelFrame={focused?{left:cameraX,width:cameraWidth}:undefined}
           verticalFrame={!compact&&followSquad
             ? {top:cameraY,height:cameraHeight}:undefined} />
+        {/* Fallen contacts are derived from replay, never from an animation
+            or separate save. Keep them out of the living actor/pick layers.
+            Hide during the transient fall to avoid a doubled sprite. */}
+        <g pointerEvents="none" aria-hidden="true" data-testid="ground-fallen-contacts">
+          {fallenContacts.filter(contact=>displayedFog.visible.has(contact.x+','+contact.y)&&
+            !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id))
+            .map(contact=><GroundFallenContact key={contact.id} contact={contact}/>)}
+        </g>
         {realtime && <g data-testid="ground-route-preview-layer" pointerEvents="none" aria-hidden="true">
           {groundRoutePreviews(officers,selected,displayedFog.explored).map(preview=>{
             const signature=routeSignature(squad.findIndex(o=>o.id===preview.id));

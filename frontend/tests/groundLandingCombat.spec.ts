@@ -126,9 +126,21 @@ test('accepted lethal shot shows tracer and falling hostile without changing rep
   await expect(aegis).toHaveCount(0);
   await page.getByTestId('ground-squad-board').screenshot({path:'test-results/ground-lethal-shot-'+width+'.png',animations:'allow'});
   await expect(lethal).toHaveCount(0,{timeout:10_000});
+  const body=page.getByTestId('ground-fallen-contact-aegis');
+  await expect(body).toHaveCount(1);
+  await expect(body).toHaveAttribute('data-grid-x','11');
+  await expect(body).toHaveAttribute('data-grid-y','3');
+  await expect(body).toHaveCSS('pointer-events','none');
+  await page.getByTestId('ground-squad-board').screenshot({path:'test-results/ground-fallen-contact-'+width+'.png'});
   await page.reload();
   await expect(page.getByTestId('ground-combat-hud')).toHaveAttribute('data-phase','squad',{timeout:25_000});
   await expect(aegis).toHaveCount(0);
   await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0);
   await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','1');
+  await expect(body).toHaveCount(1);
+  await expect(body).toHaveAttribute('data-grid-x','11');
+  await expect(body).toHaveAttribute('data-grid-y','3');
+  // The corpse is not a living contact or blocker: Venn can stand on it.
+  await order(page,'venn',11,3);
+  await expect(body).toHaveCount(1);
 });
