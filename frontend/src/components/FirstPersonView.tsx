@@ -795,6 +795,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     phase: combat.phase, round: combat.round, officers: combat.officers, maxHp: COMBAT_RULES.officerHp,
     sight: combatSight(combatRecord, combat),
     log: combat.log.map(event => describeCombatEvent(event, combat.hostiles)).filter(Boolean),
+    events: combat.log,
     shot: (officerId, hostileId) => combatShotPreview(world, combat, officerId, hostileId),
     parley: officerId => combatParleyPreview(world, combat, officerId),
     treatTarget: officerId => {
