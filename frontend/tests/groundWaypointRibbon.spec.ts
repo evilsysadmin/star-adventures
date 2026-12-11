@@ -153,6 +153,27 @@ test('discovered offscreen extraction cue is visible and full map removes it wit
  const fog=await board.locator('[data-fog-state="unknown"]').count();
  const venn=page.getByTestId('ground-unit-venn');
  const x=await venn.getAttribute('data-grid-x'),y=await venn.getAttribute('data-grid-y');
+ const focus=page.getByTestId('ground-objective-focus');
+ await expect(focus).toBeVisible();
+ const before=await board.getAttribute('viewBox');
+ const snapshot=await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.ground-squad.v1'));
+ await page.screenshot({path:'test-results/ground-objective-focus-before-390.png'});
+ await focus.click();
+ await expect(cue).toHaveCount(0);
+ await expect(focus).toHaveCount(0);
+ expect(await board.getAttribute('viewBox')).not.toBe(before);
+ expect(await board.evaluate(node=>{
+  const svg=node as SVGSVGElement,f=svg.viewBox.baseVal;
+  const station=svg.querySelector<SVGGElement>('[data-testid="ground-landmark-beam-out"]');
+  if(!station)return false;
+  const m=station.transform.baseVal.getItem(0).matrix;
+  return m.e>=f.x&&m.e<=f.x+f.width&&m.f>=f.y&&m.f<=f.y+f.height;
+ })).toBe(true);
+ expect(await board.locator('[data-fog-state="unknown"]').count()).toBe(fog);
+ expect(await venn.getAttribute('data-grid-x')).toBe(x);
+ expect(await venn.getAttribute('data-grid-y')).toBe(y);
+ expect(await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.ground-squad.v1'))).toBe(snapshot);
+ await page.screenshot({path:'test-results/ground-objective-focus-after-390.png'});
  await page.getByTestId('ground-camera-toggle').click();
  await page.getByTestId('ground-map-sector').selectOption('all');
  await expect(board).toHaveAttribute('viewBox','-72 0 1280 640');
