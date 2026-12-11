@@ -1084,3 +1084,54 @@
     top:186px;bottom:auto;left:8px;right:8px;width:auto;transform:none;
   }
 }
+
+
+/* Replace the radio heading, not its footprint. Keep the existing dock
+   geometry, expanded width, and touch camera clearance. */
+.mission-objective-primary{display:grid;min-width:0;gap:2px;line-height:1.15;overflow-wrap:anywhere}
+.mission-objective-primary small{font-size:8px;color:#b3c5bf;letter-spacing:.04em}
+.mission-objective-primary strong{font:700 12px/1.2 'Space Grotesk',sans-serif;color:#f5ddb0}
+.mission-objective-primary>span{font-size:10px;color:#d0dfde}
+.mission-objective-hud .mission-brief-toggle{min-width:0;display:grid;place-content:center;gap:2px}
+.mission-objective-toggle-label{font:700 8px/1 'Space Grotesk',sans-serif;letter-spacing:0}
+.mission-objective-hud .mission-brief-toggle kbd{font:700 13px/1 'Space Grotesk',sans-serif;color:#f5ddb0}
+.mission-objective-details{margin-top:8px;padding-top:7px;border-top:1px solid #a3b6b44d}
+.mission-objective-details h3{margin:8px 0 3px;font-size:11px;color:#e8d8ae}
+.mission-objective-details>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px;padding:5px 0;border-bottom:1px solid #a3b6b42a;font-size:11px}
+.mission-objective-details>div small{color:#b7d8c8;font-size:10px}
+.mission-objective-requirement{font-size:11px;line-height:1.4;margin:0 0 6px}
+.mission-objective-hint{display:block;color:#a6bcb9;font-size:10px;margin-top:8px}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud .mission-transmission-top{grid-template-columns:minmax(0,1fr) 44px}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud .mission-transmission-phase{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud .mission-objective-primary{grid-column:1;grid-row:2}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud .mission-brief-toggle{grid-column:2;grid-row:2;width:44px;height:44px;min-width:0;padding:0}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud[data-brief-expanded="false"] .mission-transmission-next{display:none}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud[data-brief-expanded="false"] .mission-transmission-kicker{display:none}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud[data-brief-expanded="false"]{pointer-events:none}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud[data-brief-expanded="false"] button{pointer-events:auto}
+.game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+.mission-objective-hud .mission-return-abandoned{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:700px){
+ .mission-objective-primary small{font-size:7px}
+ .mission-objective-primary strong{font-size:11px}
+ .mission-objective-primary>span{font-size:9px}
+ .mission-objective-toggle-label{font-size:7px}
+ .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+ .mission-objective-hud[data-brief-expanded="false"]{width:min(158px,43vw);max-height:88px;padding:5px 6px}
+ .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+ .mission-objective-hud[data-brief-expanded="false"]:has(.mission-return-abandoned) .mission-objective-primary>span{display:none}
+ .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+ .mission-objective-hud[data-brief-expanded="false"]:has(.mission-return-abandoned){max-height:88px;overflow-y:auto}
+ .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+ .mission-objective-hud[data-brief-expanded="false"] .mission-return-abandoned{font-size:9px;min-height:26px;padding:3px 4px;margin:2px 0 0}
+ .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad)
+ .mission-objective-hud[data-brief-expanded="true"]{overflow-x:hidden}
+}
