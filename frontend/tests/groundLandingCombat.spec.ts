@@ -160,9 +160,19 @@ test('nearby officer searches a real body and keeps unique recovered gear at '+w
   await order(page,'venn',9,4);
   await order(page,'dorn',8,4);
   await order(page,'venn',10,4);
-  await page.getByTestId('ground-select-dorn').click();
+  // Keep the contact camera on Venn, whose firing journey is already
+  // exercised at both viewport sizes. Dorn, not the shooter, gets the loot.
+  const aegis=page.getByTestId('ground-hostile-aegis');
+  await expect(aegis).toHaveAttribute('data-hp','2');
   await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis');
   await cell(page,11,3).click({force:true});
+  await expect(aegis).toHaveAttribute('data-hp','1');
+  await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0,{timeout:10_000});
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis');
+  await cell(page,11,3).click({force:true});
+  await expect(aegis).toHaveCount(0);
   await expect(page.getByTestId('ground-fallen-contact-aegis')).toHaveCount(1,{timeout:10_000});
   await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
   await order(page,'dorn',10,3);
@@ -176,6 +186,11 @@ test('nearby officer searches a real body and keeps unique recovered gear at '+w
   await item.click();
   await expect(item).toHaveCount(0);
   await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
+  await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','1');
+  const carbine=page.getByTestId('ground-loot-take-k47:aegis:pulse-carbine');
+  await carbine.click();
+  await expect(carbine).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Carabina de pulsos');
   await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','0');
   await page.reload();
   await expect(page.getByTestId('ground-combat-hud')).toHaveAttribute('data-phase','squad',{timeout:25_000});
