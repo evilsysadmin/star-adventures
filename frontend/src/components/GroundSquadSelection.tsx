@@ -95,7 +95,7 @@ export type GroundCombatView = {
   shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string};
   parley:(officerId:string)=>{ok:boolean;reason?:string};
   treatTarget:(officerId:string)=>string|null;
-  loot:(officerId:string,hostileId:string)=>{ok:boolean;items:readonly GroundLootItem[]};
+  loot:(officerId:string,hostileId:string)=>{ok:boolean;reason?:string;items:readonly GroundLootItem[]};
   recovered:(officerId:string)=>readonly GroundLootItem[];
   command:(command:GroundCombatCommand)=>boolean;
   finish:()=>void;
@@ -1579,6 +1579,29 @@ export function GroundSquadSelection({
         const actor=selected.length===1?selected[0]:null;
         const parley=actor?combat.parley(actor):{ok:false,reason:'select-one'};
         const treat=actor?combat.treatTarget(actor):null;
+        // A visible body can be approached with a real, explicit move order.
+        // Especially useful on portrait screens where its cell may be clipped.
+        const lootContacts=actor&&combat.phase==='squad'?fallenContacts.filter(contact=>
+          displayedFog.visible.has(contact.x+','+contact.y)&&
+          !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id)):[];
+        const lootSources=actor?lootContacts.flatMap(contact=>{
+          const preview=combat.loot(actor,contact.id);
+          return preview.ok?[{id:contact.id,label:contact.label,items:preview.items}]:[];
+        }):[];
+        const lootApproaches=actor&&previewMove&&!disabled?lootContacts.flatMap(contact=>{
+          if(combat.loot(actor,contact.id).reason!=='too-far')return [];
+          // Prefer the shortest reachable adjacent cell, keeping the body
+          // itself free for other officers. Stable ordering breaks ties.
+          const adjacent=[{x:contact.x-1,y:contact.y},{x:contact.x+1,y:contact.y},
+            {x:contact.x,y:contact.y-1},{x:contact.x,y:contact.y+1}];
+          const routes=adjacent.filter(point=>displayedFog.visible.has(point.x+','+point.y))
+            .flatMap(point=>{
+              const route=previewMove(point,[actor]);
+              return route.ok&&route.paths[0]?.length?[{point,length:route.paths[0].length}]:[];
+            }).sort((a,b)=>a.length-b.length||a.point.x-b.point.x||a.point.y-b.point.y);
+          const destination=routes[0]?.point;
+          return destination?[{id:contact.id,label:contact.label,cell:destination.x+','+destination.y}]:[];
+        }):[];
         const title=combat.phase==='squad'?'COMBATE · RONDA '+combat.round
           :combat.phase==='victory'?'CONTACTOS NEUTRALIZADOS'
           :combat.phase==='truce'?'ALTO EL FUEGO':'EQUIPO ABATIDO';
@@ -1601,12 +1624,8 @@ export function GroundSquadSelection({
           </div>}
           {combat.phase==='squad'&&actor&&combat.officers.some(o=>o.id===actor&&o.hp>0)&&
             <GroundLootPanel key={actor} officer={actor} officerName={officerName(actor)}
-              sources={fallenContacts.filter(contact=>displayedFog.visible.has(contact.x+','+contact.y)&&
-                !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id))
-                .flatMap(contact=>{
-                  const preview=combat.loot(actor,contact.id);
-                  return preview.ok?[{id:contact.id,label:contact.label,items:preview.items}]:[];
-                })}
+              sources={lootSources} approaches={lootApproaches}
+              onApproach={cell=>{setPlanned(null);setHover(null);requestMove(cell);}}
               recovered={combat.recovered(actor)}
               disabled={disabled||!combat.officers.some(o=>o.id===actor&&o.ap>0)}
               onTake={(hostile,item)=>combat.command({type:'loot',officer:actor,hostile,item})}/>}

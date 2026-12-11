@@ -175,7 +175,21 @@ test('nearby officer searches a real body and keeps unique recovered gear at '+w
   await expect(aegis).toHaveCount(0);
   await expect(page.getByTestId('ground-fallen-contact-aegis')).toHaveCount(1,{timeout:10_000});
   await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
-  await order(page,'dorn',10,3);
+  if(width===390){
+    // Exercise the real contextual movement action without relying on a
+    // forced click at a cell which can be outside the portrait camera.
+    await page.getByTestId('ground-select-dorn').click();
+    await expect(page.getByTestId('ground-select-dorn')).toHaveAttribute('aria-pressed','true');
+    await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
+    await page.getByTestId('ground-loot-approach-aegis').click();
+    await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+    const position=page.getByTestId('ground-unit-dorn');
+    const x=Number(await position.getAttribute('data-grid-x')),y=Number(await position.getAttribute('data-grid-y'));
+    expect(Math.abs(x-11)+Math.abs(y-3)).toBe(1);
+    await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','2');
+  }else{
+    await order(page,'dorn',10,3);
+  }
   await page.getByTestId('ground-loot-open-aegis').click();
   const panel=page.getByTestId('ground-loot-panel');
   const item=page.getByTestId('ground-loot-take-k47:aegis:energy-cell');
