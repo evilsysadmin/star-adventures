@@ -9,6 +9,7 @@ import { GroundColonyFloor as ColonyFloorLayer, GroundColonyFixtures as ColonyFi
 import { GroundLandingCourt3D as LandingCourtLayer } from './GroundLandingCourt3D';
 import { GroundRescueBayDeck as RescueBayDeckLayer } from './GroundRescueBayDeck';
 import { groundSurfaceFrame, groundFollowCameraHeight, GROUND_FULL_SURFACE_HEIGHT, GROUND_OFFICER_ART_SCALE, GROUND_OFFICER_PLATES, GROUND_COMPACT_HUD_INSET } from '../groundSurfaceFrame';
+import { groundObjectiveEdge } from '../groundObjectiveEdge';
 import { visibleGroundNameplates } from '../groundNameplateLayout';
 import { GroundArchiveVolume3D as ArchiveVolumeLayer } from './GroundArchiveVolume3D';
 import { GroundCurbPlanters as CurbPlantersLayer } from './GroundCurbPlanters';
@@ -567,6 +568,11 @@ export function GroundSquadSelection({
   const cameraView = !followSquad&&!sectorMode
     ? fullFrame.left+' '+fullFrame.top+' '+fullWidth+' '+fullHeight
     : cameraX+' '+cameraY+' '+cameraWidth+' '+cameraHeight;
+  const knownObjective=scene.objects.find(object=>object.id===missionTargetId&&
+    displayedFog.explored.has(object.x+','+object.y));
+  const edgeFrame=!followSquad&&!sectorMode
+    ?fullFrame:{left:cameraX,top:cameraY,width:cameraWidth,height:cameraHeight};
+  const objectiveEdge=knownObjective?groundObjectiveEdge(tile(knownObjective.x,knownObjective.y),edgeFrame,viewportSize):null;
   const [moveMode, setMoveMode] = useState(false);
   const panKeysRef=useRef({disabled,moveMode});panKeysRef.current={disabled,moveMode};
   useEffect(()=>{
@@ -1606,6 +1612,16 @@ export function GroundSquadSelection({
           </g>;
         })}
         <GroundShotEffects shots={shotPlayback}/>
+        {objectiveEdge&&knownObjective&&!combat&&<g data-testid="ground-objective-edge"
+          data-station={knownObjective.id} pointerEvents="none" aria-hidden="true"
+          transform={`translate(${objectiveEdge.x} ${objectiveEdge.y}) scale(${objectiveEdge.scale})`}>
+          <rect x="-45" y="-19" width="90" height="38" rx="6" fill="#10262e" fillOpacity=".91" stroke="#b69d6c"/>
+          <g transform={`translate(0 -7) rotate(${objectiveEdge.angle})`}>
+            <path d="M-9 -5L8 0 -9 5 -4 0Z" fill="#f3d697" stroke="#fdf0c0" strokeWidth=".7"/>
+          </g>
+          <text y="12" textAnchor="middle" fill="#f3d697" fontSize="10" fontWeight="700"
+            letterSpacing=".4">{knownObjective.id==='relief-point'?'SOCORRO':knownObjective.id==='beam-out'?'EXTRACCIÓN':'OBJETIVO'}</text>
+        </g>}
       </svg>
       {marqueeStyle && <div data-testid="ground-selection-marquee" className="ground-selection-marquee" style={marqueeStyle} />}
       {(combat||salvage)&&!settling&&!animating&&(()=>{

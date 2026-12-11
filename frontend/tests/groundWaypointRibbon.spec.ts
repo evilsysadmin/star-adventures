@@ -1,5 +1,6 @@
 import {expect,test,type Page} from '@playwright/test';
 import {waypointRibbonShift} from '../src/groundWaypointRibbon';
+import {groundObjectiveEdge} from '../src/groundObjectiveEdge';
 
 test('a near-edge waypoint moves its panel inside the camera while the anchor stays fixed',()=>{
  const frame={left:280,width:260};
@@ -80,3 +81,84 @@ for(const width of [360,390,430]){
   await expect(board.locator('[data-cell-id]')).toHaveCount(216);
  });
 }
+
+test('offscreen objective cue points toward the actual target and disappears inside frame',()=>{
+ const frame={left:300,top:100,width:300,height:500},viewport={width:390,height:650};
+ expect(groundObjectiveEdge({x:450,y:350},frame,viewport)).toBeNull();
+ expect(groundObjectiveEdge({x:600,y:600},frame,viewport)).toBeNull();
+ for(const target of [{x:100,y:350},{x:900,y:350},{x:450,y:20},{x:450,y:900},{x:900,y:900}]){
+  const cue=groundObjectiveEdge(target,frame,viewport)!;
+  expect(cue).not.toBeNull();
+  expect(cue.x-45*cue.scale).toBeGreaterThanOrEqual(frame.left);
+  expect(cue.x+45*cue.scale).toBeLessThanOrEqual(frame.left+frame.width);
+  expect(cue.y-19*cue.scale).toBeGreaterThanOrEqual(frame.top);
+  expect(cue.y+19*cue.scale).toBeLessThanOrEqual(frame.top+frame.height);
+  const a=cue.angle*Math.PI/180;
+  const dx=target.x-cue.x,dy=target.y-cue.y;
+  expect(Math.abs(Math.cos(a)*dy-Math.sin(a)*dx)).toBeLessThan(.00001);
+  expect(Math.cos(a)*dx+Math.sin(a)*dy).toBeGreaterThan(0);
+ }
+ expect(groundObjectiveEdge({x:900,y:350},frame,{width:0,height:650})).toBeNull();
+ expect(groundObjectiveEdge({x:NaN,y:350},frame,viewport)).toBeNull();
+ expect(groundObjectiveEdge({x:900,y:350},frame,{width:60,height:60})).toBeNull();
+});
+
+test('discovered offscreen extraction cue is visible and full map removes it without moving crew',async({page})=>{
+ test.setTimeout(150_000);
+ await page.setViewportSize({width:390,height:844});
+ await land(page);
+ const board=page.getByTestId('ground-squad-board');
+ // Use the accepted two-tap order path, not injected camera or fog state.
+ async function move(officer:string,x:number,y:number){
+  const selection=page.getByTestId('ground-select-'+officer);
+  await selection.click();
+  await expect(selection).toHaveAttribute('aria-pressed','true');
+  await page.waitForTimeout(300);
+  const cell=board.locator('polygon[data-cell-id="'+x+','+y+'"]');
+  await cell.click({force:true});
+  await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
+  await cell.click({force:true});
+  const unit=page.getByTestId('ground-unit-'+officer);
+  await expect(unit).toHaveAttribute('data-grid-x',String(x),{timeout:20_000});
+  await expect(unit).toHaveAttribute('data-grid-y',String(y));
+  await expect(unit).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+ }
+ await move('mira',6,5);
+ await page.getByTestId('ground-assist-civilians').click();
+ await expect(page.getByTestId('mission-phase')).toHaveText('RESCATE CONFIRMADO');
+ await expect(page.getByTestId('ground-active-objective')).toHaveAttribute('data-station','beam-out');
+ await move('venn',7,4);
+ await move('venn',9,4);
+ await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+ const cue=page.getByTestId('ground-objective-edge');
+ // If the follow camera still includes the landing pad, use the normal
+ // camera-only pan toward the already explored east side.
+ await page.getByTestId('ground-select-venn').focus();
+ for(let i=0;i<8&&await cue.count()===0;i++){
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(100);
+ }
+ await page.screenshot({path:'test-results/ground-objective-edge-390.png'});
+ await expect(cue).toBeVisible();
+ await expect(cue).toHaveAttribute('data-station','beam-out');
+ await expect(cue).toHaveCSS('pointer-events','none');
+ // Independently verify the real station's SVG anchor is outside the camera.
+ expect(await board.evaluate(node=>{
+  const svg=node as SVGSVGElement,f=svg.viewBox.baseVal;
+  const station=svg.querySelector<SVGGElement>('[data-testid="ground-landmark-beam-out"]');
+  if(!station||station.getAttribute('data-fog')==='unknown')return false;
+  const m=station.transform.baseVal.getItem(0).matrix;
+  return m.e<f.x||m.e>f.x+f.width||m.f<f.y||m.f>f.y+f.height;
+ })).toBe(true);
+ const fog=await board.locator('[data-fog-state="unknown"]').count();
+ const venn=page.getByTestId('ground-unit-venn');
+ const x=await venn.getAttribute('data-grid-x'),y=await venn.getAttribute('data-grid-y');
+ await page.getByTestId('ground-camera-toggle').click();
+ await page.getByTestId('ground-map-sector').selectOption('all');
+ await expect(board).toHaveAttribute('viewBox','-72 0 1280 640');
+ await expect(cue).toHaveCount(0);
+ expect(await board.locator('[data-fog-state="unknown"]').count()).toBe(fog);
+ expect(await venn.getAttribute('data-grid-x')).toBe(x);
+ expect(await venn.getAttribute('data-grid-y')).toBe(y);
+ await page.screenshot({path:'test-results/ground-objective-edge-overview-390.png'});
+});
