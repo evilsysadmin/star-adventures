@@ -1,4 +1,5 @@
 import { requestCaptainTransport } from '../../../src/captainOrders.mjs';
+import { bankOnReturn } from '../shipSalvageSession';
 import type { BridgeCrewRoster } from '../bridge/bridgeInterior';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import world from '../../../content/scenes/meridian.json';
@@ -479,6 +480,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   liveWorldRef.current = liveWorld;
   const [exploration, setExploration] = useState<ViewState>(() => initialState ?? startExploration(liveWorldRef.current));
   const [event, setEvent] = useState<ExplorationEvent | null>(null);
+  const [extractionNotice,setExtractionNotice]=useState('');
   const [showMap, setShowMap] = useState(false);
   // Planetary exploration starts with visible, selectable officers. F5 on a
   // surface checkpoint returns straight to this view; the classic camera
@@ -529,6 +531,16 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     const previousArea = stateRef.current.area;
     const result = applyExploration(liveWorldRef.current, stateRef.current, { type });
     if (!result) return;
+    if(previousArea==='surface'&&result.state.area==='bridge'&&result.event.type==='area-entered'){
+      // The confirmed transport is the sole banking boundary. Persist cargo
+      // before advancing the spatial state or clearing the encounter sidecar.
+      const transfer=bankOnReturn(world,combatRef.current,localStorageOrNull());
+      if(!transfer.ok){
+        setExtractionNotice('No se ha podido guardar el equipo recuperado. El transporte sigue pendiente; reinténtalo.');
+        return;
+      }
+    }
+    setExtractionNotice('');
     if (result.state.area !== previousArea) {
       // Enter surface in squad mode, return to bridge in its native view.
       // This runs only on actual area transitions, never when the player
@@ -962,6 +974,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 {exploration.pending.to === 'surface' && medicalReadiness && medicalReadiness.skill < medicalReadiness.required &&
                   <p className="transport-medical-warning" data-testid="transport-medical-warning">Medicina insuficiente para el rescate: {medicalReadiness.name} tiene {medicalReadiness.skill}/5 y se necesita {medicalReadiness.required}/5. Puedes partir igualmente.</p>}
                 <div className="firstperson-dialog-actions">
+                  {extractionNotice&&<p role="alert" data-testid="transport-salvage-warning">{extractionNotice}</p>}
                   <button type="button" autoFocus data-testid="transport-decline" onClick={() => dispatch('decline')}>Cancelar</button>
                   <button type="button" data-testid="transport-confirm" onClick={() => dispatch('confirm')}>{exploration.pending.to === 'surface' ? 'Desembarcar equipo' : 'Volver al puente'}</button>
                 </div>
