@@ -289,4 +289,41 @@ test('resolved encounter salvage uses exploration positions without AP and survi
   await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
   await expect(page.getByTestId('ground-loot-take-k47:aegis:field-medkit')).toBeEnabled();
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  // Return using the existing canonical transporter journey (the classic
+  // group anchor is unchanged by individual orders). No injected transition.
+  await page.getByTestId('ground-loot-close').click();
+  await page.getByTestId('ground-squad-toggle').click();
+  for(const action of ['forward','forward','right','right','forward','forward','use'])
+    await page.getByTestId('explore-'+action).click();
+  const confirm=page.getByTestId('transport-confirm');
+  await expect(confirm).toHaveText('Volver al puente');
+  // Simulate a real storage quota failure only for the cargo key.
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key==='shadowops.star-adventures.ship-salvage.v1'&&sessionStorage.getItem('fail-cargo')==='yes')
+        throw new DOMException('Test quota failure','QuotaExceededError');
+      original.call(this,key,value);
+    };
+    sessionStorage.setItem('fail-cargo','yes');
+  });
+  await confirm.click();
+  await expect(page.getByTestId('transport-salvage-warning')).toBeVisible();
+  await expect(confirm).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>!!localStorage.getItem('shadowops.star-adventures.ground-combat.v1'))).toBe(true);
+  await page.screenshot({path:'test-results/ground-salvage-transport-retry-'+width+'.png'});
+  await page.evaluate(()=>sessionStorage.removeItem('fail-cargo'));
+  await confirm.click();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.ground-combat.v1'))).toBe(null);
+  const receipts=()=>page.evaluate(()=>{
+    const save=JSON.parse(localStorage.getItem('shadowops.star-adventures.ship-salvage.v1')!);
+    return save.receipts.flatMap((record:{salvage?:{item:string;officer:string}[]})=>
+      (record.salvage??[]).map(({item,officer})=>({item,officer})));
+  });
+  expect(await receipts()).toEqual([{item:'k47:aegis:energy-cell',officer:'venn'}]);
+  await page.reload();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+  expect(await receipts()).toEqual([{item:'k47:aegis:energy-cell',officer:'venn'}]);
+  await page.screenshot({path:'test-results/ground-salvage-return-'+width+'.png'});
 });
