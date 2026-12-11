@@ -1,5 +1,6 @@
 import {expect,test,type Page} from '@playwright/test';
 import {waypointRibbonShift} from '../src/groundWaypointRibbon';
+import {groundObjectiveEdge} from '../src/groundObjectiveEdge';
 
 test('a near-edge waypoint moves its panel inside the camera while the anchor stays fixed',()=>{
  const frame={left:280,width:260};
@@ -80,3 +81,60 @@ for(const width of [360,390,430]){
   await expect(board.locator('[data-cell-id]')).toHaveCount(216);
  });
 }
+
+test('offscreen objective cue points toward the actual target and disappears inside frame',()=>{
+ const frame={left:300,top:100,width:300,height:500},viewport={width:390,height:650};
+ expect(groundObjectiveEdge({x:450,y:350},frame,viewport)).toBeNull();
+ expect(groundObjectiveEdge({x:600,y:600},frame,viewport)).toBeNull();
+ for(const target of [{x:100,y:350},{x:900,y:350},{x:450,y:20},{x:450,y:900},{x:900,y:900}]){
+  const cue=groundObjectiveEdge(target,frame,viewport)!;
+  expect(cue).not.toBeNull();
+  expect(cue.x-45*cue.scale).toBeGreaterThanOrEqual(frame.left);
+  expect(cue.x+45*cue.scale).toBeLessThanOrEqual(frame.left+frame.width);
+  expect(cue.y-19*cue.scale).toBeGreaterThanOrEqual(frame.top);
+  expect(cue.y+19*cue.scale).toBeLessThanOrEqual(frame.top+frame.height);
+  const a=cue.angle*Math.PI/180;
+  const dx=target.x-cue.x,dy=target.y-cue.y;
+  expect(Math.abs(Math.cos(a)*dy-Math.sin(a)*dx)).toBeLessThan(.00001);
+  expect(Math.cos(a)*dx+Math.sin(a)*dy).toBeGreaterThan(0);
+ }
+ expect(groundObjectiveEdge({x:900,y:350},frame,{width:0,height:650})).toBeNull();
+ expect(groundObjectiveEdge({x:NaN,y:350},frame,viewport)).toBeNull();
+ expect(groundObjectiveEdge({x:900,y:350},frame,{width:60,height:60})).toBeNull();
+});
+
+test('full map removes directional cue without changing discovery or squad position',async({page})=>{
+ test.setTimeout(100_000);
+ await page.setViewportSize({width:390,height:850});
+ await land(page);
+ const board=page.getByTestId('ground-squad-board');
+ const fog=await board.locator('[data-fog-state="unknown"]').count();
+ const venn=page.getByTestId('ground-unit-venn');
+ const x=await venn.getAttribute('data-grid-x'),y=await venn.getAttribute('data-grid-y');
+ const check=async()=>{
+  const geometry=await board.evaluate(node=>{
+   const svg=node as SVGSVGElement,f=svg.viewBox.baseVal;
+   const station=svg.querySelector('[data-testid="ground-landmark-relief-point"]');
+   const known=station?.getAttribute('data-fog')!=='unknown';
+   const anchor=station?.getAttribute('transform')?.match(/translate\\(([-.0-9]+) ([-.0-9]+)\\)/);
+   if(!anchor||!known)return false;
+   const x=Number(anchor[1]),y=Number(anchor[2]);
+   return x<f.x||x>f.x+f.width||y<f.y||y>f.y+f.height;
+  });
+  const cue=page.getByTestId('ground-objective-edge');
+  await expect(cue).toHaveCount(geometry?1:0);
+  if(geometry){
+   await expect(cue).toHaveAttribute('data-station','relief-point');
+   await expect(cue).toHaveCSS('pointer-events','none');
+   await page.screenshot({path:'test-results/ground-objective-edge-390.png'});
+  }
+ };
+ await check();
+ await page.getByTestId('ground-camera-toggle').click();
+ await page.getByTestId('ground-map-sector').selectOption('all');
+ await expect(board).toHaveAttribute('viewBox','-72 0 1280 640');
+ await expect(page.getByTestId('ground-objective-edge')).toHaveCount(0);
+ expect(await board.locator('[data-fog-state="unknown"]').count()).toBe(fog);
+ expect(await venn.getAttribute('data-grid-x')).toBe(x);
+ expect(await venn.getAttribute('data-grid-y')).toBe(y);
+});
