@@ -168,7 +168,7 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled: externalDisabled = false,
   hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world,
 }: {
   squad: Officer[];
@@ -199,6 +199,8 @@ export function GroundSquadSelection({
   // The world the saved squad journal replays in (clear after an encounter).
   mapWorld?: unknown;
 }) {
+  const settling=combat?.phase==='victory'||combat?.phase==='truce';
+  const disabled=externalDisabled||settling;
   // During combat the encounter's live contacts are authoritative.
   const liveHostiles=combat?hostiles.filter(hostile=>(hostile.hp??1)>0):hostiles;
   const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+(h.hp??'')).join('|');
@@ -863,6 +865,27 @@ export function GroundSquadSelection({
   const [hover,setHover]=useState<{kind:string;cell:string|null;station:string|null}|null>(null);
   const [planned,setPlanned]=useState<{key:string;kind:string;cell:string|null;station:string|null;
     order:string|null;exact:Point|null}|null>(null);
+  // Leaving the encounter must discard the previous tactical UI intent.
+  // In particular a hover from the last shot is not a new movement order.
+  const outcomeRef=useRef('');
+  const phase=combat?.phase;
+  useLayoutEffect(()=>{
+    if(phase==='victory'||phase==='truce'){
+      outcomeRef.current=phase==='victory'?'Contactos neutralizados.':'Alto el fuego.';
+      setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);
+      setOrderedIds([]);setLastNotice('move');setMoveNotice(outcomeRef.current);
+    }else if(phase){
+      outcomeRef.current='';
+    }
+  },[phase]);
+  useEffect(()=>{
+    if(phase||!outcomeRef.current)return;
+    const message=outcomeRef.current;
+    outcomeRef.current='';
+    setLastNotice('move');setMoveNotice(message);
+    const timer=window.setTimeout(()=>setMoveNotice(previous=>previous===message?'':previous),2600);
+    return ()=>window.clearTimeout(timer);
+  },[phase]);
   // A changed selection or a disabled board drops any planned order.
   const selectionKey=selected.join(',');
   useEffect(()=>{setPlanned(null);},[selectionKey,disabled]);
@@ -1582,7 +1605,7 @@ export function GroundSquadSelection({
         <GroundShotEffects shots={shotPlayback}/>
       </svg>
       {marqueeStyle && <div data-testid="ground-selection-marquee" className="ground-selection-marquee" style={marqueeStyle} />}
-      {(combat||salvage)&&!animating&&(()=>{
+      {(combat||salvage)&&!settling&&!animating&&(()=>{
         const actor=selected.length===1?selected[0]:null;
         const parley=actor&&combat?combat.parley(actor):{ok:false,reason:'select-one'};
         const treat=actor&&combat?combat.treatTarget(actor):null;
@@ -1645,9 +1668,7 @@ export function GroundSquadSelection({
               onClick={()=>{setPlanned(null);combat.command({type:'end-turn'});}}>Fin del turno</button>
           </div>}
           {lootPanel}
-          {(combat.phase==='victory'||combat.phase==='truce')&&<button type="button"
-            data-testid="ground-combat-finish" disabled={disabled} onClick={combat.finish}>Volver a explorar</button>}
-          {combat.phase==='defeat'&&<button type="button"
+           {combat.phase==='defeat'&&<button type="button"
             data-testid="ground-combat-retry" disabled={disabled} onClick={combat.retry}>Reintentar desde el contacto</button>}
         </div>;
       })()}

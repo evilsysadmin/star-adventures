@@ -87,10 +87,16 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','2');
   await expect(page.getByTestId('ground-combat-parley')).toBeEnabled();
   await page.getByTestId('ground-combat-parley').click();
-  await expect(hud).toHaveAttribute('data-phase','truce');
-  await page.screenshot({path:'test-results/ground-combat-truce-'+width+'.png'});
-  await page.getByTestId('ground-combat-finish').click();
+  await expect(page.getByTestId('ground-current-notice')).toContainText('Alto el fuego.');
+  await expect(page.getByTestId('ground-combat-finish')).toHaveCount(0);
+  await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveCount(0,{timeout:10_000});
   await expect(hud).toHaveCount(0);
+  await expect(page.getByTestId('ground-move-preview')).toHaveCount(0);
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','10');
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-y','3');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','11');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','6');
+  await page.screenshot({path:'test-results/ground-combat-truce-'+width+'.png'});
   await expect(aegis).toHaveCount(0);
   // Exploration resumes exactly where the encounter ended, also after F5.
   await page.reload();
@@ -223,19 +229,43 @@ test('resolved encounter salvage uses exploration positions without AP and survi
   await land(page,width,height);
   await order(page,'venn',7,4);
   await order(page,'venn',9,4);
-  // Seed the same valid victory journal already covered by core rules.
-  // Keep the real exploration position history created by the UI above.
+  // Resume a valid nearly-complete encounter. Match the classic position
+  // journal to its contact cells, so the real final shot tests the handoff.
   await page.evaluate(()=>{
+    const key='shadowops.star-adventures.ground-squad.v1';
+    const snapshot=JSON.parse(localStorage.getItem(key)!);
+    snapshot.commands.push({officerId:'venn',x:10,y:4},
+      {officerId:'dorn',x:13,y:8},{officerId:'mira',x:7,y:4});
+    localStorage.setItem(key,JSON.stringify(snapshot));
     localStorage.setItem('shadowops.star-adventures.ground-combat.v1',JSON.stringify({
-      version:1,resolved:'victory',
+      version:1,resolved:null,
       start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],
       journal:[{type:'fire',officer:'dorn',hostile:'veil'},
-        {type:'fire',officer:'venn',hostile:'aegis'},{type:'fire',officer:'venn',hostile:'aegis'}],
+        {type:'fire',officer:'venn',hostile:'aegis'}],
     }));
   });
   await page.reload();
-  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','9',{timeout:25_000});
+  await expect(page.getByTestId('ground-combat-hud')).toHaveAttribute('data-phase','squad',{timeout:25_000});
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','10');
+  await page.getByTestId('ground-select-venn').click();
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis');
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-shot-effect')).toHaveAttribute('data-lethal','true');
+  await expect(page.getByTestId('ground-combat-finish')).toHaveCount(0);
+  // One viewport also exercises F5 during the terminal animation.
+  if(width===390)await page.reload();
+  await expect(page.getByTestId('ground-combat-officer-venn')).toHaveCount(0,{timeout:15_000});
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0);
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','10',{timeout:25_000});
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','4');
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','13');
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-y','8');
+  await expect(page.getByTestId('ground-unit-mira')).toHaveAttribute('data-grid-x','7');
+  await expect(page.getByTestId('ground-unit-mira')).toHaveAttribute('data-grid-y','4');
+  await expect(page.getByTestId('ground-move-preview')).toHaveCount(0);
+  await page.screenshot({path:'test-results/ground-auto-explore-'+width+'.png'});
   await page.getByTestId('ground-select-venn').click();
   await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
   const approach=page.getByTestId('ground-loot-approach-aegis');

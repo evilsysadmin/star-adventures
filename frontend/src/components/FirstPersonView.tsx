@@ -14,6 +14,7 @@ import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
   describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
 } from '../groundCombatSession';
+import { SHOT_DURATION_MS } from '../isoFirePlayback';
 import { resolvedLootPreview, appendResolvedSalvage } from '../../../src/groundResolvedSalvage.mjs';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
@@ -820,6 +821,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     retry: () => { if (combat.phase === 'defeat') commitCombat([]); },
     finish: () => {
       if (combat.phase !== 'victory' && combat.phase !== 'truce') return;
+      if(combatRef.current!==combatRecord||combatRef.current.resolved)return;
       const resolved: CombatRecord = {...combatRecord, resolved: combat.phase};
       const live = explorationWorld(world, resolved);
       // The squad stays exactly where the fight left it: the encounter's
@@ -843,6 +845,19 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       }
     },
   } : null;
+  // Victory is a presentation transition, not another player decision.
+  // Wait for the accepted final shot's shared timeline (plus a short
+  // readability margin), then commit the same canonical finish exactly once.
+  // This also resolves an interrupted terminal journal after F5, and works
+  // when the player has switched away from the elevated board.
+  const finishCombatRef=useRef(combatView?.finish);
+  finishCombatRef.current=combatView?.finish;
+  const settling=combat?.phase==='victory'||combat?.phase==='truce';
+  useEffect(()=>{
+    if(!settling||paused||!combatRecord||combatRecord.resolved||exploration.area!=='surface')return;
+    const timer=window.setTimeout(()=>finishCombatRef.current?.(),SHOT_DURATION_MS+250);
+    return ()=>window.clearTimeout(timer);
+  },[settling,paused,combatRecord,exploration.area]);
   // Only the canonical classic route journal proves current integer cells.
   // Continuous beta mode may display recovered gear but cannot pick up from
   // a stale classic position. Both modes use the same encounter record.
