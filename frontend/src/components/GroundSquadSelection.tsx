@@ -170,7 +170,7 @@ const STATIC_GROUND_TILES=<>
 
 export function GroundSquadSelection({
   squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled: externalDisabled = false,
-  hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world,
+  hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
   position: { x: number; y: number };
@@ -197,6 +197,7 @@ export function GroundSquadSelection({
   fallenContacts?: readonly SurfaceHostile[];
   combat?: GroundCombatView|null;
   salvage?: GroundSalvageView|null;
+  missionTargetId?: string|null;
   // The world the saved squad journal replays in (clear after an encounter).
   mapWorld?: unknown;
 }) {
@@ -1338,6 +1339,7 @@ export function GroundSquadSelection({
             uses the canonical explored/visible sets to hide unknown targets
             and dim remembered ones; only its paint order changes. */}
         <GroundColonyStations explored={displayedFog.explored} visible={displayedFog.visible}
+          objectiveId={missionTargetId}
           labelFrame={focused?{left:cameraX,width:cameraWidth}:undefined}
           verticalFrame={!compact&&followSquad
             ? {top:cameraY,height:cameraHeight}:undefined} />

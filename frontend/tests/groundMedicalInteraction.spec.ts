@@ -53,6 +53,12 @@ for(const width of [390,1280]){
     await page.getByTestId('ground-select-dorn').click();
     await moveOnGround(page,5,4);
     await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','5');
+    const active=page.getByTestId('ground-active-objective');
+    await expect(active).toHaveAttribute('data-station','relief-point');
+    await expect(active).toHaveCSS('pointer-events','none');
+    await expect(page.getByTestId('ground-waypoint-label-relief-point')).toHaveAttribute('data-active-objective','true');
+    await expect(page.getByTestId('ground-waypoint-label-beam-out')).not.toHaveAttribute('data-active-objective','true');
+    await page.screenshot({path:'test-results/ground-active-rescue-'+width+'.png'});
     await expect(assist).toBeEnabled();
     await assist.click();
     await expect(page.getByTestId('ground-medical-status')).toContainText('Kael Dorn, medicina 1/5');
@@ -69,6 +75,10 @@ for(const width of [390,1280]){
     await assist.click();
     await expect(page.getByTestId('ground-medical-status')).toContainText('Evacuación completada por Isa Mira');
     await expect(page.getByTestId('mission-phase')).toContainText('RESCATE CONFIRMADO');
+    await expect(active).toHaveAttribute('data-station','beam-out');
+    await expect(page.getByTestId('ground-waypoint-label-relief-point')).not.toHaveAttribute('data-active-objective','true');
+    await expect(page.getByTestId('ground-waypoint-label-beam-out')).toHaveAttribute('data-active-objective','true');
+    await page.screenshot({path:'test-results/ground-active-extraction-'+width+'.png'});
     await expect(page.getByTestId('explore-heading')).toContainText('4:5');
     await expect.poll(()=>page.evaluate(()=>JSON.parse(
       localStorage.getItem('shadowops.star-adventures.outpost-orders.v1') || '{}').actions?.length)).toBe(2);
@@ -80,6 +90,7 @@ for(const width of [390,1280]){
     await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','5');
     await expect(page.getByTestId('ground-unit-mira')).toHaveAttribute('data-grid-x','6');
     await expect(page.getByTestId('mission-phase')).toContainText('RESCATE CONFIRMADO');
+    await expect(active).toHaveAttribute('data-station','beam-out');
     await expect(page.getByTestId('explore-heading')).toContainText('4:5');
     await page.getByTestId('ground-select-mira').click();
     await expect(assist).toBeEnabled();

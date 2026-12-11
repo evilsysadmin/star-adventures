@@ -30,10 +30,12 @@ test('authored art is loaded once and survives walk-driven court rebuilds',async
  // Record every art state / scene build the court shows from landing on.
  await court.evaluate(node=>{
   const w=window as unknown as {__marks:Mark[]};w.__marks=[];
-  new MutationObserver(()=>w.__marks.push({t:Date.now(),
+  const sample=()=>w.__marks.push({t:Date.now(),
     state:node.getAttribute('data-authored-art-state')??'',
     ready:node.getAttribute('data-authored-art-ready')??'',
-    builds:Number(node.getAttribute('data-scene-builds'))}))
+    builds:Number(node.getAttribute('data-scene-builds'))});
+  sample();
+  new MutationObserver(sample)
    .observe(node,{attributes:true,attributeFilter:
      ['data-authored-art-state','data-authored-art-ready','data-scene-builds']});
  });
@@ -44,6 +46,13 @@ test('authored art is loaded once and survives walk-driven court rebuilds',async
   await expect(venn).toHaveAttribute('data-grid-x',String(x),{timeout:30_000});
   await expect(venn).toHaveAttribute('data-grid-y',String(y),{timeout:30_000});
   await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+  // As soon as this route discovers the full authored footprint, finish
+  // loading it before issuing more moves. A slow GLB parse must not move
+  // the readiness baseline past all the real scene rebuilds in this test.
+  if(await court.getAttribute('data-authored-art-state')==='loading'){
+   await expect(court).toHaveAttribute('data-authored-art-state','ready',{timeout:20_000});
+   await expect(court).toHaveAttribute('data-authored-art-ready','south-industrial-shell');
+  }
  }
  await page.waitForTimeout(800);
  const marks=await page.evaluate(()=>(window as unknown as {__marks:Mark[]}).__marks);
