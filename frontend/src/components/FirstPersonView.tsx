@@ -6,7 +6,7 @@ import world from '../../../content/scenes/meridian.json';
 import { startExploration, applyExploration, faceTile } from '../../../src/spatial.mjs';
 import { BridgeScene } from './BridgeScene';
 import { BridgeInteriorView } from './BridgeInteriorView';
-import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type SurfaceHostile } from './GroundSquadSelection';
+import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type SurfaceHostile } from './GroundSquadSelection';
 import {
   groundContacts, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
@@ -15,6 +15,8 @@ import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
   describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
 } from '../groundCombatSession';
+import { SHOT_DURATION_MS } from '../isoFirePlayback';
+import { resolvedLootPreview, appendResolvedSalvage } from '../../../src/groundResolvedSalvage.mjs';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
 import { useGroundRealtime } from '../hooks/useGroundRealtime';
@@ -532,8 +534,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     const result = applyExploration(liveWorldRef.current, stateRef.current, { type });
     if (!result) return;
     if(previousArea==='surface'&&result.state.area==='bridge'&&result.event.type==='area-entered'){
-      // The confirmed transport is the sole banking boundary. Persist cargo
-      // before advancing the spatial state or clearing the encounter sidecar.
+      // Bank cargo before advancing the spatial state or clearing the encounter.
       const transfer=bankOnReturn(world,combatRef.current,localStorageOrNull());
       if(!transfer.ok){
         setExtractionNotice('No se ha podido guardar el equipo recuperado. El transporte sigue pendiente; reinténtalo.');
@@ -831,6 +832,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     retry: () => { if (combat.phase === 'defeat') commitCombat([]); },
     finish: () => {
       if (combat.phase !== 'victory' && combat.phase !== 'truce') return;
+      if(combatRef.current!==combatRecord||combatRef.current.resolved)return;
       const resolved: CombatRecord = {...combatRecord, resolved: combat.phase};
       const live = explorationWorld(world, resolved);
       // The squad stays exactly where the fight left it: the encounter's
@@ -854,6 +856,43 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       }
     },
   } : null;
+  // Victory is a presentation transition, not another player decision.
+  // Wait for the accepted final shot's shared timeline (plus a short
+  // readability margin), then commit the same canonical finish exactly once.
+  // This also resolves an interrupted terminal journal after F5, and works
+  // when the player has switched away from the elevated board.
+  const finishCombatRef=useRef(combatView?.finish);
+  finishCombatRef.current=combatView?.finish;
+  const settling=combat?.phase==='victory'||combat?.phase==='truce';
+  useEffect(()=>{
+    if(!settling||paused||!combatRecord||combatRecord.resolved||exploration.area!=='surface')return;
+    const timer=window.setTimeout(()=>finishCombatRef.current?.(),SHOT_DURATION_MS+250);
+    return ()=>window.clearTimeout(timer);
+  },[settling,paused,combatRecord,exploration.area]);
+  // Only the canonical classic route journal proves current integer cells.
+  // Continuous beta mode may display recovered gear but cannot pick up from
+  // a stale classic position. Both modes use the same encounter record.
+  const salvageView: GroundSalvageView|null = combatRecord?.resolved&&replayedCombat&&groundSnapshot ? {
+    officers:replayedCombat.officers,
+    loot:(officerId,hostileId)=>{
+      if(realtime.state)return {ok:false,reason:'realtime-unavailable',items:[]};
+      try{return resolvedLootPreview(world,combatRecord,groundSnapshot,officerId,hostileId);}
+      catch{return {ok:false,reason:'invalid-position',items:[]};}
+    },
+    recovered:officerId=>groundRecoveredEquipment(replayedCombat,officerId),
+    take:(officerId,hostileId,item)=>{
+      const record=combatRef.current,snapshot=groundRef.current;
+      if(paused||realtime.state||!showSquad||wideTrial||stateRef.current.area!=='surface'||
+        stateRef.current.pending||!record?.resolved||!snapshot||
+        !matchesGroundAnchor(snapshot,stateRef.current,squadIds))return false;
+      try{
+        const next=appendResolvedSalvage(world,record,snapshot,officerId,hostileId,item) as CombatRecord;
+        // A failed storage write must not acknowledge a persistent pickup.
+        if(!saveGroundCombat(next,localStorageOrNull()))return false;
+        combatRef.current=next;setCombatRecord(next);return true;
+      }catch{return false;}
+    },
+  }:null;
   const surfaceHostiles = (combat ? combat.hostiles
     : (liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? []) as SurfaceHostile[];
   return (
@@ -887,7 +926,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onMove={combat?combatMoveOrder:realtime.state?realtime.order:moveSelected}
                 previewMove={combat?combatPreview:realtime.state?realtime.preview:previewSelected}
                 reachableMove={combat?combatReach:realtime.state?undefined:reachableSelected}
-                hostiles={surfaceHostiles} fallenContacts={fallenContacts} combat={combatView} mapWorld={liveWorld}
+                hostiles={surfaceHostiles} fallenContacts={fallenContacts} combat={combatView} salvage={salvageView} mapWorld={liveWorld}
                 realtime={!combat&&!!realtime.state} realtimeFog={combat?null:realtime.vision}
                 realtimeMovingIds={realtime.state?.motion.officers
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}
@@ -973,8 +1012,8 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                   : <p>El equipo regresará al puente de la Meridian.</p>}
                 {exploration.pending.to === 'surface' && medicalReadiness && medicalReadiness.skill < medicalReadiness.required &&
                   <p className="transport-medical-warning" data-testid="transport-medical-warning">Medicina insuficiente para el rescate: {medicalReadiness.name} tiene {medicalReadiness.skill}/5 y se necesita {medicalReadiness.required}/5. Puedes partir igualmente.</p>}
+                {extractionNotice&&<p role="alert" data-testid="transport-salvage-warning">{extractionNotice}</p>}
                 <div className="firstperson-dialog-actions">
-                  {extractionNotice&&<p role="alert" data-testid="transport-salvage-warning">{extractionNotice}</p>}
                   <button type="button" autoFocus data-testid="transport-decline" onClick={() => dispatch('decline')}>Cancelar</button>
                   <button type="button" data-testid="transport-confirm" onClick={() => dispatch('confirm')}>{exploration.pending.to === 'surface' ? 'Desembarcar equipo' : 'Volver al puente'}</button>
                 </div>

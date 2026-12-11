@@ -87,10 +87,16 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','2');
   await expect(page.getByTestId('ground-combat-parley')).toBeEnabled();
   await page.getByTestId('ground-combat-parley').click();
-  await expect(hud).toHaveAttribute('data-phase','truce');
-  await page.screenshot({path:'test-results/ground-combat-truce-'+width+'.png'});
-  await page.getByTestId('ground-combat-finish').click();
+  await expect(page.getByTestId('ground-current-notice')).toContainText('Alto el fuego.');
+  await expect(page.getByTestId('ground-combat-finish')).toHaveCount(0);
+  await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveCount(0,{timeout:10_000});
   await expect(hud).toHaveCount(0);
+  await expect(page.getByTestId('ground-move-preview')).toHaveCount(0);
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','10');
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-y','3');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','11');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','6');
+  await page.screenshot({path:'test-results/ground-combat-truce-'+width+'.png'});
   await expect(aegis).toHaveCount(0);
   // Exploration resumes exactly where the encounter ended, also after F5.
   await page.reload();
@@ -215,4 +221,109 @@ test('nearby officer searches a real body and keeps unique recovered gear at '+w
   await expect(page.getByTestId('ground-loot-take-k47:aegis:field-medkit')).toBeDisabled();
   await page.getByTestId('ground-loot-close').click();
   await expect(panel).toHaveCount(0);
+});
+
+for(const [width,height] of [[1280,850],[390,844]] as const)
+test('resolved encounter salvage uses exploration positions without AP and survives F5 at '+width,async({page})=>{
+  test.setTimeout(180_000);
+  await land(page,width,height);
+  await order(page,'venn',7,4);
+  await order(page,'venn',9,4);
+  // Resume a valid nearly-complete encounter. Match the classic position
+  // journal to its contact cells, so the real final shot tests the handoff.
+  await page.evaluate(()=>{
+    const key='shadowops.star-adventures.ground-squad.v1';
+    const snapshot=JSON.parse(localStorage.getItem(key)!);
+    snapshot.commands.push({officerId:'venn',x:10,y:4},
+      {officerId:'dorn',x:13,y:8},{officerId:'mira',x:7,y:4});
+    localStorage.setItem(key,JSON.stringify(snapshot));
+    localStorage.setItem('shadowops.star-adventures.ground-combat.v1',JSON.stringify({
+      version:1,resolved:null,
+      start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],
+      journal:[{type:'fire',officer:'dorn',hostile:'veil'},
+        {type:'fire',officer:'venn',hostile:'aegis'}],
+    }));
+  });
+  await page.reload();
+  await expect(page.getByTestId('ground-combat-hud')).toHaveAttribute('data-phase','squad',{timeout:25_000});
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','10');
+  await page.getByTestId('ground-select-venn').click();
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis');
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-shot-effect')).toHaveAttribute('data-lethal','true');
+  await expect(page.getByTestId('ground-combat-finish')).toHaveCount(0);
+  // One viewport also exercises F5 during the terminal animation.
+  if(width===390)await page.reload();
+  await expect(page.getByTestId('ground-combat-officer-venn')).toHaveCount(0,{timeout:15_000});
+  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0);
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','10',{timeout:25_000});
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','4');
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','13');
+  await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-y','8');
+  await expect(page.getByTestId('ground-unit-mira')).toHaveAttribute('data-grid-x','7');
+  await expect(page.getByTestId('ground-unit-mira')).toHaveAttribute('data-grid-y','4');
+  await expect(page.getByTestId('ground-move-preview')).toHaveCount(0);
+  await page.screenshot({path:'test-results/ground-auto-explore-'+width+'.png'});
+  await page.getByTestId('ground-select-venn').click();
+  await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
+  const approach=page.getByTestId('ground-loot-approach-aegis');
+  await expect(approach).toBeVisible();
+  await expect(approach).not.toContainText('PA');
+  await approach.click();
+  const open=page.getByTestId('ground-loot-open-aegis');
+  await expect(open).toBeVisible({timeout:20_000});
+  await open.click();
+  const item=page.getByTestId('ground-loot-take-k47:aegis:energy-cell');
+  await expect(item).toHaveText('Recoger');
+  await page.screenshot({path:'test-results/ground-resolved-loot-'+width+'.png'});
+  await item.click();
+  await expect(item).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
+  await page.reload();
+  await expect(page.getByTestId('ground-fallen-contact-aegis')).toHaveCount(1,{timeout:25_000});
+  await page.getByTestId('ground-select-venn').click();
+  await open.click();
+  await expect(item).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
+  await expect(page.getByTestId('ground-loot-take-k47:aegis:field-medkit')).toBeEnabled();
+  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  // Return using the existing canonical transporter journey (the classic
+  // group anchor is unchanged by individual orders). No injected transition.
+  await page.getByTestId('ground-loot-close').click();
+  await page.getByTestId('ground-squad-toggle').click();
+  for(const action of ['forward','forward','right','right','forward','forward','use'])
+    await page.getByTestId('explore-'+action).click();
+  const confirm=page.getByTestId('transport-confirm');
+  await expect(confirm).toHaveText('Volver al puente');
+  // Simulate a real storage quota failure only for the cargo key.
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key==='shadowops.star-adventures.ship-salvage.v1'&&sessionStorage.getItem('fail-cargo')==='yes')
+        throw new DOMException('Test quota failure','QuotaExceededError');
+      original.call(this,key,value);
+    };
+    sessionStorage.setItem('fail-cargo','yes');
+  });
+  await confirm.click();
+  await expect(page.getByTestId('transport-salvage-warning')).toBeVisible();
+  await expect(confirm).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>!!localStorage.getItem('shadowops.star-adventures.ground-combat.v1'))).toBe(true);
+  await page.screenshot({path:'test-results/ground-salvage-transport-retry-'+width+'.png'});
+  await page.evaluate(()=>sessionStorage.removeItem('fail-cargo'));
+  await confirm.click();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.ground-combat.v1'))).toBe(null);
+  const receipts=()=>page.evaluate(()=>{
+    const save=JSON.parse(localStorage.getItem('shadowops.star-adventures.ship-salvage.v1')!);
+    return save.receipts.flatMap((record:{salvage?:{item:string;officer:string}[]})=>
+      (record.salvage??[]).map(({item,officer})=>({item,officer})));
+  });
+  expect(await receipts()).toEqual([{item:'k47:aegis:energy-cell',officer:'venn'}]);
+  await page.reload();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+  expect(await receipts()).toEqual([{item:'k47:aegis:energy-cell',officer:'venn'}]);
+  await page.screenshot({path:'test-results/ground-salvage-return-'+width+'.png'});
 });

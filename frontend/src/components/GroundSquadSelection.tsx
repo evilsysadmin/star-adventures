@@ -84,6 +84,12 @@ export type GroundCombatCommand =
   | {type:'treat';officer:string;target:string}
   | {type:'end-turn'}
   | {type:'loot';officer:string;hostile:string;item:string};
+export type GroundSalvageView = {
+  officers:readonly {id:string;hp:number}[];
+  loot:(officerId:string,hostileId:string)=>{ok:boolean;reason?:string;items:readonly GroundLootItem[]};
+  recovered:(officerId:string)=>readonly GroundLootItem[];
+  take:(officerId:string,hostileId:string,item:string)=>boolean;
+};
 export type GroundCombatView = {
   phase:'squad'|'victory'|'truce'|'defeat'; round:number;
   officers: readonly {id:string;hp:number;ap:number}[];
@@ -162,8 +168,8 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled = false,
-  hostiles=surfaceHostiles, fallenContacts=[], combat=null, mapWorld=world,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled: externalDisabled = false,
+  hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world,
 }: {
   squad: Officer[];
   position: { x: number; y: number };
@@ -189,9 +195,12 @@ export function GroundSquadSelection({
   hostiles?: readonly SurfaceHostile[];
   fallenContacts?: readonly SurfaceHostile[];
   combat?: GroundCombatView|null;
+  salvage?: GroundSalvageView|null;
   // The world the saved squad journal replays in (clear after an encounter).
   mapWorld?: unknown;
 }) {
+  const settling=combat?.phase==='victory'||combat?.phase==='truce';
+  const disabled=externalDisabled||settling;
   // During combat the encounter's live contacts are authoritative.
   const liveHostiles=combat?hostiles.filter(hostile=>(hostile.hp??1)>0):hostiles;
   const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+(h.hp??'')).join('|');
@@ -856,6 +865,27 @@ export function GroundSquadSelection({
   const [hover,setHover]=useState<{kind:string;cell:string|null;station:string|null}|null>(null);
   const [planned,setPlanned]=useState<{key:string;kind:string;cell:string|null;station:string|null;
     order:string|null;exact:Point|null}|null>(null);
+  // Leaving the encounter must discard the previous tactical UI intent.
+  // In particular a hover from the last shot is not a new movement order.
+  const outcomeRef=useRef('');
+  const phase=combat?.phase;
+  useLayoutEffect(()=>{
+    if(phase==='victory'||phase==='truce'){
+      outcomeRef.current=phase==='victory'?'Contactos neutralizados.':'Alto el fuego.';
+      setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);
+      setOrderedIds([]);setLastNotice('move');setMoveNotice(outcomeRef.current);
+    }else if(phase){
+      outcomeRef.current='';
+    }
+  },[phase]);
+  useEffect(()=>{
+    if(phase||!outcomeRef.current)return;
+    const message=outcomeRef.current;
+    outcomeRef.current='';
+    setLastNotice('move');setMoveNotice(message);
+    const timer=window.setTimeout(()=>setMoveNotice(previous=>previous===message?'':previous),2600);
+    return ()=>window.clearTimeout(timer);
+  },[phase]);
   // A changed selection or a disabled board drops any planned order.
   const selectionKey=selected.join(',');
   useEffect(()=>{setPlanned(null);},[selectionKey,disabled]);
@@ -1575,21 +1605,22 @@ export function GroundSquadSelection({
         <GroundShotEffects shots={shotPlayback}/>
       </svg>
       {marqueeStyle && <div data-testid="ground-selection-marquee" className="ground-selection-marquee" style={marqueeStyle} />}
-      {combat&&!animating&&(()=>{
+      {(combat||salvage)&&!settling&&!animating&&(()=>{
         const actor=selected.length===1?selected[0]:null;
-        const parley=actor?combat.parley(actor):{ok:false,reason:'select-one'};
-        const treat=actor?combat.treatTarget(actor):null;
+        const parley=actor&&combat?combat.parley(actor):{ok:false,reason:'select-one'};
+        const treat=actor&&combat?combat.treatTarget(actor):null;
+        const lootView=combat?.phase==='squad'?combat:!combat?salvage:null;
         // A visible body can be approached with a real, explicit move order.
         // Especially useful on portrait screens where its cell may be clipped.
-        const lootContacts=actor&&combat.phase==='squad'?fallenContacts.filter(contact=>
+        const lootContacts=actor&&lootView?fallenContacts.filter(contact=>
           displayedFog.visible.has(contact.x+','+contact.y)&&
           !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id)):[];
-        const lootSources=actor?lootContacts.flatMap(contact=>{
-          const preview=combat.loot(actor,contact.id);
+        const lootSources=actor&&lootView?lootContacts.flatMap(contact=>{
+          const preview=lootView.loot(actor,contact.id);
           return preview.ok?[{id:contact.id,label:contact.label,items:preview.items}]:[];
         }):[];
-        const lootApproaches=actor&&previewMove&&!disabled?lootContacts.flatMap(contact=>{
-          if(combat.loot(actor,contact.id).reason!=='too-far')return [];
+        const lootApproaches=actor&&lootView&&previewMove&&!disabled?lootContacts.flatMap(contact=>{
+          if(lootView.loot(actor,contact.id).reason!=='too-far')return [];
           // Prefer the shortest reachable adjacent cell, keeping the body
           // itself free for other officers. Stable ordering breaks ties.
           const adjacent=[{x:contact.x-1,y:contact.y},{x:contact.x+1,y:contact.y},
@@ -1602,6 +1633,20 @@ export function GroundSquadSelection({
           const destination=routes[0]?.point;
           return destination?[{id:contact.id,label:contact.label,cell:destination.x+','+destination.y}]:[];
         }):[];
+        const lootPanel=actor&&lootView&&lootView.officers.some(o=>o.id===actor&&o.hp>0)
+          ? <GroundLootPanel key={actor+(combat?'-combat':'-explore')} officer={actor} officerName={officerName(actor)}
+              sources={lootSources} approaches={lootApproaches} inCombat={!!combat}
+              onApproach={cell=>{setPlanned(null);setHover(null);requestMove(cell);}}
+              recovered={lootView.recovered(actor)}
+              disabled={disabled||(!!combat&&!combat.officers.some(o=>o.id===actor&&o.ap>0))}
+              onTake={(hostile,item)=>combat?combat.command({type:'loot',officer:actor,hostile,item})
+                :salvage?.take(actor,hostile,item)??false}/>:null;
+        if(!combat){
+          if(!actor||!lootView||!lootPanel||
+            (!lootSources.length&&!lootApproaches.length&&!lootView.recovered(actor).length))return null;
+          return <div className="ground-combat-hud ground-resolved-loot-hud" data-testid="ground-resolved-loot-hud"
+            role="region" aria-label="Equipo recuperable">{lootPanel}</div>;
+        }
         const title=combat.phase==='squad'?'COMBATE · RONDA '+combat.round
           :combat.phase==='victory'?'CONTACTOS NEUTRALIZADOS'
           :combat.phase==='truce'?'ALTO EL FUEGO':'EQUIPO ABATIDO';
@@ -1622,16 +1667,8 @@ export function GroundSquadSelection({
             <button type="button" data-testid="ground-combat-end-turn" disabled={disabled}
               onClick={()=>{setPlanned(null);combat.command({type:'end-turn'});}}>Fin del turno</button>
           </div>}
-          {combat.phase==='squad'&&actor&&combat.officers.some(o=>o.id===actor&&o.hp>0)&&
-            <GroundLootPanel key={actor} officer={actor} officerName={officerName(actor)}
-              sources={lootSources} approaches={lootApproaches}
-              onApproach={cell=>{setPlanned(null);setHover(null);requestMove(cell);}}
-              recovered={combat.recovered(actor)}
-              disabled={disabled||!combat.officers.some(o=>o.id===actor&&o.ap>0)}
-              onTake={(hostile,item)=>combat.command({type:'loot',officer:actor,hostile,item})}/>}
-          {(combat.phase==='victory'||combat.phase==='truce')&&<button type="button"
-            data-testid="ground-combat-finish" disabled={disabled} onClick={combat.finish}>Volver a explorar</button>}
-          {combat.phase==='defeat'&&<button type="button"
+          {lootPanel}
+           {combat.phase==='defeat'&&<button type="button"
             data-testid="ground-combat-retry" disabled={disabled} onClick={combat.retry}>Reintentar desde el contacto</button>}
         </div>;
       })()}

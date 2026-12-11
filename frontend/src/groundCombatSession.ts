@@ -6,6 +6,9 @@ import {
   replayGroundCombat, groundWorldAfterCombat, GROUND_COMBAT_RULES,
 } from '../../src/groundCombat.mjs';
 
+import { replayResolvedSalvage } from '../../src/groundResolvedSalvage.mjs';
+import type { GroundSnapshot } from './groundSquadSession';
+
 export const GROUND_COMBAT_KEY = 'shadowops.star-adventures.ground-combat.v1';
 export type CombatCell = {id: string; x: number; y: number};
 export type CombatCommand =
@@ -20,6 +23,7 @@ export type CombatRecord = {
   start: CombatCell[];
   journal: CombatCommand[];
   resolved: null | 'victory' | 'truce';
+  salvage?: Array<{officer:string;hostile:string;item:string;snapshot:GroundSnapshot}>;
 };
 export type CombatOfficer = {id: string; x: number; y: number; hp: number; ap: number};
 export type CombatHostile = {id: string; label: string; x: number; y: number; heading: string; hp: number};
@@ -37,6 +41,8 @@ export const COMBAT_RULES = GROUND_COMBAT_RULES as {
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 
 export function combatState(world: unknown, record: CombatRecord): CombatState {
+  if(record.resolved) return replayResolvedSalvage(world,record) as CombatState;
+  if(Object.hasOwn(record,'salvage')) throw new RangeError('Unresolved salvage journal');
   return replayGroundCombat(world, record.start, record.journal) as CombatState;
 }
 
@@ -56,8 +62,10 @@ export function loadGroundCombat(world: unknown, storage: Store): CombatRecord |
   }
 }
 
-export function saveGroundCombat(record: CombatRecord, storage: Store): void {
-  try { storage?.setItem(GROUND_COMBAT_KEY, JSON.stringify(record)); } catch { /* storage blocked */ }
+export function saveGroundCombat(record: CombatRecord, storage: Store): boolean {
+  if(!storage)return false;
+  try { storage.setItem(GROUND_COMBAT_KEY, JSON.stringify(record)); return true; }
+  catch { return false; }
 }
 
 export function clearGroundCombat(storage: Store): void {
