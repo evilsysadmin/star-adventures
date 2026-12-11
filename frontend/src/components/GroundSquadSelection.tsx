@@ -43,7 +43,7 @@ type Point = { x: number; y: number };
 type GroundMoveResult = boolean | { moved: boolean; walks: Array<{officerId: string; path: Point[]}> };
 type WalkSession = {officerId:string; path:Point[]; started:number};
 type WalkPose = {officerId:string; x:number; y:number; gridX:number; gridY:number; frame:number; side:IsoSpriteSide|null};
-type Gesture = { pointerId: number; start: Point; target: string | null; tile: string | null; additive: boolean; dragged: boolean };
+type Gesture = { startedAt:number; pointerId: number; start: Point; target: string | null; tile: string | null; additive: boolean; dragged: boolean };
 // Stable roster-slot signatures (never painter order or selection order).
 // Distinct dash patterns supplement color; reuse the existing crew border.
 const routeSignatures=[
@@ -841,6 +841,7 @@ export function GroundSquadSelection({
     const target = (event.target as Element).closest('[data-officer-id]')?.getAttribute('data-officer-id') ?? null;
     const tileTarget = pickGroundCell(event.clientX, event.clientY);
     gesture.current = {
+      startedAt:performance.now(),
       pointerId: event.pointerId,
       start: { x: event.clientX, y: event.clientY },
       target,
@@ -855,17 +856,23 @@ export function GroundSquadSelection({
   // Station art is tall, so its own base cell is often hidden behind it:
   // its wayfinding plaque is the natural target for that station. Only
   // discovered stations count; unknown cells disclose nothing.
-  const contextActionAt=(tileId:string|null,point:Point,onOfficer:boolean)=>{
+  const knownStationAt=(tileId:string|null,point:Point,onOfficer:boolean)=>{
+    if(onOfficer)return null;
     const knownObjects=scene.objects.filter(object=>
       displayedFog.explored.has(object.x+','+object.y));
-    const plaqueHit=onOfficer?null:knownObjects.find(object=>{
+    const plaqueHit=knownObjects.find(object=>{
       const face=svg.current?.querySelector('[data-testid="ground-waypoint-metal-face-'+object.id+'"]');
       if(!face)return false;
       const r=face.getBoundingClientRect();
       return r.width>0&&point.x>=r.left&&point.x<=r.right&&point.y>=r.top&&point.y<=r.bottom;
     });
+    return plaqueHit??knownObjects.find(object=>object.x+','+object.y===tileId)??null;
+  };
+  const contextActionAt=(tileId:string|null,point:Point,onOfficer:boolean)=>{
+    const knownObjects=scene.objects.filter(object=>displayedFog.explored.has(object.x+','+object.y));
+    const object=knownStationAt(tileId,point,onOfficer);
     return groundContextAction({
-      cell:plaqueHit?plaqueHit.x+','+plaqueHit.y:tileId,onOfficer,
+      cell:object?object.x+','+object.y:tileId,onOfficer,
       selectedCount:selected.length,
       officer:selectedUnit?{x:selectedUnit.gridX,y:selectedUnit.gridY}:null,
       objects:knownObjects,blocked,width:scene.width,height:scene.height});
@@ -873,6 +880,42 @@ export function GroundSquadSelection({
   const [hover,setHover]=useState<{kind:string;cell:string|null;station:string|null}|null>(null);
   const [planned,setPlanned]=useState<{key:string;kind:string;cell:string|null;station:string|null;
     order:string|null;exact:Point|null}|null>(null);
+  // Context disclosure is UI-only; the existing station order still owns
+  // proximity, the actual officer, skill checks and the mission journal.
+  const [contextStationId,setContextStationId]=useState<string|null>(null);
+  const stationActions={
+    probe:{order:'inspect-probe',action:'Investigar sonda',discipline:'science',label:'Ciencia'},
+    'relief-point':{order:'assist-civilians',action:'Atender civiles',discipline:'medicine',label:'Medicina'},
+    'perimeter-uplink':{order:'perimeter-contact',action:'Establecer contacto',discipline:'diplomacy',label:'Diplomacia'},
+  } as const;
+  const stationAction=(id:string|null)=>id&&Object.hasOwn(stationActions,id)
+    ?stationActions[id as keyof typeof stationActions]:null;
+  const contextStation=scene.objects.find(o=>o.id===contextStationId&&displayedFog.explored.has(o.x+','+o.y));
+  const stationDetails=stationAction(contextStationId);
+  const recommended=stationDetails?[...squad].sort((a,b)=>{
+    const skill=(id:string)=>OFFICERS.find(o=>o.id===id)?.skills[stationDetails.discipline]??0;
+    return skill(b.id)-skill(a.id);
+  })[0]:null;
+  const contextAtHand=!!contextStation&&stationAtHand(contextStation);
+  // Try every adjacent known free cell through the canonical dry run;
+  // the closest geometrical side can be blocked by another officer.
+  const contextApproach=(()=>{
+    if(!contextStation||!stationDetails||!selectedUnit||contextAtHand||!previewMove||animating||combat||disabled)return null;
+    const choices=[[0,-1],[1,0],[0,1],[-1,0]].map(([dx,dy])=>({x:contextStation.x+dx,y:contextStation.y+dy}))
+      .filter(p=>displayedFog.explored.has(p.x+','+p.y)&&!blocked.has(p.x+','+p.y)&&
+        !scene.objects.some(o=>o.x===p.x&&o.y===p.y))
+      .map(p=>({p,preview:previewMove(p,[selectedUnit.id])})).filter(c=>c.preview.ok)
+      .sort((a,b)=>a.preview.paths.flat().length-b.preview.paths.flat().length);
+    return choices[0]?.p??null;
+  })();
+  const closeStationContext=()=>{setContextStationId(null);setPlanned(null);setHover(null);};
+  useEffect(()=>{
+    if(disabled||combat||animating)setContextStationId(null);
+  },[disabled,combat,animating]);
+  useEffect(()=>{
+    if(!contextStationId)return;
+    return pushEscapeLayer(()=>{closeStationContext();return true;});
+  },[contextStationId]);
   // Leaving the encounter must discard the previous tactical UI intent.
   // In particular a hover from the last shot is not a new movement order.
   const outcomeRef=useRef('');
@@ -947,7 +990,7 @@ export function GroundSquadSelection({
   const hoverPreview=useMemo(()=>{
     if(!shown||disabled||!selected.length)return null;
     const mode=planned?'planned':'hover';
-    const order=planned?.order??null;
+    const order=planned?.order??stationAction(shown.station)?.order??null;
     const station=shown.station?scene.objects.find(object=>object.id===shown.station)??null:null;
     const stationCell=station?station.x+','+station.y:null;
     const hostileHere=shown.cell?knownHostileAt.get(shown.cell):undefined;
@@ -1012,6 +1055,16 @@ export function GroundSquadSelection({
     // is refused without dropping the selection. Officers still select, a
     // marquee still selects, Shift still edits the selection.
     if (!start.dragged && !isSelectionDrag(start.start, end) && !start.additive) {
+      const station=knownStationAt(start.tile,end,!!start.target);
+      const details=stationAction(station?.id??null);
+      if(!combat&&station&&details){
+        // First tap reveals explicit actions, a held touch reveals the same
+        // disclosure without committing a movement or interaction.
+        setContextStationId(station.id);
+        if(!selected.length||event.pointerType==='touch'&&performance.now()-start.startedAt>=450){
+          setPlanned(null);return;
+        }
+      }else setContextStationId(null);
       const action=contextActionAt(start.tile,end,!!start.target);
       // Plan first, confirm second (Away Team): the first click/tap shows
       // the route and what will happen there; another click/tap on the same
@@ -1078,13 +1131,15 @@ export function GroundSquadSelection({
           :'Casilla bloqueada u ocupada; el equipo no se mueve.');
         return;
       }
-      if(action.kind==='use'&&runStationOrder(action.order as StationOrder))return;
+      if(action.kind==='use'&&runStationOrder(action.order as StationOrder)){closeStationContext();return;}
       if(action.kind==='use'||action.kind==='approach'){
         const moved=action.kind==='approach'
           ? requestMove(action.cell as string,null)
           : false;
-        if(moved&&action.order&&selectedUnit)
+        if(moved&&action.order&&selectedUnit){
           setPendingOrder({officerId:selectedUnit.id,order:action.order as StationOrder});
+          closeStationContext();
+        }
         return;
       }
     }
@@ -1161,6 +1216,12 @@ export function GroundSquadSelection({
         onContextMenu={event => {
           event.preventDefault();
           if(realtime&&event.shiftKey)return;
+          const station=knownStationAt(pickGroundCell(event.clientX,event.clientY),
+            {x:event.clientX,y:event.clientY},!!(event.target as Element).closest('[data-officer-id]'));
+          if(!combat&&!disabled&&station&&stationAction(station.id)){
+            setContextStationId(station.id);setPlanned(null);return;
+          }
+          closeStationContext();
           requestMove(pickGroundCell(event.clientX,event.clientY),
             realtime?pickFreePoint(event.clientX,event.clientY):null);
         }}>
@@ -1635,6 +1696,28 @@ export function GroundSquadSelection({
         </g>}
       </svg>
       {marqueeStyle && <div data-testid="ground-selection-marquee" className="ground-selection-marquee" style={marqueeStyle} />}
+      {!combat&&!disabled&&!animating&&contextStation&&stationDetails&&
+        <section className="ground-station-context" role="region" aria-label="Interacción de estación" data-testid="ground-station-context">
+          <header><span><small>INTERACCIÓN DE CAMPO</small><strong>{contextStation.label}</strong></span>
+            <button type="button" aria-label="Cerrar interacción" data-testid="ground-station-close" onClick={closeStationContext}>×</button></header>
+          {recommended&&<p><small>Especialista recomendado</small><strong>{recommended.name}</strong>
+            <small>{stationDetails.label} base · {OFFICERS.find(o=>o.id===recommended.id)?.skills[stationDetails.discipline]??0}/5</small></p>}
+          {!selectedUnit||recommended&&selectedUnit.id!==recommended.id?
+            recommended&&<button type="button" data-testid="ground-station-select-specialist" onClick={()=>{
+              setSelected([recommended.id]);setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);
+            }}>Seleccionar a {recommended.name}</button>:null}
+          {selectedUnit&&<p className="ground-station-operator">Operador: {selectedUnit.name}</p>}
+          <button type="button" className="ground-station-primary" data-testid="ground-station-use"
+            disabled={!selectedUnit||(!contextAtHand&&!contextApproach)}
+            onClick={()=>{
+              if(!selectedUnit)return;
+              if(contextAtHand){if(runStationOrder(stationDetails.order))closeStationContext();return;}
+              if(contextApproach&&requestMove(contextApproach.x+','+contextApproach.y,null)){
+                setPendingOrder({officerId:selectedUnit.id,order:stationDetails.order});closeStationContext();
+              }
+            }}>{contextAtHand?stationDetails.action:'Acercarse · '+stationDetails.action}</button>
+          <small>{!selectedUnit?'Elige un oficial para operar.':contextAtHand?'Estación al alcance.':contextApproach?'Se utilizará al llegar.':'No hay una ruta conocida disponible.'}</small>
+        </section>}
       {(combat||salvage)&&!settling&&!animating&&(()=>{
         const actor=selected.length===1?selected[0]:null;
         const parley=actor&&combat?combat.parley(actor):{ok:false,reason:'select-one'};

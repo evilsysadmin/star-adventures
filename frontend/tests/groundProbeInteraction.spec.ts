@@ -112,3 +112,40 @@ test.describe('fresh continuous surface',()=>{
  });
 }
 });
+
+test.describe('contextual station controls',()=>{
+ test.use({storageState:freshCaptainStorageState()});
+ for(const width of [390,1280]){
+  test('station context selects specialist and uses real probe after approach '+width,async({page})=>{
+   test.setTimeout(100000);
+   await page.setViewportSize({width,height:850});
+   await page.goto('/');
+   await page.getByTestId('captain-transport').click({timeout:25000});
+   await page.getByTestId('transport-confirm').click();
+   await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+   await page.getByTestId('ground-select-all').click();
+   const face=page.getByTestId('ground-waypoint-metal-face-probe');
+   await expect(face).toBeVisible();
+   // Passive SVG art: use its projected screen point via the board.
+   const board=page.getByTestId('ground-squad-board');
+   const b=await board.boundingBox(),f=await face.boundingBox();
+   if(!b||!f)throw Error('Missing station projection');
+   await board.click({position:{x:f.x+f.width/2-b.x,y:f.y+f.height/2-b.y},button:'right'});
+   const panel=page.getByTestId('ground-station-context');
+   await expect(panel).toBeVisible();
+   await expect(panel).toContainText('Nara Venn');
+   await expect(page.getByTestId('ground-station-use')).toBeDisabled();
+   await page.screenshot({path:'test-results/ground-station-context-group-'+width+'.png'});
+   await page.getByTestId('ground-station-select-specialist').click();
+   await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+   await expect(page.getByTestId('ground-station-use')).toBeEnabled();
+   await page.screenshot({path:'test-results/ground-station-context-ready-'+width+'.png'});
+   await page.getByTestId('ground-station-use').click();
+   await expect(page.getByTestId('ground-probe-status')).toContainText('Nara Venn: firma mineral registrada',{timeout:20000});
+   await expect(panel).toHaveCount(0);
+   await expect(page.getByTestId('explore-heading')).toContainText('4:5');
+   await page.reload();
+   await expect(page.getByTestId('away-finding')).toContainText('Sonda investigada: firma mineral registrada');
+  });
+ }
+});
