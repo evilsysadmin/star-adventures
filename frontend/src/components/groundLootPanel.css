@@ -12,3 +12,5 @@
 .ground-loot-carried summary{cursor:pointer}
 .ground-loot-carried ul{margin:4px 0;padding-left:18px}
 @media(max-width:520px){.ground-loot-panel button{min-height:44px}.ground-loot-item{gap:4px}.ground-loot-item button{padding:4px 6px}}
+
+.ground-resolved-loot-hud{border-color:#6faaa6;background:rgba(9,28,33,.94);color:#dcf4ec}

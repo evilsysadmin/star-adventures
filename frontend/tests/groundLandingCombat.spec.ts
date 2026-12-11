@@ -216,3 +216,47 @@ test('nearby officer searches a real body and keeps unique recovered gear at '+w
   await page.getByTestId('ground-loot-close').click();
   await expect(panel).toHaveCount(0);
 });
+
+for(const [width,height] of [[1280,850],[390,844]] as const)
+test('resolved encounter salvage uses exploration positions without AP and survives F5 at '+width,async({page})=>{
+  test.setTimeout(180_000);
+  await land(page,width,height);
+  await order(page,'venn',7,4);
+  await order(page,'venn',9,4);
+  // Seed the same valid victory journal already covered by core rules.
+  // Keep the real exploration position history created by the UI above.
+  await page.evaluate(()=>{
+    localStorage.setItem('shadowops.star-adventures.ground-combat.v1',JSON.stringify({
+      version:1,resolved:'victory',
+      start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],
+      journal:[{type:'fire',officer:'dorn',hostile:'veil'},
+        {type:'fire',officer:'venn',hostile:'aegis'},{type:'fire',officer:'venn',hostile:'aegis'}],
+    }));
+  });
+  await page.reload();
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','9',{timeout:25_000});
+  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  await page.getByTestId('ground-select-venn').click();
+  await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
+  const approach=page.getByTestId('ground-loot-approach-aegis');
+  await expect(approach).toBeVisible();
+  await expect(approach).not.toContainText('PA');
+  await approach.click();
+  const open=page.getByTestId('ground-loot-open-aegis');
+  await expect(open).toBeVisible({timeout:20_000});
+  await open.click();
+  const item=page.getByTestId('ground-loot-take-k47:aegis:energy-cell');
+  await expect(item).toHaveText('Recoger');
+  await page.screenshot({path:'test-results/ground-resolved-loot-'+width+'.png'});
+  await item.click();
+  await expect(item).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
+  await page.reload();
+  await expect(page.getByTestId('ground-fallen-contact-aegis')).toHaveCount(1,{timeout:25_000});
+  await page.getByTestId('ground-select-venn').click();
+  await open.click();
+  await expect(item).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
+  await expect(page.getByTestId('ground-loot-take-k47:aegis:field-medkit')).toBeEnabled();
+  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+});
