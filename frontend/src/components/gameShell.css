@@ -1084,3 +1084,31 @@
     top:186px;bottom:auto;left:8px;right:8px;width:auto;transform:none;
   }
 }
+
+/* Mission-first surface HUD, reusing existing transmission and disclosure. */
+.mission-objective-hud .mission-objective-primary{display:grid;gap:3px;margin:6px 0 0;line-height:1.2}
+.mission-objective-primary small{font-size:9px;color:#b3c5bf;letter-spacing:.1em}
+.mission-objective-primary strong{font:700 14px/1.25 'Space Grotesk',sans-serif;color:#f5ddb0;overflow-wrap:anywhere}
+.mission-objective-primary>span{font-size:11px;color:#d0dfde}
+.mission-objective-hud .mission-brief-toggle{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;width:auto;min-width:0;min-height:36px;padding:5px 8px;white-space:nowrap;font-size:10px}
+.mission-objective-hud .mission-brief-toggle kbd{font:inherit;border:1px solid #aeb9a777;border-radius:3px;padding:1px 4px;color:#f5ddb0}
+.mission-objective-details{margin-top:10px;padding-top:8px;border-top:1px solid #a3b6b44d}
+.mission-objective-details h3{margin:8px 0 3px;font-size:11px;color:#e8d8ae}
+.mission-objective-details>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-bottom:1px solid #a3b6b42a;font-size:12px}
+.mission-objective-details>div small{flex:none;color:#b7d8c8;font-size:10px}
+.mission-objective-requirement{font-size:11px;line-height:1.4;margin:0 0 6px}
+.mission-objective-hint{display:block;color:#a6bcb9;font-size:10px;margin-top:8px}
+.game-shell[data-interface=game][data-location=surface] .mission-objective-hud[data-brief-expanded="false"] .mission-transmission-next{font-size:10px;max-height:2.7em;overflow:hidden}
+@media(min-width:701px){
+ .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .mission-objective-hud[data-brief-expanded="true"]{max-height:min(420px,calc(100% - 180px));overflow-y:auto}
+}
+@media(max-width:700px){
+ .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .mission-objective-hud[data-brief-expanded="false"]{max-height:142px;width:min(192px,51vw);padding:6px 8px}
+ .mission-objective-hud .mission-transmission-top{gap:4px;flex-wrap:wrap}
+ .mission-objective-hud .mission-transmission-phase{font-size:8px}
+ .mission-objective-hud .mission-brief-toggle{min-height:44px;padding:3px 6px;font-size:10px}
+ .mission-objective-hud .mission-objective-primary{gap:2px;margin-top:3px}
+ .mission-objective-primary strong{font-size:13px}
+ .mission-objective-primary>span{font-size:10px}
+ .game-shell[data-interface=game][data-location=surface]:has(.firstperson-is-squad) .mission-objective-hud[data-brief-expanded="true"]{max-height:min(390px,calc(100% - 180px));z-index:9}
+}

@@ -3,6 +3,7 @@ import episode from '../../content/episodes/border-signal.json';
 import { currentNode } from '../../src/episode.mjs';
 import { applyCrewAction } from '../../src/crewSession.mjs';
 import { STATIONS, OFFICERS, officerAt, stationForChoice } from '../../src/crew.mjs';
+import { pushEscapeLayer } from './escapeLayer';
 import { FirstPersonView, type ViewState, type ExplorationEvent } from './components/FirstPersonView';
 import { TacticalViewSwitcher } from './components/TacticalViewSwitcher';
 import { DualMandatePanel } from './components/DualMandatePanel';
@@ -321,6 +322,25 @@ export function App() {
     return () => window.removeEventListener('keydown', keyHandler);
   }, [choices, terminal, game.menu, game.atTitle, game.pocOpen]);
 
+  // Surface-only objective disclosure; no new mission state.
+  const objectivesAvailable=exploration.area==='surface'&&!fieldEncounterOpen&&!game.paused&&!exploration.pending;
+  useEffect(()=>{
+    if(!objectivesAvailable)return;
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.defaultPrevented||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
+        event.key.toLowerCase()!=='o')return;
+      const target=event.target;
+      if(target instanceof HTMLElement&&(target.isContentEditable||/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)))return;
+      event.preventDefault();setMissionBriefExpanded(open=>!open);
+    };
+    window.addEventListener('keydown',onKey);
+    return ()=>window.removeEventListener('keydown',onKey);
+  },[objectivesAvailable]);
+  useEffect(()=>{
+    if(!objectivesAvailable||!missionBriefExpanded)return;
+    return pushEscapeLayer(()=>{setMissionBriefExpanded(false);return true;});
+  },[objectivesAvailable,missionBriefExpanded]);
+  useEffect(()=>{setMissionBriefExpanded(false);},[exploration.area]);
   const last = state.log.at(-1);
   const showDamage = state.stats.shipDamage > 0;
   // A visible story beat follows the *physical* rescue and return. Never
@@ -364,6 +384,13 @@ export function App() {
   const medicName = OFFICERS.find(officer => officer.id === medic.officerId)!.name;
   const medicalReady = medic.skill >= MEDICAL_THRESHOLD;
   const missionProgress = { briefing: 0, field: 1, extract: 2, debrief: 3, abandoned: -1 }[missionPhase];
+  const surfaceObjectives=exploration.area==='surface'&&!fieldEncounterOpen;
+  const primaryObjective=abandoned?'Extraer al equipo':rescued?'Regresar a la Meridian':
+    mandate.orders.evacuate==='active'?'Evacuar a los civiles':'Revisar el estado del rescate';
+  const primaryDestination=abandoned?'Regreso al puente':rescued?'Punto de llegada · transporte':
+    mandate.orders.evacuate==='active'?'Puesto de socorro · sector este':'Consulta el registro de servicio';
+  const surveyStatus=mandate.orders['survey-probe'];
+  const objectiveStatus=(status:string)=>({active:'Pendiente',completed:'Completado',failed:'Fallido',refused:'Rechazado'} as Record<string,string>)[status]??'Sin registrar';
 
   return (
     <GameShell presentation={game} location={exploration.area === 'bridge' ? 'PUENTE · CUBIERTA 01' : 'EQUIPO DE DESEMBARCO'}
@@ -401,17 +428,32 @@ export function App() {
             <button type="button" className="bridge-status-manage" onClick={() => { setStatusOpen(false); if (crewRoster.current) crewRoster.current.open = true; game.setJournalOpen(true); }}>Gestionar tripulación <span aria-hidden="true">›</span></button>
             </div>
           </aside>}
-          <section className={`mission-transmission mission-transmission-${missionPhase}`} data-testid="mission-transmission" data-brief-expanded={missionBriefExpanded ? "true" : "false"} aria-label="Transmisión y progreso de la misión">
+          <section className={`mission-transmission mission-transmission-${missionPhase}${surfaceObjectives?' mission-objective-hud':''}`} data-testid="mission-transmission" data-brief-expanded={missionBriefExpanded ? "true" : "false"} aria-label="Transmisión y progreso de la misión">
             <div className="mission-transmission-top">
               <span className="mission-transmission-kicker"><span className="mission-transmission-beacon" aria-hidden="true" /> CANAL DE SERVICIO · PRIORIDAD ALTA</span>
               <span className="mission-transmission-phase" data-testid="mission-phase">{missionBeat.title}</span>
               <button type="button" className="mission-brief-toggle"
                 data-testid="mission-brief-toggle" aria-expanded={missionBriefExpanded}
                 aria-label={missionBriefExpanded ? 'Contraer informe de misión' : 'Ampliar informe de misión'}
+                aria-keyshortcuts={surfaceObjectives?'O':undefined}
                 onClick={() => setMissionBriefExpanded(expanded => !expanded)}>
-                <span aria-hidden="true">{missionBriefExpanded ? '−' : '+'}</span>
+                {surfaceObjectives?<><span>Objetivos</span><kbd>O</kbd></>:<span aria-hidden="true">{missionBriefExpanded ? '−' : '+'}</span>}
               </button>
             </div>
+            {surfaceObjectives&&<div className="mission-objective-primary" data-testid="surface-primary-objective" aria-live="polite">
+              <small>OBJETIVO PRINCIPAL</small>
+              <strong>{primaryObjective}</strong>
+              <span>{primaryDestination}</span>
+            </div>}
+            {surfaceObjectives&&missionBriefExpanded&&<section className="mission-objective-details" data-testid="surface-objectives-detail" aria-label="Objetivos del desembarco">
+              {mandate.orders.evacuate==='active'&&<p data-testid="surface-medical-readiness" className="mission-objective-requirement">
+                {medicalReady?'Capacidad médica preparada':'Capacidad médica insuficiente'} · {medicName} ({medic.skill}/{MEDICAL_THRESHOLD})
+              </p>}
+              <h3>Objetivos secundarios</h3>
+              <div data-testid="surface-objective-survey"><span>Investigar la sonda científica</span><small>{objectiveStatus(surveyStatus)}</small></div>
+              <div data-testid="surface-objective-perimeter"><span>Establecer contacto en la baliza</span><small>{fieldResolution==='truce'?'Tregua':fieldResolution==='victory'?'Resuelto':'Opcional'}</small></div>
+              <small className="mission-objective-hint">O / Esc · cerrar · Las órdenes reservadas están en el diario.</small>
+            </section>}
             <p className="mission-transmission-story">{missionBeat.story}</p>
             {fieldResolution && missionPhase !== 'debrief' && <p className="mission-transmission-optional" data-testid="field-resolution">{fieldResolution === 'truce'
               ? 'PERÍMETRO · Alto el fuego negociado por el equipo. El rescate sigue su curso.'

@@ -136,3 +136,34 @@ for(const width of [390,1280,1757]){
     await expect(page.getByTestId('explore-area')).toContainText('Puente');
   });
 }
+
+for(const width of [390,1280]){
+  test('surface objective is visible, O and touch reveal real mission details at '+width,async({page})=>{
+    test.setTimeout(120_000);
+    await page.setViewportSize({width,height:850});
+    await page.goto('/');
+    await page.getByTestId('captain-transport').click({timeout:25_000});
+    await page.getByTestId('transport-confirm').click();
+    await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+    const primary=page.getByTestId('surface-primary-objective');
+    await expect(primary).toBeVisible();
+    await expect(primary).toContainText('Evacuar a los civiles');
+    await expect(primary).toContainText('Puesto de socorro');
+    const detail=page.getByTestId('surface-objectives-detail');
+    await expect(detail).toHaveCount(0);
+    await page.screenshot({path:'test-results/surface-objectives-closed-'+width+'.png'});
+    await page.keyboard.press('o');
+    await expect(detail).toBeVisible();
+    await expect(page.getByTestId('surface-objective-survey')).toContainText('Pendiente');
+    await expect(page.getByTestId('surface-objective-perimeter')).toContainText('Opcional');
+    await expect(detail).not.toContainText('núcleo de sensores');
+    await page.screenshot({path:'test-results/surface-objectives-open-'+width+'.png'});
+    await page.keyboard.press('Escape');
+    await expect(detail).toHaveCount(0);
+    await expect(primary).toBeVisible();
+    await page.getByTestId('mission-brief-toggle').click();
+    await expect(detail).toBeVisible();
+    await page.keyboard.press('o');
+    await expect(detail).toHaveCount(0);
+  });
+}
