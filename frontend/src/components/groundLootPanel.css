@@ -1,0 +1,14 @@
+.ground-loot-choices{display:flex;flex-wrap:wrap;gap:4px}
+.ground-loot-panel{min-width:0;display:grid;gap:6px;padding:8px;color:#dcf4ec;background:#0d2229;border:1px solid #6faaa6;border-radius:6px}
+.ground-loot-panel header,.ground-loot-item{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ground-loot-panel header span,.ground-loot-item span{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.ground-loot-panel small{color:#a7c7c3;font-size:10px}
+.ground-loot-items{display:grid;gap:4px;max-height:min(190px,32vh);overflow-y:auto;overscroll-behavior:contain}
+.ground-loot-item{padding:5px;border-top:1px solid #36535a}
+.ground-loot-item button{flex-shrink:0;white-space:nowrap}
+.ground-loot-panel p{margin:0}
+.ground-loot-notice:empty{display:none}
+.ground-loot-carried{color:#c2dfd7}
+.ground-loot-carried summary{cursor:pointer}
+.ground-loot-carried ul{margin:4px 0;padding-left:18px}
+@media(max-width:520px){.ground-loot-panel button{min-height:44px}.ground-loot-item{gap:4px}.ground-loot-item button{padding:4px 6px}}

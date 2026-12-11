@@ -143,4 +143,76 @@ test('accepted lethal shot shows tracer and falling hostile without changing rep
   // The corpse is not a living contact or blocker: Venn can stand on it.
   await order(page,'venn',11,3);
   await expect(body).toHaveCount(1);
+  // A fresh officer approaches with orders available.
+  // Venn has no AP, so searching can never grant free equipment.
+  await expect(page.getByTestId('ground-loot-open-aegis')).toBeVisible();
+  await page.getByTestId('ground-loot-open-aegis').click();
+  await expect(page.getByTestId('ground-loot-take-k47:aegis:energy-cell')).toBeDisabled();
+  await page.getByTestId('ground-loot-close').click();
+});
+
+for(const [width,height] of [[1280,850],[390,844]] as const)
+test('nearby officer searches a real body and keeps unique recovered gear at '+width,async({page})=>{
+  test.setTimeout(180_000);
+  await land(page,width,height);
+  await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
+  await order(page,'venn',7,4);
+  await order(page,'venn',9,4);
+  await order(page,'dorn',8,4);
+  await order(page,'venn',10,4);
+  // Keep the contact camera on Venn, whose firing journey is already
+  // exercised at both viewport sizes. Dorn, not the shooter, gets the loot.
+  const aegis=page.getByTestId('ground-hostile-aegis');
+  await expect(aegis).toHaveAttribute('data-hp','2');
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis');
+  await cell(page,11,3).click({force:true});
+  await expect(aegis).toHaveAttribute('data-hp','1');
+  await expect(page.getByTestId('ground-shot-effect')).toHaveCount(0,{timeout:10_000});
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis');
+  await cell(page,11,3).click({force:true});
+  await expect(aegis).toHaveCount(0);
+  await expect(page.getByTestId('ground-fallen-contact-aegis')).toHaveCount(1,{timeout:10_000});
+  await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
+  if(width===390){
+    // Exercise the real contextual movement action without relying on a
+    // forced click at a cell which can be outside the portrait camera.
+    await page.getByTestId('ground-select-dorn').click();
+    await expect(page.getByTestId('ground-select-dorn')).toHaveAttribute('aria-pressed','true');
+    await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
+    await page.getByTestId('ground-loot-approach-aegis').click();
+    await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+    const position=page.getByTestId('ground-unit-dorn');
+    const x=Number(await position.getAttribute('data-grid-x')),y=Number(await position.getAttribute('data-grid-y'));
+    expect(Math.abs(x-11)+Math.abs(y-3)).toBe(1);
+    await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','2');
+  }else{
+    await order(page,'dorn',10,3);
+  }
+  await page.getByTestId('ground-loot-open-aegis').click();
+  const panel=page.getByTestId('ground-loot-panel');
+  const item=page.getByTestId('ground-loot-take-k47:aegis:energy-cell');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('Incursor Aegis');
+  await expect(item).toBeEnabled();
+  await page.screenshot({path:'test-results/ground-loot-panel-'+width+'.png'});
+  await item.click();
+  await expect(item).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
+  await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','1');
+  const carbine=page.getByTestId('ground-loot-take-k47:aegis:pulse-carbine');
+  await carbine.click();
+  await expect(carbine).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Carabina de pulsos');
+  await expect(page.getByTestId('ground-combat-officer-dorn')).toHaveAttribute('data-ap','0');
+  await page.reload();
+  await expect(page.getByTestId('ground-combat-hud')).toHaveAttribute('data-phase','squad',{timeout:25_000});
+  await page.getByTestId('ground-select-dorn').click();
+  await page.getByTestId('ground-loot-open-aegis').click();
+  await expect(item).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
+  await expect(page.getByTestId('ground-loot-take-k47:aegis:field-medkit')).toBeDisabled();
+  await page.getByTestId('ground-loot-close').click();
+  await expect(panel).toHaveCount(0);
 });

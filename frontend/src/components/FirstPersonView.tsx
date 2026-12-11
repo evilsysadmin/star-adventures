@@ -8,6 +8,7 @@ import { BridgeInteriorView } from './BridgeInteriorView';
 import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type SurfaceHostile } from './GroundSquadSelection';
 import {
   groundContacts, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
+  groundLootPreview, groundRecoveredEquipment,
 } from '../../../src/groundCombat.mjs';
 import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
@@ -809,7 +810,12 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       }
       return null;
     },
-    command: (command: GroundCombatCommand) => commitCombat([...combatRecord.journal, command as CombatCommand]),
+    loot: (officerId, hostileId) => groundLootPreview(world, combat, officerId, hostileId),
+    recovered: officerId => groundRecoveredEquipment(combat, officerId),
+    command: (command: GroundCombatCommand) => {
+      const current=combatRef.current;
+      return !!current&&commitCombat([...current.journal, command as CombatCommand]);
+    },
     retry: () => { if (combat.phase === 'defeat') commitCombat([]); },
     finish: () => {
       if (combat.phase !== 'victory' && combat.phase !== 'truce') return;
