@@ -54,3 +54,11 @@
  .ground-loot-header strong{font-size:14px}
  .ground-loot-items{max-height:28vh}
 }
+
+/* The inspection is the active interaction. Secondary help and status
+   cannot intercept its buttons; keep the officer rail and orders below. */
+@media(max-width:700px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad:has(.ground-loot-panel) .ground-squad-instructions,
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad:has(.ground-loot-panel) .ground-squad-event-strip{visibility:hidden;pointer-events:none}
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-combat-hud.ground-resolved-loot-hud:has(.ground-loot-panel){bottom:126px;max-height:min(460px,54vh)}
+}
