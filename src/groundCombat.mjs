@@ -4,6 +4,7 @@
 // decide who can hit harder, negotiate a ceasefire or treat a wounded ally,
 // so the same encounter plays differently with different away teams.
 import { OFFICERS } from './crew.mjs';
+import { groundSalvageCatalog } from './groundSalvage.mjs';
 
 export const GROUND_COMBAT_RULES = Object.freeze({
   actionsPerRound: 3,
@@ -329,12 +330,45 @@ export function combatEndTurn(world, state) {
   return freeze(next);
 }
 
+/** Inventory ownership is a read-only projection of accepted loot events.
+ * Existing combat journals have no such events and restore unchanged. */
+export function groundRecoveredEquipment(state,officerId){
+  return Object.freeze(state.log.filter(event=>event.type==='loot'&&event.officer===officerId)
+    .flatMap(event=>groundSalvageCatalog(event.hostile).filter(item=>item.instanceId===event.item)));
+}
+
+/** Inspect only a fallen contact reachable by a living officer.
+ * This first slice covers the active squad turn. Post-encounter exploration
+ * will require its own verified position history before accepting transfers. */
+export function groundLootPreview(world,state,officerId,hostileId){
+  const officer=state.officers.find(unit=>unit.id===officerId);
+  const hostile=state.hostiles.find(unit=>unit.id===hostileId);
+  if(state.phase!=='squad')return {ok:false,reason:'not-squad-phase',items:[]};
+  if(!officer||officer.hp<=0)return {ok:false,reason:'officer-down',items:[]};
+  if(!hostile||hostile.hp!==0)return {ok:false,reason:'not-fallen',items:[]};
+  if(manhattan(officer,hostile)>1)return {ok:false,reason:'too-far',items:[]};
+  if(!groundLineOfSight(world,officer,hostile))return {ok:false,reason:'no-line-of-sight',items:[]};
+  const taken=new Set(state.log.filter(event=>event.type==='loot').map(event=>event.item));
+  return {ok:true,items:groundSalvageCatalog(hostile.id).filter(item=>!taken.has(item.instanceId))};
+}
+export function combatLoot(world,state,officerId,hostileId,instanceId){
+  const preview=groundLootPreview(world,state,officerId,hostileId);
+  if(!preview.ok)fail('Loot not possible: '+preview.reason);
+  const item=preview.items.find(entry=>entry.instanceId===instanceId);
+  if(!item)fail('Loot item unavailable');
+  const next=clone(state);
+  actor(next,officerId).ap-=1;
+  next.log.push(Object.freeze({type:'loot',round:next.round,officer:officerId,hostile:hostileId,item:item.instanceId}));
+  return freeze(next);
+}
+
 const COMMANDS = {
   move: (world, state, c) => combatMove(world, state, c.officer, { x: c.x, y: c.y }),
   fire: (world, state, c) => combatFire(world, state, c.officer, c.hostile),
   parley: (world, state, c) => combatParley(world, state, c.officer),
   treat: (world, state, c) => combatTreat(world, state, c.officer, c.target),
   'end-turn': (world, state) => combatEndTurn(world, state),
+  loot: (world, state, c) => combatLoot(world, state, c.officer, c.hostile, c.item),
 };
 /** Rebuild combat from the contact positions and the order journal. */
 export function replayGroundCombat(world, officers, commands) {

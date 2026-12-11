@@ -13,7 +13,8 @@ export type CombatCommand =
   | {type: 'fire'; officer: string; hostile: string}
   | {type: 'parley'; officer: string}
   | {type: 'treat'; officer: string; target: string}
-  | {type: 'end-turn'};
+  | {type: 'end-turn'}
+  | {type: 'loot'; officer: string; hostile: string; item: string};
 export type CombatRecord = {
   version: 1;
   start: CombatCell[];
@@ -23,7 +24,7 @@ export type CombatRecord = {
 export type CombatOfficer = {id: string; x: number; y: number; hp: number; ap: number};
 export type CombatHostile = {id: string; label: string; x: number; y: number; heading: string; hp: number};
 export type CombatLogEvent = {type: string; round: number; officer?: string; hostile?: string;
-  target?: string; damage?: number; remainingHp?: number; hp?: number; path?: Array<{x:number;y:number}>};
+  target?: string; item?: string; damage?: number; remainingHp?: number; hp?: number; path?: Array<{x:number;y:number}>};
 export type CombatState = {
   version: 1; phase: 'squad' | 'victory' | 'truce' | 'defeat'; round: number;
   officers: readonly CombatOfficer[]; hostiles: readonly CombatHostile[]; log: readonly CombatLogEvent[];
@@ -96,6 +97,7 @@ export function describeCombatEvent(event: CombatLogEvent, hostiles: readonly Co
       (event.remainingHp === 0 ? ': abatido.' : '.');
     case 'truce': return who(event.officer) + ' consigue un alto el fuego.';
     case 'treat': return who(event.officer) + ' atiende a ' + who(event.target) + ' (PV ' + event.hp + ').';
+    case 'loot': return who(event.officer) + ' recupera equipo de ' + foe(event.hostile) + '.';
     case 'end-turn': return 'Fin del turno ' + event.round + '. Turno enemigo.';
     case 'hostile-move': return foe(event.hostile) + ' se acerca.';
     case 'hostile-fire': return foe(event.hostile) + ' dispara a ' + who(event.officer) +
