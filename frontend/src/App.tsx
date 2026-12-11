@@ -432,19 +432,19 @@ export function App() {
             <div className="mission-transmission-top">
               <span className="mission-transmission-kicker"><span className="mission-transmission-beacon" aria-hidden="true" /> CANAL DE SERVICIO · PRIORIDAD ALTA</span>
               <span className="mission-transmission-phase" data-testid="mission-phase">{missionBeat.title}</span>
-              <button type="button" className="mission-brief-toggle"
-                data-testid="mission-brief-toggle" aria-expanded={missionBriefExpanded}
-                aria-label={missionBriefExpanded ? 'Contraer informe de misión' : 'Ampliar informe de misión'}
-                aria-keyshortcuts={surfaceObjectives?'O':undefined}
-                onClick={() => setMissionBriefExpanded(expanded => !expanded)}>
-                {surfaceObjectives?<><span>Objetivos</span><kbd>O</kbd></>:<span aria-hidden="true">{missionBriefExpanded ? '−' : '+'}</span>}
-              </button>
-            </div>
             {surfaceObjectives&&<div className="mission-objective-primary" data-testid="surface-primary-objective" aria-live="polite">
               <small>OBJETIVO PRINCIPAL</small>
               <strong>{primaryObjective}</strong>
               <span>{primaryDestination}</span>
             </div>}
+              <button type="button" className="mission-brief-toggle"
+                data-testid="mission-brief-toggle" aria-expanded={missionBriefExpanded}
+                aria-label={missionBriefExpanded ? 'Contraer informe de misión' : 'Ampliar informe de misión'}
+                aria-keyshortcuts={surfaceObjectives?'O':undefined}
+                onClick={() => setMissionBriefExpanded(expanded => !expanded)}>
+                {surfaceObjectives?<><span className="mission-objective-toggle-label">Objetivos</span><kbd>O</kbd></>:<span aria-hidden="true">{missionBriefExpanded ? '−' : '+'}</span>}
+              </button>
+            </div>
             {surfaceObjectives&&missionBriefExpanded&&<section className="mission-objective-details" data-testid="surface-objectives-detail" aria-label="Objetivos del desembarco">
               {mandate.orders.evacuate==='active'&&<p data-testid="surface-medical-readiness" className="mission-objective-requirement">
                 {medicalReady?'Capacidad médica preparada':'Capacidad médica insuficiente'} · {medicName} ({medic.skill}/{MEDICAL_THRESHOLD})
