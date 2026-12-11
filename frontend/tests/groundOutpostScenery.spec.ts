@@ -62,7 +62,11 @@ for(const width of [390,1280]){
    await expect(toggle).toBeVisible();
    await expect(toggle).toHaveAttribute('aria-expanded','false');
    await expect(radio.locator('.mission-transmission-story')).toBeHidden();
-   await expect(page.getByTestId('mission-next')).toBeVisible();
+   const objective=page.getByTestId('surface-primary-objective');
+   await expect(objective).toBeVisible();
+   await expect(objective).toContainText('Evacuar a los civiles');
+   await expect(objective).toContainText('Puesto de socorro');
+   await expect(page.getByTestId('mission-next')).toBeHidden();
    await expect(page.getByTestId('mission-abandon')).toBeHidden();
    const closed=await radio.boundingBox();
    expect(closed!.height).toBeLessThan(135);
@@ -73,6 +77,8 @@ for(const width of [390,1280]){
    await expect(radio).toHaveAttribute('data-brief-expanded','true');
    await expect(toggle).toHaveAttribute('aria-expanded','true');
    await expect(radio.locator('.mission-transmission-story')).toBeVisible();
+   await expect(page.getByTestId('mission-next')).toBeVisible();
+   await expect(page.getByTestId('surface-objectives-detail')).toBeVisible();
    await expect(page.getByTestId('mission-abandon')).toBeVisible();
    const expanded=await radio.boundingBox();
    expect(expanded!.height).toBeGreaterThan(closed!.height+30);
