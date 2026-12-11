@@ -474,7 +474,8 @@ function StationGeometry({id}:{id:string}){
  </>;
 }
 
-export function GroundColonyStations({explored,visible,labelFrame,verticalFrame}:Vision & {
+export function GroundColonyStations({explored,visible,labelFrame,verticalFrame,objectiveId=null}:Vision & {
+ objectiveId?:string|null;
  labelFrame?:LabelViewFrame;
  verticalFrame?:{top:number;height:number};
 }){
@@ -482,6 +483,9 @@ export function GroundColonyStations({explored,visible,labelFrame,verticalFrame}
   {scene.objects.map(object=>{
    const id=key(object.x,object.y),known=explored.has(id),inSight=visible.has(id);
    const p=at(object.x,object.y);
+   // An authored station may be the current objective, but the tactical
+   // map only decorates it after actual discovery. No new fog knowledge.
+   const activeObjective=known&&object.id===objectiveId;
    const caption=labels[object.id]??object.label;
    const plaqueWidth=Math.max(52,caption.length*7.8+18);
    const plaqueX=object.id==='sensor-vault'?54:object.id==='probe'?76:
@@ -513,6 +517,13 @@ export function GroundColonyStations({explored,visible,labelFrame,verticalFrame}
      visibility={known?'visible':'hidden'} opacity={inSight?1:.34}
      transform={`translate(${p.x} ${p.y})`}>
      <title>{object.label}</title>
+     {activeObjective&&<g data-testid="ground-active-objective" data-station={object.id}
+       className="ground-active-objective" aria-hidden="true" pointerEvents="none">
+       <path d="M0 -21 42 0 0 21 -42 0Z" fill="#ead39a" fillOpacity=".08"
+         stroke="#f3d697" strokeWidth="2" strokeDasharray="9 5"/>
+       <path d="M-42 -5v10M42 -5v10M-5 -21h10M-5 21h10"
+         stroke="#fff0bd" strokeWidth="2.2" strokeLinecap="round"/>
+     </g>}
      <StationGeometry id={object.id}/>
      {verticalShift>0&&<path data-testid={'ground-waypoint-leader-'+object.id}
        d={'M'+plaqueX+' '+(plaqueY+verticalShift+6)+'L0 0'}
@@ -522,6 +533,7 @@ export function GroundColonyStations({explored,visible,labelFrame,verticalFrame}
          All labels are decorative and never intercept real picking. */}
      <g data-testid={'ground-waypoint-label-'+object.id}
        className="ground-waypoint-label"
+       data-active-objective={activeObjective?'true':undefined}
        data-ribbon-shift={(shift??0).toFixed(2)}
        data-ribbon-y-shift={verticalShift.toFixed(2)}
        visibility={shift===null?'hidden':undefined}

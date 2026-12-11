@@ -915,7 +915,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
           {exploration.area === 'surface' && showSquad && wideTrial
             ? <GroundWideTrial key={squadKey} squad={squad} paused={paused || !!exploration.pending}/>
             : exploration.area === 'surface' && showSquad && groundSnapshot
-            ? <GroundSquadSelection squad={squad} position={exploration}
+            ? <GroundSquadSelection squad={squad} position={exploration} missionTargetId={missionTargetId}
                 officers={combat ? groundOfficers(liveWorldRef.current, squadIds, groundSnapshot).map(officer => {
                   const engaged = combat.officers.find(item => item.id === officer.id);
                   return engaged ? {...officer, x: engaged.x, y: engaged.y} : officer;

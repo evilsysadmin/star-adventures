@@ -344,3 +344,14 @@
   .ground-combat-hud{top:auto;bottom:8px;font-size:11px;padding:6px 8px}
   .ground-combat-hud button{min-height:36px}
 }
+
+/* One current mission destination on the existing world plaque. Its
+   hitbox and geometry remain exactly the same; fog opacity still belongs
+   to the station. Quiet, restrained animation, with reduced-motion support. */
+.ground-waypoint-label[data-active-objective="true"]{opacity:1}
+.ground-waypoint-label[data-active-objective="true"] .ground-waypoint-face{fill:#344338;fill-opacity:.96;stroke:#f2d89d;stroke-opacity:1;stroke-width:1.6}
+.ground-waypoint-label[data-active-objective="true"] .ground-landmark-name{fill:#fff0c1;font-weight:800}
+.ground-waypoint-label[data-active-objective="true"] .ground-waypoint-finish{opacity:.9}
+.ground-active-objective{animation:ground-objective-breathe 2.8s ease-in-out infinite}
+@keyframes ground-objective-breathe{0%,100%{opacity:.7}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.ground-active-objective{animation:none}}
