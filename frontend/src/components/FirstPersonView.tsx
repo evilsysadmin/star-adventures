@@ -872,6 +872,20 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   // Only the canonical classic route journal proves current integer cells.
   // Continuous beta mode may display recovered gear but cannot pick up from
   // a stale classic position. Both modes use the same encounter record.
+  // One validated batch and one durable write. A rejected item or storage
+  // error leaves every item in the source; never spend combat AP here.
+  const takeResolvedItems=(officerId:string,hostileId:string,items:readonly string[])=>{
+    const record=combatRef.current,snapshot=groundRef.current;
+    if(paused||realtime.state||!showSquad||wideTrial||stateRef.current.area!=='surface'||
+      stateRef.current.pending||!record?.resolved||!snapshot||!items.length||
+      !matchesGroundAnchor(snapshot,stateRef.current,squadIds))return false;
+    try{
+      let next=record;
+      for(const item of items)next=appendResolvedSalvage(world,next,snapshot,officerId,hostileId,item) as CombatRecord;
+      if(!saveGroundCombat(next,localStorageOrNull()))return false;
+      combatRef.current=next;setCombatRecord(next);return true;
+    }catch{return false;}
+  };
   const salvageView: GroundSalvageView|null = combatRecord?.resolved&&replayedCombat&&groundSnapshot ? {
     officers:replayedCombat.officers,
     loot:(officerId,hostileId)=>{
@@ -880,18 +894,8 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       catch{return {ok:false,reason:'invalid-position',items:[]};}
     },
     recovered:officerId=>groundRecoveredEquipment(replayedCombat,officerId),
-    take:(officerId,hostileId,item)=>{
-      const record=combatRef.current,snapshot=groundRef.current;
-      if(paused||realtime.state||!showSquad||wideTrial||stateRef.current.area!=='surface'||
-        stateRef.current.pending||!record?.resolved||!snapshot||
-        !matchesGroundAnchor(snapshot,stateRef.current,squadIds))return false;
-      try{
-        const next=appendResolvedSalvage(world,record,snapshot,officerId,hostileId,item) as CombatRecord;
-        // A failed storage write must not acknowledge a persistent pickup.
-        if(!saveGroundCombat(next,localStorageOrNull()))return false;
-        combatRef.current=next;setCombatRecord(next);return true;
-      }catch{return false;}
-    },
+    take:(officerId,hostileId,item)=>takeResolvedItems(officerId,hostileId,[item]),
+    takeAll:takeResolvedItems,
   }:null;
   const surfaceHostiles = (combat ? combat.hostiles
     : (liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? []) as SurfaceHostile[];

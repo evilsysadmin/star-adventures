@@ -219,6 +219,7 @@ test('nearby officer searches a real body and keeps unique recovered gear at '+w
   await expect(item).toHaveCount(0);
   await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
   await expect(page.getByTestId('ground-loot-take-k47:aegis:field-medkit')).toBeDisabled();
+  await expect(page.getByTestId('ground-loot-take-all')).toHaveCount(0);
   await page.getByTestId('ground-loot-close').click();
   await expect(panel).toHaveCount(0);
 });
@@ -289,6 +290,30 @@ test('resolved encounter salvage uses exploration positions without AP and survi
   await expect(page.getByTestId('ground-loot-carried')).toContainText('Célula energética');
   await expect(page.getByTestId('ground-loot-take-k47:aegis:field-medkit')).toBeEnabled();
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  const all=page.getByTestId('ground-loot-take-all');
+  await expect(all).toBeEnabled();
+  await expect(all).toContainText('(2)');
+  await page.screenshot({path:'test-results/ground-field-inspection-'+width+'.png'});
+  // Reject the whole batch when the canonical journal cannot be saved.
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key==='shadowops.star-adventures.ground-combat.v1'&&sessionStorage.getItem('fail-pickup')==='yes')
+        throw new DOMException('Test quota failure','QuotaExceededError');
+      original.call(this,key,value);
+    };
+    sessionStorage.setItem('fail-pickup','yes');
+  });
+  await all.click();
+  await expect(all).toContainText('(2)');
+  await expect(page.getByTestId('ground-loot-panel')).toContainText('No se ha podido guardar');
+  await page.evaluate(()=>sessionStorage.removeItem('fail-pickup'));
+  await all.click();
+  await expect(all).toHaveCount(0);
+  await expect(page.getByTestId('ground-loot-panel')).toContainText('Registro completado');
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Botiquín de campaña');
+  await expect(page.getByTestId('ground-loot-carried')).toContainText('Carabina de pulsos');
+  await page.screenshot({path:'test-results/ground-field-inspection-complete-'+width+'.png'});
   // Return using the existing canonical transporter journey (the classic
   // group anchor is unchanged by individual orders). No injected transition.
   await page.getByTestId('ground-loot-close').click();
@@ -321,9 +346,17 @@ test('resolved encounter salvage uses exploration positions without AP and survi
     return save.receipts.flatMap((record:{salvage?:{item:string;officer:string}[]})=>
       (record.salvage??[]).map(({item,officer})=>({item,officer})));
   });
-  expect(await receipts()).toEqual([{item:'k47:aegis:energy-cell',officer:'venn'}]);
+  expect(await receipts()).toEqual([
+    {item:'k47:aegis:energy-cell',officer:'venn'},
+    {item:'k47:aegis:pulse-carbine',officer:'venn'},
+    {item:'k47:aegis:field-medkit',officer:'venn'},
+  ]);
   await page.reload();
   await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
-  expect(await receipts()).toEqual([{item:'k47:aegis:energy-cell',officer:'venn'}]);
+  expect(await receipts()).toEqual([
+    {item:'k47:aegis:energy-cell',officer:'venn'},
+    {item:'k47:aegis:pulse-carbine',officer:'venn'},
+    {item:'k47:aegis:field-medkit',officer:'venn'},
+  ]);
   await page.screenshot({path:'test-results/ground-salvage-return-'+width+'.png'});
 });

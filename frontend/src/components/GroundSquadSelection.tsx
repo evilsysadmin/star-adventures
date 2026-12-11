@@ -89,6 +89,7 @@ export type GroundSalvageView = {
   loot:(officerId:string,hostileId:string)=>{ok:boolean;reason?:string;items:readonly GroundLootItem[]};
   recovered:(officerId:string)=>readonly GroundLootItem[];
   take:(officerId:string,hostileId:string,item:string)=>boolean;
+  takeAll:(officerId:string,hostileId:string,items:readonly string[])=>boolean;
 };
 export type GroundCombatView = {
   phase:'squad'|'victory'|'truce'|'defeat'; round:number;
@@ -1638,6 +1639,7 @@ export function GroundSquadSelection({
               sources={lootSources} approaches={lootApproaches} inCombat={!!combat}
               onApproach={cell=>{setPlanned(null);setHover(null);requestMove(cell);}}
               recovered={lootView.recovered(actor)}
+              onTakeAll={!combat&&salvage?(hostile,items)=>salvage.takeAll(actor,hostile,items):undefined}
               disabled={disabled||(!!combat&&!combat.officers.some(o=>o.id===actor&&o.ap>0))}
               onTake={(hostile,item)=>combat?combat.command({type:'loot',officer:actor,hostile,item})
                 :salvage?.take(actor,hostile,item)??false}/>:null;
