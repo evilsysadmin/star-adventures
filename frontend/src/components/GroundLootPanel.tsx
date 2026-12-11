@@ -6,9 +6,10 @@ type Source={id:string;label:string;items:readonly GroundLootItem[]};
 type Approach={id:string;label:string;cell:string};
 const slots:Record<string,string>={hands:'Arma / suelo',belt:'Cinturón',pocket:'Bolsillo',backpack:'Mochila'};
 const nameOf=(item:GroundLootItem)=>item.identified?item.label:'Equipo sin identificar';
-export function GroundLootPanel({officer,officerName,sources,approaches,recovered,disabled,onTake,onApproach}:{
+export function GroundLootPanel({officer,officerName,sources,approaches,recovered,disabled,onTake,onApproach,inCombat=true}:{
   officer:string;officerName:string;sources:readonly Source[];recovered:readonly GroundLootItem[];
   approaches:readonly Approach[];
+  inCombat?:boolean;
   disabled:boolean;onTake:(hostile:string,item:string)=>boolean;onApproach:(cell:string)=>void;
 }){
   const [opened,setOpened]=useState<string|null>(null);
@@ -18,7 +19,7 @@ export function GroundLootPanel({officer,officerName,sources,approaches,recovere
     {(!!sources.length||!!approaches.length)&&<div className="ground-loot-choices">
       {approaches.map(item=><button type="button" key={item.id}
         data-testid={'ground-loot-approach-'+item.id} disabled={disabled}
-        onClick={()=>onApproach(item.cell)}>Acercarse a {item.label} · 1 PA</button>)}
+        onClick={()=>onApproach(item.cell)}>Acercarse a {item.label}{inCombat?' · 1 PA':''}</button>)}
       {sources.map(item=><button type="button" key={item.id} data-testid={'ground-loot-open-'+item.id}
         aria-expanded={source?.id===item.id}
         onClick={()=>{setOpened(item.id);setNotice('');}}>
@@ -37,10 +38,10 @@ export function GroundLootPanel({officer,officerName,sources,approaches,recovere
             disabled={disabled} onClick={()=>{
               const accepted=onTake(source.id,item.instanceId);
               setNotice(accepted?'Recuperado por '+officerName+'.':'Orden no disponible.');
-            }}>Recoger · 1 PA</button>
+            }}>Recoger{inCombat?' · 1 PA':''}</button>
         </div>)}
       </div>
-      {disabled&&<small>Sin órdenes disponibles para recoger.</small>}
+      {disabled&&<small>{inCombat?'Sin órdenes disponibles para recoger.':'Recogida no disponible.'}</small>}
       <p className="ground-loot-notice" role="status">{notice}</p>
     </section>}
     {!!recovered.length&&<details className="ground-loot-carried" data-testid="ground-loot-carried" data-officer={officer}>

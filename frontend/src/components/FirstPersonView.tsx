@@ -5,7 +5,7 @@ import world from '../../../content/scenes/meridian.json';
 import { startExploration, applyExploration, faceTile } from '../../../src/spatial.mjs';
 import { BridgeScene } from './BridgeScene';
 import { BridgeInteriorView } from './BridgeInteriorView';
-import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type SurfaceHostile } from './GroundSquadSelection';
+import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type SurfaceHostile } from './GroundSquadSelection';
 import {
   groundContacts, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
@@ -14,6 +14,7 @@ import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
   describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
 } from '../groundCombatSession';
+import { resolvedLootPreview, appendResolvedSalvage } from '../../../src/groundResolvedSalvage.mjs';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
 import { useGroundRealtime } from '../hooks/useGroundRealtime';
@@ -842,6 +843,30 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       }
     },
   } : null;
+  // Only the canonical classic route journal proves current integer cells.
+  // Continuous beta mode may display recovered gear but cannot pick up from
+  // a stale classic position. Both modes use the same encounter record.
+  const salvageView: GroundSalvageView|null = combatRecord?.resolved&&replayedCombat&&groundSnapshot ? {
+    officers:replayedCombat.officers,
+    loot:(officerId,hostileId)=>{
+      if(realtime.state)return {ok:false,reason:'realtime-unavailable',items:[]};
+      try{return resolvedLootPreview(world,combatRecord,groundSnapshot,officerId,hostileId);}
+      catch{return {ok:false,reason:'invalid-position',items:[]};}
+    },
+    recovered:officerId=>groundRecoveredEquipment(replayedCombat,officerId),
+    take:(officerId,hostileId,item)=>{
+      const record=combatRef.current,snapshot=groundRef.current;
+      if(paused||realtime.state||!showSquad||wideTrial||stateRef.current.area!=='surface'||
+        stateRef.current.pending||!record?.resolved||!snapshot||
+        !matchesGroundAnchor(snapshot,stateRef.current,squadIds))return false;
+      try{
+        const next=appendResolvedSalvage(world,record,snapshot,officerId,hostileId,item) as CombatRecord;
+        // A failed storage write must not acknowledge a persistent pickup.
+        if(!saveGroundCombat(next,localStorageOrNull()))return false;
+        combatRef.current=next;setCombatRecord(next);return true;
+      }catch{return false;}
+    },
+  }:null;
   const surfaceHostiles = (combat ? combat.hostiles
     : (liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? []) as SurfaceHostile[];
   return (
@@ -875,7 +900,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onMove={combat?combatMoveOrder:realtime.state?realtime.order:moveSelected}
                 previewMove={combat?combatPreview:realtime.state?realtime.preview:previewSelected}
                 reachableMove={combat?combatReach:realtime.state?undefined:reachableSelected}
-                hostiles={surfaceHostiles} fallenContacts={fallenContacts} combat={combatView} mapWorld={liveWorld}
+                hostiles={surfaceHostiles} fallenContacts={fallenContacts} combat={combatView} salvage={salvageView} mapWorld={liveWorld}
                 realtime={!combat&&!!realtime.state} realtimeFog={combat?null:realtime.vision}
                 realtimeMovingIds={realtime.state?.motion.officers
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}
