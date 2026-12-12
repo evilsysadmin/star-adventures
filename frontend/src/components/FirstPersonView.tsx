@@ -467,7 +467,7 @@ function regroupWalks(world: unknown, ids: string[], before: GroundSnapshot | nu
   return walks;
 }
 
-export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: (() => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
+export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: (() => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
   // In-place landing combat (src/groundCombat.mjs). The encounter always
   // replays on the authored world; exploration uses the world it leaves
   // behind (contacts gone once the encounter is resolved).
@@ -702,7 +702,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     if (selection.length !== squadIds.length || current.commands.length !== 0) return null;
     try { return new Set(reachableGroundSquadCells(liveWorldRef.current, stateRef.current)); } catch { return null; }
   }, [paused, showSquad, squadKey]);
-  const useGroundStation = useCallback((officerId: string, stationId: 'probe' | 'relief-point' | 'perimeter-uplink'): string => {
+  const useGroundStation = useCallback((officerId: string, stationId: 'probe' | 'relief-point' | 'perimeter-uplink' | 'sensor-vault'): string => {
     if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending)
       return 'Interacción no disponible durante esta operación.';
     const current = groundRef.current;
@@ -718,15 +718,18 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
         return onGroundMedical?.(action.pose as ViewState, officerId) ?? 'Asistencia médica no disponible.';
       if (stationId === 'perimeter-uplink' && action.event.action === 'secure-perimeter')
         return onGroundPerimeter?.(action.pose as ViewState, officerId) ?? 'Contacto táctico no disponible.';
+      if (stationId==='sensor-vault' && action.event.action==='extract-sensor-core')
+        return onGroundArchive?.(action.pose as ViewState, officerId) ?? 'Archivo no disponible.';
       return 'Esta estación no admite la acción solicitada.';
     } catch {
       return stationId === 'probe'
         ? 'Selecciona un oficial junto a la sonda para investigarla.'
         : stationId === 'relief-point'
           ? 'Selecciona un oficial junto al puesto de socorro para atender a los civiles.'
+          : stationId==='sensor-vault'?'Selecciona un oficial junto al archivo de sensores.'
           : 'Selecciona un oficial junto a la baliza para establecer contacto.';
     }
-  }, [paused, showSquad, onGroundProbe, onGroundMedical, onGroundPerimeter,
+  }, [paused, showSquad, onGroundProbe, onGroundMedical, onGroundPerimeter,onGroundArchive,
     squadKey, realtime.state, realtime.station]);
 
   const requestTransport = useCallback(() => {
@@ -940,6 +943,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onInspectProbe={id => useGroundStation(id, 'probe')}
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
+                onRecoverArchive={id=>useGroundStation(id,'sensor-vault')}
                 allowWholeMove={!combat && groundSnapshot.commands.length === 0}
                 disabled={paused || !!exploration.pending} />
             : exploration.area === 'bridge' && !bridgeFallback

@@ -201,6 +201,30 @@ export function App() {
     return 'Contacto táctico iniciado en la baliza.';
   }, [exploration.area, exploration.pending, fieldResolution, fieldHistory, savePerimeter]);
 
+  // Both views use one mission handler. Tactical callers supply the
+  // validated operator pose and ID; classic group interaction omits the ID.
+  const onGroundArchive = useCallback((pose: ViewState, officerId?: string): string => {
+    try {
+      const outcome = recoverSensorCore(
+        MANDATE_DEFINITION, mandate, world, pose, session.crew, awayTeam, officerId
+      );
+      setMandate(outcome.state);
+      const officer = OFFICERS.find(item => item.id === outcome.report.officerId)?.name;
+      const success=outcome.report.result==='core-recovered';
+      const notice=success
+        ? `Núcleo asegurado por ${officer}. Registro clasificado actualizado.`
+        : `Acceso insuficiente: ${officer}, capacidad técnica ${outcome.report.skill}/5. Prueba con otro especialista.`;
+      setCoreNotice(notice);
+      return success?'Archivo procesado. Consulta el canal reservado.':notice;
+    } catch {
+      const notice=mandate.orders['recover-core'] !== 'active'
+        ? 'La directiva ya está resuelta; el núcleo no puede recuperarse dos veces.'
+        : 'No es posible completar la extracción de este archivo.';
+      setCoreNotice(notice);
+      return 'Archivo no disponible. Consulta el canal reservado.';
+    }
+  },[mandate,session.crew,awayTeam]);
+
   const onSpatialEvent = useCallback((position: ViewState, event: ExplorationEvent) => {
     setExploration(position);
     setActiveStation(event.type === 'station' && position.area === 'bridge' ? (event.stationId ?? null) : null);
@@ -219,20 +243,7 @@ export function App() {
       }
     }
     if (event.type === 'station' && event.action === 'extract-sensor-core') {
-      try {
-        const outcome = recoverSensorCore(
-          MANDATE_DEFINITION, mandate, world, position, session.crew, awayTeam
-        );
-        setMandate(outcome.state);
-        const officer = OFFICERS.find(item => item.id === outcome.report.officerId)?.name;
-        setCoreNotice(outcome.report.result === 'core-recovered'
-          ? `Núcleo asegurado por ${officer}. Registro clasificado actualizado.`
-          : `Acceso insuficiente: ${officer}, capacidad técnica ${outcome.report.skill}/5. Cambia especialistas en el puente.`);
-      } catch {
-        setCoreNotice(mandate.orders['recover-core'] !== 'active'
-          ? 'La directiva ya está resuelta; el núcleo no puede recuperarse dos veces.'
-          : 'No es posible completar la extracción de este archivo.');
-      }
+      onGroundArchive(position);
     }
     if (event.type === 'station' && event.action === 'assist-evacuees') {
       try {
@@ -250,7 +261,7 @@ export function App() {
           : 'La intervención no puede completarse en este momento.');
       }
     }
-  }, [session.crew, awayTeam, mandate, fieldResolution, fieldHistory, savePerimeter, game.immersive, game.setJournalOpen]);
+  }, [session.crew, awayTeam, mandate, fieldResolution, fieldHistory, savePerimeter, game.immersive, game.setJournalOpen,onGroundArchive]);
   const restart = () => {
     game.setJournalOpen(false);
     setSession(prev => applyCrewAction(episode, prev, { type: 'restart' }));
@@ -518,7 +529,7 @@ export function App() {
                 : missionPhase === 'field' ? 'relief-point'
                 : missionPhase === 'extract' || (missionPhase === 'abandoned' && exploration.area === 'surface') ? 'beam-out' : null}
               onSpatialEvent={onSpatialEvent} onGroundProbe={onGroundProbe} onGroundMedical={onGroundMedical}
-              onGroundPerimeter={onGroundPerimeter}
+              onGroundPerimeter={onGroundPerimeter} onGroundArchive={onGroundArchive}
               squad={awayTeam.squad.map((id: string) => {
                 const officer = OFFICERS.find(candidate => candidate.id === id)!;
                 return { id: officer.id, name: officer.name };

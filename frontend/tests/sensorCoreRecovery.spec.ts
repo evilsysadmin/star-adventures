@@ -106,3 +106,56 @@ test('old simulated covert success remains readable, labelled and resettable wit
   await expect(page.getByTestId('mandate-covert-status')).toHaveText('Completada');
   await expect(page.getByTestId('mandate-legacy-core')).toHaveCount(0);
 });
+
+
+for(const width of [390,1280]){
+ test('tactical archive uses actual selected operator and retains private journal '+width,async({page})=>{
+  test.setTimeout(120000);
+  await page.setViewportSize({width,height:850});
+  await page.goto('/');
+  await page.getByTestId('captain-transport').click({timeout:25000});
+  await page.getByTestId('transport-confirm').click();
+  const board=page.getByTestId('ground-squad-board');
+  await expect(board).toBeVisible();
+  const select=async(id:string)=>{
+    await page.getByTestId('ground-select-'+id).click();
+    await expect(page.getByTestId('ground-select-'+id)).toHaveAttribute('aria-pressed','true');
+    await page.waitForTimeout(300);
+  };
+  const inspect=async()=>{
+    const face=page.getByTestId('ground-waypoint-metal-face-sensor-vault');
+    await expect(face).toBeVisible();
+    const b=await board.boundingBox(),f=await face.boundingBox();
+    if(!b||!f)throw Error('Missing archive projection');
+    await board.click({position:{x:f.x+f.width/2-b.x,y:f.y+f.height/2-b.y}});
+    await expect(page.getByTestId('ground-station-context')).toBeVisible();
+    await expect(page.getByTestId('ground-station-use')).toBeEnabled();
+  };
+  const history=()=>page.evaluate(()=>{
+    const raw=JSON.parse(localStorage.getItem('shadowops.star-adventures.outpost-orders.v1')||'{}');
+    return (raw.actions??[]).filter((a:{incidentId?:string})=>a.incidentId==='field-core-extracted');
+  });
+  await select('dorn');
+  await inspect();
+  await expect(page.getByTestId('ground-station-context')).toContainText('Nara Venn');
+  await page.screenshot({path:'test-results/ground-context-archive-'+width+'.png'});
+  await page.getByTestId('ground-station-use').click();
+  await expect(page.getByTestId('ground-current-notice')).toContainText('Acceso insuficiente: Kael Dorn',{timeout:20000});
+  expect(await history()).toEqual([]);
+  await select('venn');
+  await inspect();
+  await page.getByTestId('ground-station-use').click();
+  await expect(page.getByTestId('ground-current-notice')).toContainText('Archivo procesado',{timeout:20000});
+  await expect.poll(async()=> (await history()).length).toBe(2);
+  const actions=await history();
+  expect(actions[0]).toMatchObject({type:'record',public:false,witnesses:['venn']});
+  await page.reload();
+  await expect(board).toBeVisible();
+  expect(await history()).toEqual(actions);
+  await select('venn');
+  await inspect();
+  await page.getByTestId('ground-station-use').click();
+  await expect(page.getByTestId('ground-current-notice')).toContainText('Archivo no disponible');
+  expect(await history()).toEqual(actions);
+ });
+}
