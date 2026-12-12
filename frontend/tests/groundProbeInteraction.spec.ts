@@ -112,3 +112,54 @@ test.describe('fresh continuous surface',()=>{
  });
 }
 });
+
+test.describe('contextual station controls',()=>{
+ test.use({storageState:freshCaptainStorageState()});
+ for(const width of [390,1280]){
+  test('station context selects specialist and uses real probe after approach '+width,async({page})=>{
+   test.setTimeout(100000);
+   await page.setViewportSize({width,height:850});
+   await page.goto('/');
+   await page.getByTestId('captain-transport').click({timeout:25000});
+   await page.getByTestId('transport-confirm').click();
+   await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+   await page.getByTestId('ground-select-all').click();
+   const face=page.getByTestId('ground-waypoint-metal-face-probe');
+   await expect(face).toBeVisible();
+   // Passive SVG art: use its projected screen point via the board.
+   const board=page.getByTestId('ground-squad-board');
+   const b=await board.boundingBox(),f=await face.boundingBox();
+   if(!b||!f)throw Error('Missing station projection');
+   await board.click({position:{x:f.x+f.width/2-b.x,y:f.y+f.height/2-b.y}});
+   // Primary click is the station disclosure; right click remains movement.
+   const panel=page.getByTestId('ground-station-context');
+   await expect(panel).toBeVisible();
+   await expect(panel).toContainText('Nara Venn');
+   await expect(page.getByTestId('ground-station-use')).toBeDisabled();
+   await page.screenshot({path:'test-results/ground-station-context-group-'+width+'.png'});
+   await page.getByTestId('ground-station-select-specialist').click();
+   await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+   await expect(page.getByTestId('ground-station-use')).toBeEnabled();
+   await page.screenshot({path:'test-results/ground-station-context-ready-'+width+'.png'});
+   // The active card must not cover the main objective or be covered by
+   // another HUD control; check actual browser geometry and picking.
+   const objective=page.getByTestId('surface-primary-objective');
+   await expect(objective).toBeVisible();
+   const panelBox=await panel.boundingBox(), objectiveBox=await objective.boundingBox();
+   if(!panelBox||!objectiveBox)throw Error('Missing station or objective geometry');
+   expect(panelBox.x+panelBox.width<=objectiveBox.x||objectiveBox.x+objectiveBox.width<=panelBox.x||
+     panelBox.y+panelBox.height<=objectiveBox.y||objectiveBox.y+objectiveBox.height<=panelBox.y).toBe(true);
+   expect(await page.getByTestId('ground-station-use').evaluate(el=>{
+     const r=el.getBoundingClientRect();
+     return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   })).toBe(true);
+   if(width===390)await expect(page.locator('.ground-squad-instructions')).toBeHidden();
+   await page.getByTestId('ground-station-use').click();
+   await expect(page.getByTestId('ground-probe-status')).toContainText('Nara Venn: firma mineral registrada',{timeout:20000});
+   await expect(panel).toHaveCount(0);
+   await expect(page.getByTestId('explore-heading')).toContainText('4:5');
+   await page.reload();
+   await expect(page.getByTestId('away-finding')).toContainText('Sonda investigada: firma mineral registrada');
+  });
+ }
+});

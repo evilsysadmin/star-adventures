@@ -373,3 +373,42 @@
  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
  .ground-squad-viewbar button.ground-objective-focus{font-size:10px;padding:4px 7px}
 }
+
+/* Station disclosure exists only during inspection. Keep it away from the
+   center and preserve original board picking and the regular command bar. */
+.ground-station-context{position:absolute;z-index:7;right:12px;bottom:132px;width:min(270px,calc(100% - 24px));box-sizing:border-box;padding:10px;display:grid;gap:6px;border:1px solid #799e99;background:#10262ef5;color:#e1eee8;border-radius:8px;box-shadow:0 6px 22px #0007;font-size:12px;pointer-events:auto}
+.ground-station-context header{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.ground-station-context header span,.ground-station-context p{display:grid;gap:3px;margin:0}
+.ground-station-context small{font-size:10px;color:#b5cbc7}
+.ground-station-context header small{color:#e4c990;letter-spacing:.07em}
+.ground-station-context header strong{font-size:15px}
+.ground-station-context button{min-height:44px;background:#1a3842;color:#e1eee8;border:1px solid #749b98;border-radius:4px;padding:5px 8px;font:700 12px 'DM Sans',sans-serif;cursor:pointer}
+.ground-station-context button:disabled{opacity:.55;cursor:default}
+.ground-station-context button.ground-station-primary{background:#d6bf8c;color:#182a2b;border-color:#e6d3a6}
+.ground-station-context header button{min-width:44px}
+.ground-station-context button:focus-visible{outline:2px solid #efd29a;outline-offset:2px}
+.ground-squad:has(.ground-loot-panel) .ground-station-context{display:none}
+@media(max-width:700px){.ground-station-context{right:8px;bottom:126px;width:min(270px,calc(100% - 16px));max-height:42vh;overflow-y:auto;overscroll-behavior:contain}}
+
+/* Inspect on the lower-left desktop flank, not on top of the mission
+   dock. On phones the command rail stays visible but help/status yield
+   their space for the duration of this explicit disclosure. */
+@media(min-width:1000px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context{
+   left:175px;right:auto;bottom:132px;width:270px;max-height:calc(100% - 210px);overflow-y:auto;
+ }
+}
+@media(min-width:701px) and (max-width:999px){
+ .game-shell[data-interface=game][data-location=surface]:has(.ground-station-context) .mission-transmission{
+   top:64px;bottom:auto;max-height: min(160px,24vh);overflow-y:auto;
+ }
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context{
+   max-height: min(280px,calc(100% - 320px));overflow-y:auto;
+ }
+}
+@media(max-width:700px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad:has(.ground-station-context) .ground-squad-instructions,
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad:has(.ground-station-context) .ground-squad-event-strip{
+   visibility:hidden;pointer-events:none;
+ }
+}
