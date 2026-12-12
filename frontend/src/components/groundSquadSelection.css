@@ -355,3 +355,21 @@
 .ground-active-objective{animation:ground-objective-breathe 2.8s ease-in-out infinite}
 @keyframes ground-objective-breathe{0%,100%{opacity:.7}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.ground-active-objective{animation:none}}
+
+/* Only present while the known destination is outside the camera. It shares
+   the camera bar rather than turning a passive map marker into a hit target. */
+.ground-squad-viewbar .ground-objective-focus{
+  min-height:44px;background:#233b3d;color:#f5ddb0;border-color:#a48d62;
+}
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+.ground-squad-viewbar button.ground-objective-focus{
+  min-height:44px;color:#f5ddb0;background:#233b3d;border-color:#a48d62;
+}
+@media(max-width:520px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+ .ground-squad-viewbar:has(.ground-objective-focus):not(:has(.ground-squad-sector-picker)){
+   flex-wrap:wrap;max-width:min(210px,calc(100% - 166px));gap:3px;
+ }
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+ .ground-squad-viewbar button.ground-objective-focus{font-size:10px;padding:4px 7px}
+}

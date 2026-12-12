@@ -1119,6 +1119,17 @@ export function GroundSquadSelection({
         }}>
         {followSquad ? compact ? 'Examinar mapa' : 'Mapa completo' : 'Seguir equipo'}
       </button>
+      {objectiveEdge&&knownObjective&&panEnabled&&!combat&&
+        <button type="button" className="ground-objective-focus" data-testid="ground-objective-focus"
+          disabled={disabled||animating||moveMode}
+          aria-label="Centrar cámara en el objetivo"
+          onClick={()=>{
+            const target=tile(knownObjective.x,knownObjective.y);
+            // Reuse the same explored-world clamp as the arrow keys.
+            // No movement order, changes to fog, or new inspection mode.
+            setCameraPan(clampPan({x:target.x-cameraWidth/2-cameraX0,
+              y:target.y-cameraHeight/2-cameraY0}));
+          }}>Centrar objetivo</button>}
       {compact&&!followSquad&&<label className="ground-squad-sector-picker">
         <span>Examinar</span>
         <select data-testid="ground-map-sector" aria-label="Examinar sector del mapa"
