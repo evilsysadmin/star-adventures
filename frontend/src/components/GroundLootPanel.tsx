@@ -34,21 +34,22 @@ function EquipmentGlyph({item}:{item:GroundLootItem}){
     </g>
   </svg>;
 }
-export function GroundLootPanel({officer,officerName,sources,approaches,recovered,disabled,onTake,onApproach,onTakeAll,inCombat=true}:{
+export function GroundLootPanel({officer,officerName,sources,approaches,recovered,disabled,onTake,onApproach,onTakeAll,inCombat=true,requestedSource=null,onCloseRequest}:{
   officer:string;officerName:string;sources:readonly Source[];recovered:readonly GroundLootItem[];
   approaches:readonly Approach[];
   inCombat?:boolean;
+  requestedSource?:string|null;onCloseRequest?:()=>void;
   disabled:boolean;onTake:(hostile:string,item:string)=>boolean;onApproach:(cell:string)=>void;
   onTakeAll?:(hostile:string,items:readonly string[])=>boolean;
 }){
   const [opened,setOpened]=useState<string|null>(null);
-  const source=sources.find(item=>item.id===opened);
+  const source=sources.find(item=>item.id===(requestedSource??opened));
   const [notice,setNotice]=useState('');
-  const close=()=>{setOpened(null);setNotice('');};
+  const close=()=>{setOpened(null);setNotice('');onCloseRequest?.();};
   const sourceId=source?.id;
   useEffect(()=>{
     if(!sourceId)return;
-    return pushEscapeLayer(()=>{setOpened(null);setNotice('');return true;});
+    return pushEscapeLayer(()=>{close();return true;});
   },[sourceId]);
   useEffect(()=>{if(opened&&!sourceId){setOpened(null);setNotice('');}},[opened,sourceId]);
   return <>

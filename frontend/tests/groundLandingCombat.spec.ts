@@ -272,10 +272,21 @@ test('resolved encounter salvage uses exploration positions without AP and survi
   const approach=page.getByTestId('ground-loot-approach-aegis');
   await expect(approach).toBeVisible();
   await expect(approach).not.toContainText('PA');
+  // Select the real corpse on the map, not the HUD shortcut. No pickup or
+  // movement occurs until the explicit approach is issued.
+  const before=await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.ground-squad.v1'));
+  await cell(page,11,3).click({force:true});
+  await expect(page.getByTestId('ground-move-status')).toContainText('Registrar Incursor Aegis');
+  await expect(page.getByTestId('ground-loot-panel')).toHaveCount(0);
+  expect(await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.ground-squad.v1'))).toBe(before);
+  await page.screenshot({path:'test-results/ground-context-body-approach-'+width+'.png'});
   await approach.click();
   const open=page.getByTestId('ground-loot-open-aegis');
-  await expect(open).toBeVisible({timeout:20_000});
-  await open.click();
+  // Explicit approach opens the same existing inspection on arrival;
+  // no loot is transferred until the player chooses a real item.
+  await expect(page.getByTestId('ground-loot-panel')).toBeVisible({timeout:20_000});
+  await expect(page.getByTestId('ground-loot-take-all')).toContainText('(3)');
+  await page.screenshot({path:'test-results/ground-context-body-ready-'+width+'.png'});
   const item=page.getByTestId('ground-loot-take-k47:aegis:energy-cell');
   await expect(item).toHaveText('Recoger');
   await page.screenshot({path:'test-results/ground-resolved-loot-'+width+'.png'});
