@@ -5,7 +5,8 @@ import { startCrew } from '../src/crew.mjs';
 import { startAwayTeam, investigateProbe, PROBE_FINDING } from '../src/awayTeam.mjs';
 import { startGroundSquadPositions, orderGroundOfficerMove, serializeGroundSquadPositions,
   deserializeGroundSquadPositions } from '../src/groundSquadPositions.mjs';
-import { groundStationUse } from '../src/groundSquadInteractions.mjs';
+import { groundStationUse,groundReturnOffer } from '../src/groundSquadInteractions.mjs';
+import { applyExploration } from '../src/spatial.mjs';
 
 const world = JSON.parse(readFileSync(new URL('../content/scenes/meridian.json', import.meta.url), 'utf8'));
 const away = startAwayTeam();
@@ -73,4 +74,24 @@ test('a real squad officer at the perimeter uplink authorizes optional tactical 
     action,'F5 must reproduce the exact same physical authorization');
   assert.throws(()=>groundStationUse(world,away,restored,'venn','perimeter-uplink'),
     /not adjacent/,'a distant selected officer may not borrow Mira\'s position');
+});
+
+
+test('tactical return offers confirmation at real operator position without replacing the campaign anchor',()=>{
+  const start=initial();
+  // Venn begins immediately north of the real pad (4,6).
+  const before=JSON.stringify(start);
+  const offer=groundReturnOffer(world,away,start,spatial,'venn');
+  assert.equal(offer.event.type,'transition-offered');
+  assert.deepEqual(offer.state,{...spatial,pending:{id:'beam-out',to:'bridge'}});
+  assert.deepEqual(applyExploration(world,offer.state,{type:'decline'}).state,spatial);
+  assert.equal(applyExploration(world,offer.state,{type:'confirm'}).state.area,'bridge');
+  assert.equal(JSON.stringify(start),before);
+  const distant=orderGroundOfficerMove(world,away,start,'venn',{x:4,y:3}).snapshot;
+  assert.throws(()=>groundReturnOffer(world,away,distant,spatial,'venn'),/not adjacent/);
+  assert.throws(()=>groundReturnOffer(world,away,start,spatial,'unknown'),/Unknown/);
+  assert.throws(()=>groundReturnOffer(world,away,start,{...spatial,heading:'E'},'venn'),/anchor mismatch/);
+  assert.throws(()=>groundReturnOffer(world,away,start,offer.state,'venn'),/idle surface/);
+  const restored=deserializeGroundSquadPositions(world,away,serializeGroundSquadPositions(world,away,start));
+  assert.deepEqual(groundReturnOffer(world,away,restored,spatial,'venn'),offer);
 });
