@@ -8,6 +8,7 @@ const STATION_ORDERS = Object.freeze({
   probe: 'inspect-probe',
   'relief-point': 'assist-civilians',
   'perimeter-uplink': 'perimeter-contact',
+  'sensor-vault': 'recover-archive',
 });
 
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
