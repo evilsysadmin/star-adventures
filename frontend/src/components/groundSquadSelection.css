@@ -389,3 +389,26 @@
 .ground-station-context button:focus-visible{outline:2px solid #efd29a;outline-offset:2px}
 .ground-squad:has(.ground-loot-panel) .ground-station-context{display:none}
 @media(max-width:700px){.ground-station-context{right:8px;bottom:126px;width:min(270px,calc(100% - 16px));max-height:42vh;overflow-y:auto;overscroll-behavior:contain}}
+
+/* Inspect on the lower-left desktop flank, not on top of the mission
+   dock. On phones the command rail stays visible but help/status yield
+   their space for the duration of this explicit disclosure. */
+@media(min-width:1000px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context{
+   left:175px;right:auto;bottom:132px;width:270px;max-height:calc(100% - 210px);overflow-y:auto;
+ }
+}
+@media(min-width:701px) and (max-width:999px){
+ .game-shell[data-interface=game][data-location=surface]:has(.ground-station-context) .mission-transmission{
+   top:64px;bottom:auto;max-height: min(160px,24vh);overflow-y:auto;
+ }
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context{
+   max-height: min(280px,calc(100% - 320px));overflow-y:auto;
+ }
+}
+@media(max-width:700px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad:has(.ground-station-context) .ground-squad-instructions,
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad:has(.ground-station-context) .ground-squad-event-strip{
+   visibility:hidden;pointer-events:none;
+ }
+}

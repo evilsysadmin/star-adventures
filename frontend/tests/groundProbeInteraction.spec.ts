@@ -141,6 +141,19 @@ test.describe('contextual station controls',()=>{
    await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
    await expect(page.getByTestId('ground-station-use')).toBeEnabled();
    await page.screenshot({path:'test-results/ground-station-context-ready-'+width+'.png'});
+   // The active card must not cover the main objective or be covered by
+   // another HUD control; check actual browser geometry and picking.
+   const objective=page.getByTestId('surface-primary-objective');
+   await expect(objective).toBeVisible();
+   const panelBox=await panel.boundingBox(), objectiveBox=await objective.boundingBox();
+   if(!panelBox||!objectiveBox)throw Error('Missing station or objective geometry');
+   expect(panelBox.x+panelBox.width<=objectiveBox.x||objectiveBox.x+objectiveBox.width<=panelBox.x||
+     panelBox.y+panelBox.height<=objectiveBox.y||objectiveBox.y+objectiveBox.height<=panelBox.y).toBe(true);
+   expect(await page.getByTestId('ground-station-use').evaluate(el=>{
+     const r=el.getBoundingClientRect();
+     return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   })).toBe(true);
+   if(width===390)await expect(page.locator('.ground-squad-instructions')).toBeHidden();
    await page.getByTestId('ground-station-use').click();
    await expect(page.getByTestId('ground-probe-status')).toContainText('Nara Venn: firma mineral registrada',{timeout:20000});
    await expect(panel).toHaveCount(0);
