@@ -21,7 +21,7 @@ import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
 import { useGroundRealtime } from '../hooks/useGroundRealtime';
 import { planGroundSquadRoute, reachableGroundSquadCells, groundSurfaceCellPath } from '../../../src/groundSquadRoute.mjs';
-import { groundStationUse } from '../../../src/groundSquadInteractions.mjs';
+import { groundStationUse,groundReturnOffer } from '../../../src/groundSquadInteractions.mjs';
 import { startAwayTeam } from '../../../src/awayTeam.mjs';
 import { localStorageOrNull } from '../session';
 import {
@@ -510,7 +510,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   const squadIds = squad.map(officer => officer.id);
   const realtime = useGroundRealtime({
     legacy:groundSnapshot,ids:squadIds,
-    surface:exploration.area==='surface',showSquad:showSquad&&!wideTrial,paused,
+    surface:exploration.area==='surface',showSquad:showSquad&&!wideTrial,paused:paused||!!exploration.pending,
   });
   // A bridge transition cannot carry a planetary sandbox into another area.
   // Its independent motion save is retained for the next explicit opt-in.
@@ -732,6 +732,24 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   }, [paused, showSquad, onGroundProbe, onGroundMedical, onGroundPerimeter,onGroundArchive,
     squadKey, realtime.state, realtime.station]);
 
+  const requestGroundReturn = useCallback((officerId:string):string=>{
+    const anchor=stateRef.current,current=groundRef.current,record=combatRef.current;
+    if(paused||!showSquad||wideTrial||anchor.area!=='surface'||anchor.pending||
+       !current||!matchesGroundAnchor(current,anchor,squadIds)||record&&!record.resolved)
+      return 'Transporte no disponible durante esta operación.';
+    try{
+      if(record&&combatState(world,record).officers.find(o=>o.id===officerId)?.hp===0)
+        return 'Selecciona un oficial operativo para solicitar transporte.';
+      const result=realtime.state
+        ?realtime.returnOffer(officerId,anchor)
+        :groundReturnOffer(liveWorldRef.current,{...startAwayTeam(),squad:squadIds},current,anchor,officerId);
+      const next=result.state as ViewState;
+      stateRef.current=next;setExploration(next);setEvent(result.event);
+      onSpatialEvent?.(next,result.event);
+      return 'Transporte solicitado. Confirma el regreso de todo el equipo.';
+    }catch{return 'El oficial debe detenerse junto al transportador.';}
+  },[paused,showSquad,wideTrial,squadKey,realtime.state,realtime.returnOffer,onSpatialEvent]);
+
   const requestTransport = useCallback(() => {
     const result = requestCaptainTransport(liveWorldRef.current, stateRef.current);
     stateRef.current = result.state; setExploration(result.state); setEvent(result.event);
@@ -944,6 +962,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
                 onRecoverArchive={id=>useGroundStation(id,'sensor-vault')}
+                onReturnTransport={requestGroundReturn}
                 allowWholeMove={!combat && groundSnapshot.commands.length === 0}
                 disabled={paused || !!exploration.pending} />
             : exploration.area === 'bridge' && !bridgeFallback

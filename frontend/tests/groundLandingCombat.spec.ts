@@ -371,3 +371,52 @@ test('resolved encounter salvage uses exploration positions without AP and survi
   ]);
   await page.screenshot({path:'test-results/ground-salvage-return-'+width+'.png'});
 });
+
+
+for(const width of [390,1280]){
+ test('contextual transporter offers whole-team return, cancel and F5 retain squad '+width,async({page})=>{
+  test.setTimeout(90000);
+  await land(page,width,850);
+  await order(page,'dorn',4,3);
+  const dorn=page.getByTestId('ground-unit-dorn');
+  const board=page.getByTestId('ground-squad-board');
+  const saved=()=>page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.ground-squad.v1'));
+  const before=await saved();
+  const open=async()=>{
+    await page.getByTestId('ground-select-venn').click();
+    await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+    await page.waitForTimeout(300);
+    const face=page.getByTestId('ground-waypoint-metal-face-beam-out');
+    await expect(face).toBeVisible();
+    const f=await face.boundingBox(),b=await board.boundingBox();
+    if(!f||!b)throw Error('Missing transporter projection');
+    await board.click({position:{x:f.x+f.width/2-b.x,y:f.y+f.height/2-b.y}});
+    const panel=page.getByTestId('ground-station-context');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText('Regresará todo el equipo');
+    await expect(page.getByTestId('ground-station-use')).toBeEnabled();
+    await expect(page.getByTestId('transport-confirm')).toHaveCount(0);
+    await page.screenshot({path:'test-results/ground-context-transport-'+width+'.png'});
+    await page.getByTestId('ground-station-use').click();
+    await expect(page.getByTestId('transport-confirm')).toHaveText('Volver al puente');
+    expect(await saved()).toBe(before);
+  };
+  await open();
+  await page.getByTestId('transport-decline').click();
+  await expect(board).toBeVisible();
+  await expect(dorn).toHaveAttribute('data-grid-y','3');
+  expect(await saved()).toBe(before);
+  await open();
+  await page.reload();
+  // Spatial checkpoints deliberately never persist pending dialogs.
+  await expect(board).toBeVisible();
+  await expect(page.getByTestId('transport-confirm')).toHaveCount(0);
+  await expect(dorn).toHaveAttribute('data-grid-y','3');
+  expect(await saved()).toBe(before);
+  await open();
+  await page.screenshot({path:'test-results/ground-context-transport-confirm-'+width+'.png'});
+  await page.getByTestId('transport-confirm').click();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
+  await expect.poll(saved).toBe(null);
+ });
+}
