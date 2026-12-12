@@ -11,7 +11,10 @@ export const CORE_INCIDENT = 'field-core-extracted';
 const TECHNICAL_THRESHOLD = 3;
 const fail = message => { throw new MandateError(message); };
 
-export function recoverSensorCore(definition, mandate, world, exploration, crew, away) {
+// The optional operator is supplied only by the tactical station path after
+// validating that officer's real pose. The classic group view retains its
+// established strongest-deployed-specialist behavior when it is omitted.
+export function recoverSensorCore(definition, mandate, world, exploration, crew, away, officerId = undefined) {
   validateWorld(world);
   validateExploration(world, exploration);
   validateCrew(crew);
@@ -28,7 +31,10 @@ export function recoverSensorCore(definition, mandate, world, exploration, crew,
     item.type === 'station' && item.action === CORE_STATION_ACTION &&
     item.x === ahead.x && item.y === ahead.y);
   if (!station) fail('Sensor core must be physically faced at its authored station');
-  const strongest = away.squad.map(officerId => {
+  if (officerId !== undefined && !away.squad.includes(officerId))
+    fail('Selected technical operator is not deployed');
+  const candidates = officerId === undefined ? away.squad : [officerId];
+  const strongest = candidates.map(officerId => {
     const officer = OFFICERS.find(item => item.id === officerId);
     const levelBonus = Math.floor((crew.progression[officerId].level - 1) / 2);
     const skill = Math.min(5, Math.max(officer.skills.science, officer.skills.engineering) + levelBonus);
