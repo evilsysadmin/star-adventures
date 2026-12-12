@@ -624,6 +624,8 @@ export function GroundSquadSelection({
     return ()=>window.removeEventListener('keydown',onKey);
   },[]);
   const [queueFor,setQueueFor]=useState<string[]|null>(null);
+  // A contextual body target is transient intent, not another inventory.
+  const [lootTarget,setLootTarget]=useState<string|null>(null);
   const [moveNotice, setMoveNotice] = useState('Selecciona un oficial o todo el equipo para dar una orden.');
   const [orderedIds,setOrderedIds]=useState<string[]>([]);
   const [scienceNotice, setScienceNotice] = useState('Acerca un oficial a la sonda científica para investigarla.');
@@ -743,6 +745,7 @@ export function GroundSquadSelection({
   };
   const requestMove = (tileId: string | null, exact?:Point|null, queue=false): boolean => {
     if (!tileId || disabled) return false;
+    setLootTarget(null);
     setLastNotice('move');
     setPendingOrder(null);
     setMoveMode(false);
@@ -883,6 +886,17 @@ export function GroundSquadSelection({
   // Context disclosure is UI-only; the existing station order still owns
   // proximity, the actual officer, skill checks and the mission journal.
   const [contextStationId,setContextStationId]=useState<string|null>(null);
+  const visibleBodies=fallenContacts.filter(contact=>
+    displayedFog.visible.has(contact.x+','+contact.y)&&
+    !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id));
+  const targetedBody=!combat&&salvage?visibleBodies.find(contact=>contact.id===lootTarget):undefined;
+  useEffect(()=>{
+    if(lootTarget&&(!targetedBody||disabled))setLootTarget(null);
+  },[lootTarget,targetedBody?.id,disabled]);
+  useEffect(()=>{
+    if(!lootTarget)return;
+    return pushEscapeLayer(()=>{setLootTarget(null);setPlanned(null);setHover(null);return true;});
+  },[lootTarget]);
   const stationActions={
     probe:{order:'inspect-probe',action:'Investigar sonda',discipline:'science',label:'Ciencia'},
     'relief-point':{order:'assist-civilians',action:'Atender civiles',discipline:'medicine',label:'Medicina'},
@@ -1055,6 +1069,17 @@ export function GroundSquadSelection({
     // is refused without dropping the selection. Officers still select, a
     // marquee still selects, Shift still edits the selection.
     if (!start.dragged && !isSelectionDrag(start.start, end) && !start.additive) {
+      // Corpses remain passive SVG art and traversable terrain. Only the
+      // exploration primary interaction targets a body; explicit move
+      // mode, right click, officer selection and combat retain their rules.
+      const body=!combat&&salvage&&!animating&&!start.target?
+        visibleBodies.find(contact=>contact.x+','+contact.y===start.tile):undefined;
+      if(body){
+        setContextStationId(null);setPlanned(null);setHover(null);setLootTarget(body.id);
+        setLastNotice('move');setMoveNotice('Registrar '+body.label+' · elige un oficial y la acción disponible.');
+        return;
+      }
+      setLootTarget(null);
       const station=knownStationAt(start.tile,end,!!start.target);
       const details=stationAction(station?.id??null);
       if(!combat&&station&&details){
@@ -1220,6 +1245,7 @@ export function GroundSquadSelection({
           // wayfinding plaque overlaps the floor cell. Station disclosure
           // belongs to primary tap/held touch, never steals this input.
           closeStationContext();
+          setLootTarget(null);
           requestMove(pickGroundCell(event.clientX,event.clientY),
             realtime?pickFreePoint(event.clientX,event.clientY):null);
         }}>
@@ -1723,9 +1749,7 @@ export function GroundSquadSelection({
         const lootView=combat?.phase==='squad'?combat:!combat?salvage:null;
         // A visible body can be approached with a real, explicit move order.
         // Especially useful on portrait screens where its cell may be clipped.
-        const lootContacts=actor&&lootView?fallenContacts.filter(contact=>
-          displayedFog.visible.has(contact.x+','+contact.y)&&
-          !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id)):[];
+        const lootContacts=actor&&lootView?visibleBodies.filter(contact=>!targetedBody||contact.id===targetedBody.id):[];
         const lootSources=actor&&lootView?lootContacts.flatMap(contact=>{
           const preview=lootView.loot(actor,contact.id);
           return preview.ok?[{id:contact.id,label:contact.label,items:preview.items}]:[];
@@ -1744,10 +1768,27 @@ export function GroundSquadSelection({
           const destination=routes[0]?.point;
           return destination?[{id:contact.id,label:contact.label,cell:destination.x+','+destination.y}]:[];
         }):[];
+        if(targetedBody&&lootView&&(!actor||!lootSources.length&&!lootApproaches.length)){
+          // No item preview until the canonical proximity/sight check passes.
+          // Group selection does not silently assign a looter.
+          return <section className="ground-station-context" role="region" aria-label="Registrar contacto abatido" data-testid="ground-body-context">
+            <header><span><small>REGISTRO DE CAMPO</small><strong>{targetedBody.label}</strong></span>
+              <button type="button" aria-label="Cerrar registro" onClick={()=>setLootTarget(null)}>×</button></header>
+            <p>{!actor?'Selecciona un oficial para registrar el contacto.':'No se puede registrar desde esta posición. Elige otro oficial o acércate.'}</p>
+            {squad.filter(o=>lootView.officers.some(live=>live.id===o.id&&live.hp>0)).map(o=>
+              <button type="button" key={o.id} data-testid={'ground-body-select-'+o.id}
+                onClick={()=>{setSelected([o.id]);setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);}}>{o.name}</button>)}
+          </section>;
+        }
         const lootPanel=actor&&lootView&&lootView.officers.some(o=>o.id===actor&&o.hp>0)
           ? <GroundLootPanel key={actor+(combat?'-combat':'-explore')} officer={actor} officerName={officerName(actor)}
               sources={lootSources} approaches={lootApproaches} inCombat={!!combat}
-              onApproach={cell=>{setPlanned(null);setHover(null);requestMove(cell);}}
+              requestedSource={targetedBody?.id??null} onCloseRequest={()=>setLootTarget(null)}
+              onApproach={cell=>{
+                setPlanned(null);setHover(null);
+                const target=targetedBody?.id;
+                if(requestMove(cell)&&target)setLootTarget(target);
+              }}
               recovered={lootView.recovered(actor)}
               onTakeAll={!combat&&salvage?(hostile,items)=>salvage.takeAll(actor,hostile,items):undefined}
               disabled={disabled||(!!combat&&!combat.officers.some(o=>o.id===actor&&o.ap>0))}
@@ -1968,6 +2009,8 @@ export function GroundSquadSelection({
       En móvil, activa «Sumar» y toca los nombres para crear un grupo.
       Con la selección hecha, la casilla decide la orden: suelo libre, mover;
       una estación (o su placa), usarla, acercándose primero si hace falta.
+      Fuera de combate, toca un contacto abatido para registrar su equipo;
+      el clic derecho o Mover siguen permitiendo pisar su casilla.
       El clic derecho también mueve. Con teclado, «Mover», flechas y Enter.
       Sin «Mover» armado, las flechas desplazan la cámara por el terreno ya
       descubierto; C o Inicio la recentra en el equipo.
