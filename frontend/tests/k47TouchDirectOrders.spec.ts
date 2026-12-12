@@ -442,3 +442,54 @@ for(const width of [390,1280]){
   expect((await motion()).every(o=>o.route.length===0)).toBe(true);
  });
 }
+
+
+// Actual Chromium touch input, rather than a synthetic DOM pointer event.
+// A held finger must disclose the station without confirming an order.
+for(const width of [390,430]){
+ test('hold station plaque to inspect without committing a move, then use with specialist '+width,async({page})=>{
+  test.setTimeout(90000);
+  await page.setViewportSize({width,height:850});
+  await land(page);
+  await page.getByTestId('ground-select-all').tap();
+  const board=page.getByTestId('ground-squad-board');
+  const face=page.getByTestId('ground-waypoint-metal-face-probe');
+  await expect(face).toBeVisible();
+  const units=()=>board.locator('[data-officer-id][data-grid-x]').evaluateAll(nodes=>
+   nodes.map(node=>[node.getAttribute('data-officer-id'),node.getAttribute('data-grid-x'),node.getAttribute('data-grid-y')]));
+  const before=await units();
+  const saved=()=>page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.ground-squad.v1'));
+  const checkpoint=await saved();
+  const point=await face.boundingBox();
+  if(!point)throw Error('Missing known station plaque');
+  const cdp=await page.context().newCDPSession(page);
+  try{
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+    {x:point.x+point.width/2,y:point.y+point.height/2,id:1}
+   ]});
+   await page.waitForTimeout(650);
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }finally{await cdp.detach();}
+  const panel=page.getByTestId('ground-station-context');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('Nara Venn');
+  await expect(page.getByTestId('ground-station-use')).toBeDisabled();
+  await expect(page.getByTestId('ground-move-preview')).toHaveCount(0);
+  expect(await units()).toEqual(before);
+  expect(await saved()).toBe(checkpoint);
+  await page.screenshot({path:'test-results/k47-touch-direct-station-held-'+width+'.png'});
+  // Selecting the specialist is itself not a movement command.
+  await page.getByTestId('ground-station-select-specialist').tap();
+  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByTestId('ground-station-use')).toBeEnabled();
+  expect(await units()).toEqual(before);
+  expect(await saved()).toBe(checkpoint);
+  await page.screenshot({path:'test-results/k47-touch-direct-station-ready-'+width+'.png'});
+  // Only the explicit action may commit approach and actual investigation.
+  await page.getByTestId('ground-station-use').tap();
+  await expect(page.getByTestId('ground-probe-status')).toContainText('Nara Venn: firma mineral registrada',{timeout:20000});
+  await expect(panel).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('away-finding')).toContainText('Sonda investigada: firma mineral registrada');
+ });
+}
