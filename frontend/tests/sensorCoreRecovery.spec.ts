@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import {freshCaptainStorageState} from './fixtures/browserStartProfiles';
 
 async function openVault(page: Page) {
   await page.getByTestId('mandate-archive').locator('summary').first().click();
@@ -108,12 +109,15 @@ test('old simulated covert success remains readable, labelled and resettable wit
 });
 
 
-for(const width of [390,1280]){
+test.describe('fresh tactical archive',()=>{
+ test.use({storageState:freshCaptainStorageState()});
+ for(const width of [390,1280]){
  test('tactical archive uses actual selected operator and retains private journal '+width,async({page})=>{
   test.setTimeout(120000);
   await page.setViewportSize({width,height:850});
   await page.goto('/');
-  await page.getByTestId('captain-transport').click({timeout:25000});
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
+  await page.getByTestId('captain-transport').click();
   await page.getByTestId('transport-confirm').click();
   const board=page.getByTestId('ground-squad-board');
   await expect(board).toBeVisible();
@@ -159,3 +163,4 @@ for(const width of [390,1280]){
   expect(await history()).toEqual(actions);
  });
 }
+});

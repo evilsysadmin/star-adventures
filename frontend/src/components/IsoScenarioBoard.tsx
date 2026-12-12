@@ -793,10 +793,14 @@ export function IsoScenarioBoard({scenario,mission,selected,focus,route,hostileP
     visual.hitRing.position.set(x,.22,z);
     // A queued walk can still be interpolating when the player fires.
     // The accepted target bearing wins until the burst has finished.
-    if(!step.done&&fireMotion?.officer!==id){
-     const side=isoSpriteSideFromCells(step.from,step.to);
+    if(fireMotion?.officer!==id){
+     // The completed sample has identical endpoints; retain the final
+     // actual path segment even if a slow frame skipped its interpolation.
+     const facingFrom=step.done?motion.path.at(-2)??step.from:step.from;
+     const facingTo=step.done?motion.path.at(-1)??step.to:step.to;
+     const side=isoSpriteSideFromCells(facingFrom,facingTo);
      if(side!==null)visual.sprite.userData.mirror=side==='left';
-     const direction=walk4Direction(step.from,step.to);
+     const direction=walk4Direction(facingFrom,facingTo);
      if(direction){
       visual.sprite.userData.cardinal=direction;
       canvas.dataset[`spriteDirection${id[0].toUpperCase()+id.slice(1)}`]=direction;
@@ -1044,7 +1048,13 @@ export function IsoScenarioBoard({scenario,mission,selected,focus,route,hostileP
     canvas.dataset.shotTo=firing.to;
     const shooterCell=atCell(firing.from,scenario.size);
     const shooter=squad.get(firing.officer)!;
-    const shotSide=isoSpriteSideFromCells(firing.from,firing.to);
+    // A screen-vertical shot has no left/right projection. Resolve its
+    // neutral bearing from the accepted route's final step, not whichever
+    // intermediate walk frame happened to render before this shot.
+    const activeWalk=squadMotions.get(firing.officer)?.path;
+    const finalWalkSide=activeWalk&&activeWalk.length>=2
+     ?isoSpriteSideFromCells(activeWalk[activeWalk.length-2],activeWalk[activeWalk.length-1]):null;
+    const shotSide=isoSpriteSideFromCells(firing.from,firing.to)??finalWalkSide;
     if(shotSide!==null){
      const mirrored=shotSide==='left';
      shooter.sprite.userData.mirror=mirrored;
