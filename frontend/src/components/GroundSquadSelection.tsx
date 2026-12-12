@@ -1216,11 +1216,9 @@ export function GroundSquadSelection({
         onContextMenu={event => {
           event.preventDefault();
           if(realtime&&event.shiftKey)return;
-          const station=knownStationAt(pickGroundCell(event.clientX,event.clientY),
-            {x:event.clientX,y:event.clientY},!!(event.target as Element).closest('[data-officer-id]'));
-          if(!combat&&!disabled&&station&&stationAction(station.id)){
-            setContextStationId(station.id);setPlanned(null);return;
-          }
+          // Right click is an explicit movement order, even when a passive
+          // wayfinding plaque overlaps the floor cell. Station disclosure
+          // belongs to primary tap/held touch, never steals this input.
           closeStationContext();
           requestMove(pickGroundCell(event.clientX,event.clientY),
             realtime?pickFreePoint(event.clientX,event.clientY):null);

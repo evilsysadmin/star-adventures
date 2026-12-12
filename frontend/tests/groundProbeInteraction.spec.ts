@@ -130,7 +130,8 @@ test.describe('contextual station controls',()=>{
    const board=page.getByTestId('ground-squad-board');
    const b=await board.boundingBox(),f=await face.boundingBox();
    if(!b||!f)throw Error('Missing station projection');
-   await board.click({position:{x:f.x+f.width/2-b.x,y:f.y+f.height/2-b.y},button:'right'});
+   await board.click({position:{x:f.x+f.width/2-b.x,y:f.y+f.height/2-b.y}});
+   // Primary click is the station disclosure; right click remains movement.
    const panel=page.getByTestId('ground-station-context');
    await expect(panel).toBeVisible();
    await expect(panel).toContainText('Nara Venn');
