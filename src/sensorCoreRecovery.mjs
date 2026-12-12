@@ -14,6 +14,7 @@ const fail = message => { throw new MandateError(message); };
 // The optional operator is supplied only by the tactical station path after
 // validating that officer's real pose. The classic group view retains its
 // established strongest-deployed-specialist behavior when it is omitted.
+/** @param {string} [officerId] Explicit deployed technical operator, omitted for classic group use. */
 export function recoverSensorCore(definition, mandate, world, exploration, crew, away, officerId = undefined) {
   validateWorld(world);
   validateExploration(world, exploration);

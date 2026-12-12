@@ -39,8 +39,10 @@ test('a distant officer approaches the nearest free side and keeps the order', (
     { kind: 'approach', station: 'probe', order: 'inspect-probe', cell: '6,5' });
 });
 
-test('stations without an order and transitions are approached only', () => {
-  assert.deepEqual(groundContextAction({ ...base, cell: '2,2', officer: { x: 2, y: 3 } }).order, null);
+test('archive uses the selected adjacent officer; transitions are approached only', () => {
+  assert.deepEqual(groundContextAction({ ...base, cell: '2,2', officer: { x: 2, y: 3 } }),
+    {kind:'use',station:'sensor-vault',order:'recover-archive'});
+  assert.equal(groundContextAction({ ...base, cell:'2,2',selectedCount:3,officer:null }).order,null);
   assert.equal(groundContextAction({ ...base, cell: '8,1' }).kind, 'approach');
   assert.equal(groundContextAction({ ...base, cell: '8,1' }).order, null);
 });
