@@ -178,3 +178,27 @@ test('after a resolved encounter the exploration area is clear',async()=>{
   assert.equal(validateWorld(afterWin),true);
   assert.equal(world.scenes.surface.hostiles.length,2,'authored data untouched');
 });
+
+test('identified devices make a fight easier to avoid, and only for the encounter that carried them',async()=>{
+  const {groundContacts,startGroundCombat,combatParley,combatParleyPreview,replayGroundCombat,combatFire}=await import('../src/groundCombat.mjs');
+  // Jammer: passing two cells away goes unnoticed, an adjacent officer does not.
+  const near=[{id:'venn',x:10,y:4}],beside=[{id:'venn',x:11,y:4}];
+  assert.equal(groundContacts(world,near).length,1);
+  assert.equal(groundContacts(world,near,undefined,['encrypted-comms']).length,1);
+  assert.equal(groundContacts(world,near,undefined,['sensor-jammer']).length,0);
+  assert.equal(groundContacts(world,beside,undefined,['sensor-jammer']).length,1);
+  // Deciphered channel: distance stops mattering, negotiating skill does not.
+  const start=[{id:'venn',x:10,y:4},{id:'dorn',x:2,y:4}];
+  const plain=startGroundCombat(world,start),radio=startGroundCombat(world,start,['encrypted-comms']);
+  assert.equal(Object.hasOwn(plain,'gear'),false,'existing encounters are unchanged');
+  assert.deepEqual(combatParleyPreview(world,plain,'dorn'),{ok:false,reason:'too-far'});
+  assert.deepEqual(combatParleyPreview(world,startGroundCombat(world,start,['sensor-jammer']),'dorn'),{ok:false,reason:'too-far'});
+  assert.deepEqual(combatParleyPreview(world,radio,'dorn'),{ok:true,radio:true});
+  assert.equal(combatParleyPreview(world,radio,'venn').reason,'not-a-negotiator');
+  assert.deepEqual(combatFire(world,radio,'venn','aegis').hostiles,combatFire(world,plain,'venn','aegis').hostiles);
+  const journal=[{type:'parley',officer:'dorn'}];
+  assert.deepEqual(replayGroundCombat(world,start,journal,['encrypted-comms']),combatParley(world,radio,'dorn'));
+  assert.throws(()=>replayGroundCombat(world,start,journal),/too-far/);
+  for(const bad of [['invented'],['sensor-jammer','sensor-jammer'],'sensor-jammer',['toString'],null])
+    assert.throws(()=>startGroundCombat(world,start,bad),/gear/);
+});

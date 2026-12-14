@@ -27,3 +27,4 @@
 .mission-open-cargo:hover:not(:disabled){background:#1d444d}
 .mission-open-cargo:focus-visible{outline:2px solid white;outline-offset:2px}
 .mission-open-cargo:disabled{opacity:.5;cursor:default}
+.ship-cargo-copy .ship-cargo-effect{color:#f1d9ac}

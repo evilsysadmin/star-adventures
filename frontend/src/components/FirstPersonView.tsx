@@ -1,5 +1,6 @@
 import { requestCaptainTransport } from '../../../src/captainOrders.mjs';
 import { bankOnReturn } from '../shipSalvageSession';
+import { FIELD_GEAR_EFFECTS } from '../shipResearchSession';
 import type { BridgeCrewRoster } from '../bridge/bridgeInterior';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import world from '../../../content/scenes/meridian.json';
@@ -469,13 +470,16 @@ function regroupWalks(world: unknown, ids: string[], before: GroundSnapshot | nu
 }
 
 export type LandingSite = 'k47' | 'outer';
+const NO_GEAR: readonly string[] = [];
 
-export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, prototypeViews = true, outerArray = null, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; outerArray?: { complete: boolean } | null; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: ((site?: LandingSite) => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
+export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, fieldGear = NO_GEAR, paused = false, captainMode = false, prototypeViews = true, outerArray = null, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; fieldGear?: readonly string[]; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; outerArray?: { complete: boolean } | null; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: ((site?: LandingSite) => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
   // In-place landing combat (src/groundCombat.mjs). The encounter always
   // replays on the authored world; exploration uses the world it leaves
   // behind (contacts gone once the encounter is resolved).
   const [combatRecord, setCombatRecord] = useState<CombatRecord | null>(() =>
     loadGroundCombat(world, localStorageOrNull()));
+  const fieldGearRef = useRef(fieldGear);
+  fieldGearRef.current = fieldGear;
   const combatRef = useRef(combatRecord);
   combatRef.current = combatRecord;
   const liveWorld = useMemo(() => {
@@ -597,9 +601,10 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     const live = liveWorldRef.current;
     try {
       const officers = groundOfficers(live, squadIds, snapshot);
-      if (!groundContacts(live, officers).length) return;
+      const gear = [...fieldGearRef.current];
+      if (!groundContacts(live, officers, undefined, gear).length) return;
       const record: CombatRecord = {version: 1, journal: [], resolved: null,
-        start: officers.map(({id, x, y}) => ({id, x, y}))};
+        start: officers.map(({id, x, y}) => ({id, x, y})), ...(gear.length ? {gear} : {})};
       combatState(world, record);
       saveGroundCombat(record, localStorageOrNull());
       combatRef.current = record;
@@ -1064,6 +1069,9 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 </div>}
                 {exploration.pending.to === 'surface' && landingSite === 'k47' && medicalReadiness && medicalReadiness.skill < medicalReadiness.required &&
                   <p className="transport-medical-warning" data-testid="transport-medical-warning">Medicina insuficiente para el rescate: {medicalReadiness.name} tiene {medicalReadiness.skill}/5 y se necesita {medicalReadiness.required}/5. Puedes partir igualmente.</p>}
+                {exploration.pending.to === 'surface' && landingSite === 'k47' && fieldGear.length > 0 &&
+                  <div className="transport-gear" data-testid="transport-gear"><strong>Equipo identificado a bordo</strong>
+                    <ul>{fieldGear.map(id => <li key={id}>{FIELD_GEAR_EFFECTS[id]}</li>)}</ul></div>}
                 {extractionNotice&&<p role="alert" data-testid="transport-salvage-warning">{extractionNotice}</p>}
                 <div className="firstperson-dialog-actions">
                   <button type="button" autoFocus data-testid="transport-decline" onClick={() => dispatch('decline')}>Cancelar</button>

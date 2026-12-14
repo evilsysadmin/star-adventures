@@ -235,4 +235,6 @@ button:focus-visible,a:focus-visible{outline:2px solid #8ce2ce;outline-offset:3p
 .away-next-step button:hover{background:#865d30}
 .away-next-step button:focus-visible{outline:3px solid #fff0c6;outline-offset:2px}
 
+.transport-gear{border-left:3px solid #7fc4c9;padding:8px 10px;margin:0 0 18px;background:#1f3438;color:#d5eeee;font-size:12px;line-height:1.5}
+.transport-gear ul{margin:4px 0 0;padding-left:16px}
 .transport-medical-warning{border-left:3px solid #e6ac65;padding:8px 10px;background:#3d3025;color:#ffe1b5!important;font-size:12px;line-height:1.5}

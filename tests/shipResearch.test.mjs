@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {appendResolvedSalvage} from '../src/groundResolvedSalvage.mjs';
 import {startShipSalvage,bankGroundSalvage} from '../src/shipSalvage.mjs';
-import {startShipResearch,replayShipResearch,shipResearchPreview,identifyShipEquipment,serializeShipResearch,deserializeShipResearch} from '../src/shipResearch.mjs';
+import {shipFieldGear,startShipResearch,replayShipResearch,shipResearchPreview,identifyShipEquipment,serializeShipResearch,deserializeShipResearch} from '../src/shipResearch.mjs';
 const world=JSON.parse(readFileSync(new URL('../content/scenes/meridian.json',import.meta.url),'utf8'));
 const comms='k47:veil:encrypted-comms',pad='k47:veil:access-datapad',jammer='k47:veil:sensor-jammer';
 const record={version:1,start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],resolved:'victory',journal:[
@@ -56,4 +56,16 @@ test('adding new cargo does not erase previously completed identification',()=>{
   const items=replayShipResearch(world,expanded,research);
   assert.equal(items.find(x=>x.instanceId===comms).identified,true);
   assert.equal(items.find(x=>x.instanceId===pad).identified,false);
+});
+
+test('only identified devices with a use on the surface travel with the team',()=>{
+  const gear=research=>shipFieldGear(replayShipResearch(world,cargo,research));
+  let research=startShipResearch();
+  assert.deepEqual(gear(research),[]);
+  research=identifyShipEquipment(world,cargo,research,'venn',pad);
+  assert.deepEqual(gear(research),[]);
+  research=identifyShipEquipment(world,cargo,research,'rhee',jammer);
+  assert.deepEqual(gear(research),['sensor-jammer']);
+  research=identifyShipEquipment(world,cargo,research,'venn',comms);
+  assert.deepEqual(gear(research),['encrypted-comms','sensor-jammer']);
 });
