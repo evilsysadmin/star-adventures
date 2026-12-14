@@ -19,6 +19,7 @@ import { SHOT_DURATION_MS } from '../isoFirePlayback';
 import { resolvedLootPreview, appendResolvedSalvage } from '../../../src/groundResolvedSalvage.mjs';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
+import { recallToBridge } from '../../../src/recallToBridge.mjs';
 import { useGroundRealtime } from '../hooks/useGroundRealtime';
 import { planGroundSquadRoute, reachableGroundSquadCells, groundSurfaceCellPath } from '../../../src/groundSquadRoute.mjs';
 import { groundStationUse,groundReturnOffer } from '../../../src/groundSquadInteractions.mjs';
@@ -467,7 +468,9 @@ function regroupWalks(world: unknown, ids: string[], before: GroundSnapshot | nu
   return walks;
 }
 
-export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, prototypeViews = true, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: (() => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
+export type LandingSite = 'k47' | 'outer';
+
+export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, prototypeViews = true, outerArray = null, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; outerArray?: { complete: boolean } | null; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: ((site?: LandingSite) => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
   // In-place landing combat (src/groundCombat.mjs). The encounter always
   // replays on the authored world; exploration uses the world it leaves
   // behind (contacts gone once the encounter is resolved).
@@ -490,7 +493,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   const [showSquad, setShowSquad] = useState(() =>
     (initialState ?? startExploration(liveWorldRef.current)).area === 'surface');
   const [wideTrial,setWideTrial]=useState(()=>{
-    if((initialState??startExploration(liveWorldRef.current)).area!=='surface')return false;
+    if(!outerArray||(initialState??startExploration(liveWorldRef.current)).area!=='surface')return false;
     try{return localStorageOrNull()?.getItem(K47_WIDE_TRIAL_ACTIVE_KEY)==='yes';}
     catch{return false;}
   });
@@ -502,6 +505,13 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     try{localStorageOrNull()?.removeItem(K47_WIDE_TRIAL_ACTIVE_KEY);}catch{/* optional */}
     setWideTrial(false);
   };
+  // The captain picks where to land in the transport dialog. The open order is
+  // the default, also when F5 restores a pending confirmation.
+  const [landingChoice, setLandingChoice] = useState<LandingSite | null>(null);
+  const outerArrayPending = !!outerArray && !outerArray.complete;
+  const landingSite: LandingSite = outerArrayPending ? landingChoice ?? 'outer' : 'k47';
+  const landingSiteRef = useRef(landingSite);
+  landingSiteRef.current = landingSite;
   const [groundSnapshot, setGroundSnapshot] = useState<GroundSnapshot | null>(() =>
     restoreGroundSnapshot(liveWorldRef.current, initialState ?? startExploration(liveWorldRef.current),
       squad.map(officer => officer.id), localStorageOrNull()));
@@ -542,11 +552,13 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       }
     }
     setExtractionNotice('');
+    if (type === 'decline' || result.state.area !== previousArea) setLandingChoice(null);
     if (result.state.area !== previousArea) {
       // Enter surface in squad mode, return to bridge in its native view.
       // This runs only on actual area transitions, never when the player
       // deliberately switches to the classic camera in the same area.
       setShowSquad(result.state.area === 'surface');
+      if (result.state.area === 'surface' && landingSiteRef.current === 'outer') enterWideTrial();
     }
     stateRef.current = result.state;
     setExploration(result.state);
@@ -750,10 +762,18 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     }catch{return 'El oficial debe detenerse junto al transportador.';}
   },[paused,showSquad,wideTrial,squadKey,realtime.state,realtime.returnOffer,onSpatialEvent]);
 
-  const requestTransport = useCallback(() => {
+  const requestTransport = useCallback((site?: LandingSite) => {
+    setLandingChoice(site ?? null);
     const result = requestCaptainTransport(liveWorldRef.current, stateRef.current);
     stateRef.current = result.state; setExploration(result.state); setEvent(result.event);
     onSpatialEvent?.(result.state, result.event);
+  }, [onSpatialEvent]);
+  const recallOuterArray = useCallback(() => {
+    const state = recallToBridge(liveWorldRef.current, stateRef.current) as ViewState;
+    const entered: ExplorationEvent = { type: 'area-entered', area: 'bridge' };
+    setShowSquad(false);
+    stateRef.current = state; setExploration(state); setEvent(entered);
+    onSpatialEvent?.(state, entered);
   }, [onSpatialEvent]);
   useEffect(() => {
     if (!transportRequestRef) return;
@@ -923,14 +943,12 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   return (
     <section id="exploration" className={`firstperson firstperson-${exploration.area}${exploration.area === 'surface' && showSquad ? ' firstperson-is-squad' : ''}${exploration.area === 'surface' && showSquad && wideTrial ? ' firstperson-is-wide' : ''}`} aria-label="Exploración del puente y del equipo de desembarco">
       <div className="firstperson-top">
-        <span className="firstperson-name" data-testid="explore-area">{wideTrial ? 'K-47 · Array exterior (beta)' : area.title}</span>
+        <span className="firstperson-name" data-testid="explore-area">{wideTrial ? 'K-47 · Array exterior' : area.title}</span>
         {/* The way back out of an earlier view stays even after hiding them. */}
         {exploration.area === 'surface' && !showMap && !wideTrial && (prototypeViews || !showSquad) && <button type="button" className="firstperson-map-toggle" data-testid="ground-squad-toggle"
           disabled={paused || !!exploration.pending} onClick={() => setShowSquad(value => !value)}>
           {showSquad ? 'Exploración clásica' : 'Volver al equipo'}
         </button>}
-        {wideTrial && <button type="button" className="firstperson-map-toggle"
-          data-testid="wide-trial-exit" onClick={exitWideTrial}>Volver a K-47</button>}
         {!wideTrial && (prototypeViews || showMap) && <button type="button" className="firstperson-map-toggle" data-testid="explore-map-toggle" onClick={() => { setShowSquad(false); setShowMap(m => !m); }}>
           {showMap ? 'Volver al puente' : 'Mapa táctico'}
         </button>}
@@ -939,7 +957,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
         <>
           <div className="firstperson-render-stage">
           {exploration.area === 'surface' && showSquad && wideTrial
-            ? <GroundWideTrial key={squadKey} squad={squad} paused={paused || !!exploration.pending}/>
+            ? <GroundWideTrial key={squadKey} squad={squad} paused={paused || !!exploration.pending} onExtract={recallOuterArray}/>
             : exploration.area === 'surface' && showSquad && groundSnapshot
             ? <GroundSquadSelection squad={squad} position={exploration} missionTargetId={missionTargetId}
                 officers={combat ? groundOfficers(liveWorldRef.current, squadIds, groundSnapshot).map(officer => {
@@ -958,7 +976,6 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}
                 onRealtimeStop={realtime.stop}
                 onRealtimeToggle={combat?undefined:()=>realtime.state?realtime.disable():realtime.enable()}
-                onWideTrial={combat?undefined:enterWideTrial}
                 onInspectProbe={id => useGroundStation(id, 'probe')}
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
@@ -1000,7 +1017,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 <span className="captain-station-copy"><strong>{item.id === 'comms' ? <><span className="captain-label-full">Comunicaciones</span><span className="captain-label-short">Comunic.</span></> : stationLabels[item.id] ?? item.label}</strong>
                   <small>{bridgeCrew[item.id as keyof BridgeCrewRoster]?.name}</small></span></button>)}
             <button type="button" disabled={paused || !!exploration.pending} data-testid="captain-transport"
-              onClick={requestTransport}><StationIcon station="transport" /><span className="captain-station-copy"><strong>Desembarcar</strong><small>Equipo de superficie</small></span><span className="captain-station-arrow" aria-hidden="true">›</span></button>
+              onClick={() => requestTransport()}><StationIcon station="transport" /><span className="captain-station-copy"><strong>Desembarcar</strong><small>Equipo de superficie</small></span><span className="captain-station-arrow" aria-hidden="true">›</span></button>
           </div> : <div className="firstperson-controls" aria-label="Control de exploración">
             <button type="button" disabled={!!exploration.pending || paused} data-testid="explore-left" onClick={() => dispatch('turn-left')}>↶ Girar</button>
             <button type="button" disabled={!!exploration.pending || paused} data-testid="explore-forward" onClick={() => dispatch('forward')}>↑ Avanzar</button>
@@ -1038,7 +1055,14 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 {exploration.pending.to === 'surface'
                   ? <p>El equipo de {squad.map(officer => officer.name).join(', ')} se desplegará en la superficie.</p>
                   : <p>El equipo regresará al puente de la Meridian.</p>}
-                {exploration.pending.to === 'surface' && medicalReadiness && medicalReadiness.skill < medicalReadiness.required &&
+                {exploration.pending.to === 'surface' && outerArrayPending && <div className="transport-sites" role="radiogroup" aria-label="Destino del desembarco">
+                  {([['outer', 'Array exterior', 'Misión 002 · relé y laboratorio'], ['k47', 'Puesto científico', 'Zona del rescate']] as const).map(([site, name, detail]) =>
+                    <label key={site} data-testid={`transport-site-${site}`}>
+                      <input type="radio" name="landing-site" checked={landingSite === site} onChange={() => setLandingChoice(site)} />
+                      <span><strong>{name}</strong><small>{detail}</small></span>
+                    </label>)}
+                </div>}
+                {exploration.pending.to === 'surface' && landingSite === 'k47' && medicalReadiness && medicalReadiness.skill < medicalReadiness.required &&
                   <p className="transport-medical-warning" data-testid="transport-medical-warning">Medicina insuficiente para el rescate: {medicalReadiness.name} tiene {medicalReadiness.skill}/5 y se necesita {medicalReadiness.required}/5. Puedes partir igualmente.</p>}
                 {extractionNotice&&<p role="alert" data-testid="transport-salvage-warning">{extractionNotice}</p>}
                 <div className="firstperson-dialog-actions">

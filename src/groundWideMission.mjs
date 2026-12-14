@@ -1,7 +1,12 @@
-// K-47 Outer Array: original, deterministic two-stage pilot mission.
+// K-47 Outer Array (mission 002): original, deterministic two-stage mission.
 // Pure rules only. The classic meridian rescue mission never imports these.
 // A choice has a recorded consequence; there is no random success or fake
 // "rescued civilians" count before a real evacuation stage exists.
+import {OFFICERS} from './crew.mjs';
+
+// Any officer aboard may have signed an earlier decision: the captain can
+// send a different team down on the next landing.
+export const WIDE_MISSION_CREW=Object.freeze(OFFICERS.map(officer=>officer.id));
 const TARGETS=Object.freeze({
  'relay-power':Object.freeze({x:18,y:15}),
  'lab-evidence':Object.freeze({x:27,y:13}),
@@ -88,7 +93,7 @@ export function wideMissionOfficerInRange(motion,officerId,at){
 
 export function applyWideMissionAction(world,plan,motion,mission,officerId,action){
  validateWideMissionTargets(world,plan);
- validateWideMission(mission,motion?.motion?.officers?.map(o=>o.id)??[]);
+ validateWideMission(mission,WIDE_MISSION_CREW);
  if(!actions.includes(action)||typeof officerId!=='string')fail('unknown order');
  const relay=action.startsWith('relay.');
  const target=TARGETS[relay?'relay-power':'lab-evidence'];
@@ -106,7 +111,7 @@ export function applyWideMissionAction(world,plan,motion,mission,officerId,actio
    version:1,powerRoute,evidence,
    journal:[...mission.journal.map(e=>({...e})),record(code,officerId)],
  };
- validateWideMission(next,motion.motion.officers.map(o=>o.id));
+ validateWideMission(next,WIDE_MISSION_CREW);
  return next;
 }
 

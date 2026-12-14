@@ -1,7 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type KeyboardEvent} from 'react';
-import baseWorld from '../../../content/scenes/meridian.json';
-import plan from '../../../content/scenes/k47-wide-plan.json';
-import {composeGroundExpansion} from '../../../src/groundWideLayout.mjs';
+import {outerArrayPlan as plan,outerArrayWorld as wideWorld} from '../outerArraySession';
 import {startGroundSquadPositions} from '../../../src/groundSquadPositions.mjs';
 import {startAwayTeam} from '../../../src/awayTeam.mjs';
 import {
@@ -9,7 +7,7 @@ import {
  orderGroundRealtimeFormation,groundRealtimeVision,
 } from '../../../src/groundRealtimeWorld.mjs';
 import {
- K47_WIDE_TRIAL_SAVE_KEY,serializeGroundWideTrial,restoreGroundWideCampaign,
+ K47_WIDE_TRIAL_SAVE_KEY,serializeGroundWideTrial,restoreGroundWideCampaign,landGroundWideCampaign,
 } from '../../../src/groundWideTrialSave.mjs';
 import {groundSurfaceFrame} from '../groundSurfaceFrame';
 import {groundRealtimeGroupFrame} from '../../../src/groundRealtimeGroupFrame.mjs';
@@ -22,6 +20,10 @@ import {WideTerrainDetail,WideTerrainBarrier} from './GroundWideTerrainArt';
 import {buildWideConnectedStructures} from '../../../src/groundWideStructures.mjs';
 import {WideTerrainStructure,type ConnectedStructure} from './WideTerrainStructure';
 import {localStorageOrNull} from '../session';
+import {WideOfficerFigure} from './WideOfficerFigure';
+import {isoSpriteSideFromPoints} from '../isoActorFacing';
+import {orderGroundOfficersByDepth} from '../../../src/groundIsoDepth.mjs';
+import {pushEscapeLayer} from '../escapeLayer';
 import './groundWideTrial.css';
 
 type Point={x:number;y:number};
@@ -38,7 +40,6 @@ type TerrainTile={x:number;y:number;key:string;sectorId:string;family:string;
  floor:string;edge:string;highlight:string;variant:number;grain:number;blocked:boolean};
 type TerrainWall={x:number;y:number;key:string;sectorId:string;family:string;
  wall:string;variant:number};
-const wideWorld=composeGroundExpansion(baseWorld,plan);
 const scene=wideWorld.scenes.surface;
 const sectors=plan.sectors as Region[];
 const terrain=buildWideTerrainKit(scene,sectors);
@@ -53,9 +54,19 @@ const diamond=(x:number,y:number)=>{
  return [p.x+','+(p.y-20),(p.x+40)+','+p.y,p.x+','+(p.y+20),(p.x-40)+','+p.y].join(' ');
 };
 
-export function GroundWideTrial({squad,paused=false}:{
+const placeOf=(id:'relay-power'|'lab-evidence')=>{
+ const site=WIDE_MISSION_TARGETS[id];
+ return sectors.find(({bounds:[x0,y0,x1,y1]})=>
+   site.x>=x0&&site.x<=x1&&site.y>=y0&&site.y<=y1)!.name;
+};
+
+export function GroundWideTrial({squad,paused:suspended=false,onExtract}:{
  squad:Officer[];paused?:boolean;
+ /** Beam the whole team up; only called once its progress is safely stored. */
+ onExtract:()=>void;
 }){
+ const [extracting,setExtracting]=useState(false);
+ const paused=suspended||extracting;
  const rosterKey=squad.map(o=>o.id).join('|');
  const away=useMemo(()=>({...startAwayTeam(),squad:squad.map(o=>o.id)}),[rosterKey]);
  const legacy=useMemo(()=>startGroundSquadPositions(wideWorld,
@@ -63,12 +74,15 @@ export function GroundWideTrial({squad,paused=false}:{
  // Single, atomic motion+mission snapshot: V1 beta saves are upgraded
  // transparently, while the canonical 18x12 sidecar is never accessed here.
  const [initial]=useState<{motion:WideState;mission:WideMission}>(()=>{
-   try{
-     const raw=localStorageOrNull()?.getItem(K47_WIDE_TRIAL_SAVE_KEY);
-     if(raw)return restoreGroundWideCampaign(wideWorld,away,legacy,raw) as {
-       motion:WideState;mission:WideMission;
-     };
-   }catch{/* An old/damaged prototype save resets only this prototype. */}
+   type Campaign={motion:WideState;mission:WideMission};
+   let raw:string|null=null;
+   try{raw=localStorageOrNull()?.getItem(K47_WIDE_TRIAL_SAVE_KEY)??null;}catch{/* blocked */}
+   if(raw){
+     try{return restoreGroundWideCampaign(wideWorld,away,legacy,raw) as Campaign;}
+     catch{/* another team, or unusable positions: land again below */}
+     try{return landGroundWideCampaign(wideWorld,away,legacy,raw) as Campaign;}
+     catch{/* A damaged save resets only this expedition. */}
+   }
    return {
      motion:startGroundRealtimeWorld(wideWorld,away,legacy) as WideState,
      mission:startWideMission() as WideMission,
@@ -183,6 +197,23 @@ export function GroundWideTrial({squad,paused=false}:{
      setNotice('No se puede intervenir: acerca el oficial seleccionado, termina su ruta y comprueba la secuencia.');
    }
  },[paused,save,selected]);
+ // Nobody has to walk the long way back: the ship locks on to the team where
+ // it stands. The next landing starts at the pad with every decision kept.
+ const extract=()=>{
+   const landed=landGroundWideCampaign(wideWorld,away,legacy,
+     serializeGroundWideTrial(wideWorld,away,legacy,current.current,missionRef.current)) as {motion:WideState};
+   if(!save(landed.motion)){
+     setExtracting(false);
+     setNotice('No se ha podido guardar el informe. El equipo sigue en superficie; reinténtalo.');
+     return;
+   }
+   replace(landed.motion);
+   onExtract();
+ };
+ useEffect(()=>{
+   if(!extracting)return;
+   return pushEscapeLayer(()=>{setExtracting(false);return true;});
+ },[extracting]);
  const relayInRange=selected.some(id=>wideMissionOfficerInRange(
    state,id,WIDE_MISSION_TARGETS['relay-power']));
  const labInRange=selected.some(id=>wideMissionOfficerInRange(
@@ -214,8 +245,11 @@ export function GroundWideTrial({squad,paused=false}:{
      (viewing.bounds[1]+viewing.bounds[3])/2);
  const cameraX=Math.max(frame.left,Math.min(frame.left+frame.width-cameraWidth,
    target.x-cameraWidth/2));
- const cameraY=Math.max(frame.top,Math.min(frame.top+frame.height-cameraHeight,
-   target.y-cameraHeight*.55));
+ // Phones dock their panels over the top third: keep the team below them,
+ // also at the northern edge, where the map alone would stop the camera.
+ const cameraY=Math.max(frame.top-(compact?cameraHeight*.3:0),
+   Math.min(frame.top+frame.height-cameraHeight,
+     target.y-cameraHeight*(compact?.66:.55)));
  const viewBox=following||sector!=='all'
    ?[cameraX,cameraY,cameraWidth,cameraHeight].join(' ')
    :[frame.left,frame.top,frame.width,frame.height].join(' ');
@@ -248,9 +282,9 @@ export function GroundWideTrial({squad,paused=false}:{
      : notice.replace(' avanzando hacia ',' ha llegado a ')
        .replace(/^Formación de (\d+) hacia /,'Formación de $1 ha llegado a ');
  return <div className="wide-trial" data-testid="wide-trial"
-   aria-label="Prueba jugable de K-47 Exterior, mapa de 32 por 20 casillas">
+   aria-label="Misión en el array exterior de K-47, mapa de 32 por 20 casillas">
    <div className="wide-trial-viewbar" data-testid="wide-viewbar">
-     <span><strong>K-47 · ARRAY EXTERIOR</strong> <small>BETA DE EXPLORACIÓN · 32×20</small></span>
+     <span><strong>K-47 · ARRAY EXTERIOR</strong> <small>MISIÓN 002</small></span>
      <label>Sector
        <select data-testid="wide-sector-select" value={following?'follow':sector}
          disabled={paused} onChange={e=>{
@@ -316,9 +350,10 @@ export function GroundWideTrial({squad,paused=false}:{
          {scene.objects.filter((o:{x:number;y:number;id:string;label:string})=>fog.explored.has(o.x+','+o.y)).map((o:{x:number;y:number;id:string;label:string})=>{
            const p=point(o.x,o.y);
            return <g key={o.id} transform={'translate('+p.x+' '+p.y+')'}>
-             <circle cy="-13" r="15" fill="#203d49" stroke="#d5b981" strokeWidth="3"/>
-             <path d="M0 -32V-12" stroke="#eacb91" strokeWidth="3"/>
-             <title>{o.label} · disponible en la misión principal de K-47</title>
+             {/* Rescue stations only block the way here: unlit, so that no
+                 one reads them as an objective of this mission. */}
+             <path d="M-17 -8 0 -17 17 -8 17 5 0 14 -17 5Z" fill="#23373e" stroke="#48626a" strokeWidth="1.5"/>
+             <path d="M-17 -8 0 1 17 -8M0 1V14" fill="none" stroke="#48626a" strokeWidth="1.5"/>
            </g>;
          })}
        </g>
@@ -355,31 +390,25 @@ export function GroundWideTrial({squad,paused=false}:{
          points={diamond(keyboardCell.x,keyboardCell.y)}
          fill="#e8ca86" fillOpacity=".2" stroke="#f1d08d"
          strokeWidth="3" strokeDasharray="7 4" pointerEvents="none"/>}
-       {officers.map((o,index)=>{
+       {orderGroundOfficersByDepth(officers).map((o:MobileMotion)=>{
          const p=point(o.x,o.y),active=selected.includes(o.id);
          const moving=o.route.length>0;
+         const callSign=squad.find(s=>s.id===o.id)?.name.split(' ')[0]??o.id;
+         // Only the selected officer carries a full name; nearby crew keep an
+         // initial, so three people standing together stay readable.
+         const label=active&&selected.length===1?callSign:callSign.charAt(0);
          return <g key={o.id} data-testid={'wide-officer-'+o.id}
            data-world-x={o.x.toFixed(3)} data-world-y={o.y.toFixed(3)}
            data-move-phase={moving?'moving':'idle'}
            transform={'translate('+p.x+' '+p.y+')'}
            className={active?'wide-unit is-active':'wide-unit'}>
-           <ellipse rx="19" ry="8" cy="9" fill="#071923" opacity=".85"/>
-           <ellipse rx="22" ry="11" cy="7" fill="none"
-             stroke={active?'#f2ca83':'#9cbbc0'} strokeWidth={active?3:1.5}/>
-           <rect x="-11" y="-25" width="22" height="32" rx="5"
-             fill={['#8e755f','#547f85','#689079'][index%3]}
-             stroke="#d5d6bc" strokeWidth="1.5" pointerEvents="none"/>
-           <circle cy="-33" r="9" fill="#d5b294" stroke="#f1d5a7"
-             strokeWidth="1.5" pointerEvents="none"/>
-           <rect x="-22" y="-53" width="44" height="58" fill="transparent"
+           <ellipse rx="13" ry="6" cy="10" fill="#071923" opacity=".85"/>
+           <ellipse rx="17" ry="8" cy="9" fill="none"
+             stroke={active?'#f2ca83':'#69949b'} strokeWidth={active?3:1.5}/>
+           <WideOfficerFigure id={o.id} slot={squad.findIndex(s=>s.id===o.id)} moving={moving}
+             side={moving?isoSpriteSideFromPoints(o,o.route[0]):null} label={label} active={active}/>
+           <rect x="-18" y="-48" width="36" height="58" fill="transparent"
              pointerEvents="all" onClick={()=>setSelected([o.id])}/>
-           <g pointerEvents="none">
-             <rect x="-34" y="-69" width="68" height="15" rx="3"
-               fill="#142d3a" stroke={active?'#e9c88e':'#728c92'}/>
-             <text textAnchor="middle" y="-58" fontSize="10" fill="#e3e9dc">
-               {squad.find(s=>s.id===o.id)?.name.split(' ')[0]??o.id}
-             </text>
-           </g>
          </g>;
        })}
      </svg>
@@ -388,7 +417,7 @@ export function GroundWideTrial({squad,paused=false}:{
      </div>
    </div>
    <div className="wide-trial-controls">
-     <div className="wide-trial-roster" role="group" aria-label="Oficiales del experimento">
+     <div className="wide-trial-roster" role="group" aria-label="Oficiales en superficie">
        {squad.map(o=><button type="button" key={o.id}
          data-testid={'wide-select-'+o.id} aria-pressed={selected.includes(o.id)}
          disabled={paused} onClick={()=>setSelected([o.id])}>
@@ -402,9 +431,11 @@ export function GroundWideTrial({squad,paused=false}:{
        aria-pressed={touchOrder} onClick={()=>setTouchOrder(x=>!x)}>
        {touchOrder?'Cancelar orden':'Mover · tocar suelo'}
      </button>
+     <button type="button" className={'wide-extract'+(consequences.complete?' is-ready':'')} data-testid="wide-extract"
+       disabled={paused} onClick={()=>setExtracting(true)}>Solicitar extracción</button>
    </div>
    <section className={'wide-mission-panel'+(showMissionDetails?'':' is-collapsed')}
-     aria-label="Operación experimental del array exterior"
+     aria-label="Objetivos del array exterior"
      data-testid="wide-mission-panel" data-wide-power-route={mission.powerRoute??'none'}
      data-wide-evidence={mission.evidence??'none'}>
      {compact
@@ -424,7 +455,7 @@ export function GroundWideTrial({squad,paused=false}:{
        <span className="wide-mission-number">01</span>
        <div>
          <strong>Relé de emergencia</strong>
-         <small>(18,15) · {mission.powerRoute===null?'Sin restaurar':
+         <small>{placeOf('relay-power')} · {mission.powerRoute===null?'Sin restaurar':
            mission.powerRoute==='life-support'?'Soporte vital respaldado':
            'Laboratorio energizado'}</small>
        </div>
@@ -448,7 +479,7 @@ export function GroundWideTrial({squad,paused=false}:{
        <span className="wide-mission-number">02</span>
        <div>
          <strong>Evidencia científica</strong>
-         <small>(27,13) · {mission.evidence==='verified'?'Verificada':
+         <small>{placeOf('lab-evidence')} · {mission.evidence==='verified'?'Verificada':
            mission.evidence==='sealed'?'Conservada sin analizar':
            mission.powerRoute===null?'Requiere relé': 'Pendiente'}</small>
        </div>
@@ -484,20 +515,36 @@ export function GroundWideTrial({squad,paused=false}:{
          :'Informe cerrado: evidencia verificada; soporte vital sin respaldo adicional.'}
      </p>}
      <p className="wide-mission-context">
-       {mission.journal.length===0?'Acerca un oficial al relé para empezar.':
+       {mission.journal.length===0?'Elige el sector del relé en el mapa y envía a un oficial.':
          mission.evidence===null?'La elección es definitiva. Continúa hasta el laboratorio.':
-         'Dos decisiones registradas en la bitácora de esta expedición.'}
+         'Objetivos cumplidos. Solicita la extracción para informar en el puente.'}
      </p>
      </div>}
    </section>
    <p className="wide-trial-notice" data-testid="wide-move-status" role="status">{status}</p>
    <details className="wide-trial-help">
-     <summary>Ayuda de esta expedición beta</summary>
-     Dos objetivos experimentales activos: relé y laboratorio. Otros tres
-     siguen previstos, sin interacciones. Escoge físicamente un oficial en
-     la casilla o junto al objetivo para intervenir. Las decisiones persisten
-     y no alteran la misión clásica. Flechas y Enter, clic derecho o «Mover»
-     y tocar suelo ordenan desplazamientos.
+     <summary>Controles y ayuda</summary>
+     Lleva un oficial hasta el relé y después al laboratorio: las órdenes
+     aparecen al llegar y son definitivas. Clic derecho, «Mover» y tocar
+     suelo, o flechas y Enter para desplazarte. Puedes solicitar la
+     extracción en cualquier momento; lo decidido se conserva.
    </details>
+   {extracting&&<div className="firstperson-dialog-backdrop">
+     <div role="dialog" aria-modal="true" aria-labelledby="wide-extract-title"
+       className="firstperson-dialog" data-testid="wide-extract-dialog">
+       <h3 id="wide-extract-title">{consequences.complete?'Informar en el puente':'Dejar el array por ahora'}</h3>
+       <p>{consequences.complete
+         ?'Los dos objetivos están cerrados. El equipo regresa con su informe.'
+         :mission.powerRoute!==null
+         ?'La energía ya está asignada, pero faltan las muestras del laboratorio. Podrás volver a terminar.'
+         :'El relé sigue sin energía. Podrás volver cuando quieras.'}</p>
+       <div className="firstperson-dialog-actions">
+         <button type="button" autoFocus data-testid="wide-extract-cancel"
+           onClick={()=>setExtracting(false)}>Seguir en superficie</button>
+         <button type="button" data-testid="wide-extract-confirm" disabled={suspended}
+           onClick={extract}>Volver al puente</button>
+       </div>
+     </div>
+   </div>}
  </div>;
 }

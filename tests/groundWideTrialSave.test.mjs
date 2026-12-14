@@ -11,6 +11,7 @@ import {
 import {
  K47_WIDE_TRIAL_ACTIVE_KEY,K47_WIDE_TRIAL_SAVE_KEY,
  groundWideTopologyFingerprint,serializeGroundWideTrial,restoreGroundWideTrial,
+ restoreGroundWideCampaign,landGroundWideCampaign,readGroundWideMission,
 } from '../src/groundWideTrialSave.mjs';
 
 const read=path=>JSON.parse(readFileSync(new URL(path,import.meta.url),'utf8'));
@@ -63,4 +64,39 @@ test('a changed wall map, wrong roster, corrupt save and unrelated mission canno
  assert.notEqual(groundWideTopologyFingerprint(changed.scenes.surface),
   groundWideTopologyFingerprint(candidate.scenes.surface));
  assert.throws(()=>restoreGroundWideTrial(changed,away,legacy,encoded),/Stale/);
+});
+
+test('a different team keeps every decision and charted cell, but lands at the pad',()=>{
+ let walked=orderGroundRealtimeWorld(candidate,startGroundRealtimeWorld(candidate,away,legacy),'venn',{x:11,y:5});
+ for(let i=0;i<24;i++)walked=advanceGroundRealtimeWorld(candidate,walked,80);
+ const mission={version:1,powerRoute:'research',evidence:null,
+  journal:[{code:'relay.research',officerId:'venn'}]};
+ const raw=serializeGroundWideTrial(candidate,away,legacy,walked,mission);
+ const otherAway={...startAwayTeam(),squad:['rhee','dorn','mira']};
+ const otherLegacy=startGroundSquadPositions(candidate,
+  {version:1,area:'surface',...candidate.scenes.surface.spawn,pending:null},otherAway);
+ assert.throws(()=>restoreGroundWideCampaign(candidate,otherAway,otherLegacy,raw),/Corrupt/,
+  'foreign positions are never adopted');
+ const landed=landGroundWideCampaign(candidate,otherAway,otherLegacy,raw);
+ assert.deepEqual(landed.mission,mission);
+ assert.deepEqual(readGroundWideMission(candidate,raw),mission);
+ const fresh=startGroundRealtimeWorld(candidate,otherAway,otherLegacy);
+ assert.deepEqual(landed.motion.motion,fresh.motion);
+ for(const cell of walked.explored)assert.ok(landed.motion.explored.includes(cell));
+ assert.ok(landed.motion.explored.length>fresh.explored.length);
+ // The new team's own save carries the earlier officer's signature.
+ const saved=serializeGroundWideTrial(candidate,otherAway,otherLegacy,landed.motion,landed.mission);
+ assert.deepEqual(restoreGroundWideCampaign(candidate,otherAway,otherLegacy,saved),landed);
+});
+
+test('landing again rejects strangers in the journal and forged terrain memory',()=>{
+ const start=startGroundRealtimeWorld(candidate,away,legacy);
+ const mission={version:1,powerRoute:'research',evidence:null,
+  journal:[{code:'relay.research',officerId:'venn'}]};
+ const raw=serializeGroundWideTrial(candidate,away,legacy,start,mission);
+ assert.throws(()=>readGroundWideMission(candidate,raw.replace('"officerId":"venn"','"officerId":"intruder"')),/forged/);
+ const data=JSON.parse(raw),motion=JSON.parse(data.motion);
+ motion.explored=['99,99'];data.motion=JSON.stringify(motion);
+ const landed=landGroundWideCampaign(candidate,away,legacy,JSON.stringify(data));
+ assert.deepEqual(landed,{motion:start,mission});
 });

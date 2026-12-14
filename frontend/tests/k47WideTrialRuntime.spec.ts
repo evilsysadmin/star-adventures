@@ -1,14 +1,7 @@
 import {expect,test,type Page} from '@playwright/test';
+import {completedRescueStorageState,landOuterArray,extractOuterArray} from './fixtures/browserStartProfiles';
 
-test.use({storageState:{cookies:[],origins:[]}});
-
-async function land(page:Page){
- await page.goto('/');
- await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
- await page.getByTestId('captain-transport').click();
- await page.getByTestId('transport-confirm').click();
- await expect(page.getByTestId('ground-squad-board')).toBeVisible();
-}
+test.use({storageState:completedRescueStorageState()});
 
 async function actualPosition(page:Page){
  const officer=page.getByTestId('wide-officer-venn');
@@ -19,17 +12,14 @@ async function actualPosition(page:Page){
 }
 
 for(const width of [390,1280]){
- test('K-47 640-cell playable trial: real move, discovery, F5 and classic exit '+width,
+ test('K-47 640-cell playable trial: real move, discovery, F5 and extraction '+width,
  async({page})=>{
   test.setTimeout(210000);
   page.setDefaultTimeout(16000);
   await page.setViewportSize({width,height:850});
-  await land(page);
+  await landOuterArray(page);
   const oldSidecar=await page.evaluate(()=>
    localStorage.getItem('shadowops.star-adventures.ground-realtime.v1'));
-  await page.locator('.ground-squad-instructions summary').click();
-  await expect(page.getByTestId('wide-trial-enter')).toBeVisible();
-  await page.getByTestId('wide-trial-enter').click();
   await expect(page.getByTestId('wide-trial')).toBeVisible();
   await expect(page.locator('.mission-transmission')).toBeHidden();
   const layout=await page.evaluate(()=>{
@@ -37,7 +27,7 @@ for(const width of [390,1280]){
     const overlaps=(a:DOMRect,b:DOMRect)=>
       a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
     const mission=box('.mission-transmission'),header=box('[data-testid="wide-viewbar"]'),
-      exit=box('[data-testid="wide-trial-exit"]');
+      exit=box('[data-testid="wide-extract"]');
     const controls=box('.wide-trial-controls');
     return {headerOverMission:overlaps(header,mission),
       exitOverMission:overlaps(exit,mission),
@@ -147,59 +137,17 @@ for(const width of [390,1280]){
    .toHaveAttribute('data-fog-state','unknown');
   await page.screenshot({path:'test-results/k47-wide-real-lab-fog-'+width+'.png'});
 
-  await page.getByTestId('wide-trial-exit').click();
-  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+  await extractOuterArray(page);
   await expect(page.locator('.mission-transmission')).toBeVisible();
-  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-world-x','4.000');
   expect(await page.evaluate(()=>localStorage.getItem(
    'shadowops.star-adventures.ground-realtime.v1'))).toBe(oldSidecar);
   expect(await page.evaluate(()=>localStorage.getItem(
    'shadowops.star-adventures.k47-wide-trial.active.v1'))).toBeNull();
   await page.reload();
-  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
   await expect(page.getByTestId('wide-trial')).toHaveCount(0);
  });
 }
-
-
-test('opening 640-cell trial freezes any ongoing old K-47 real-time route until return',async({page})=>{
- test.setTimeout(110000);
- page.setDefaultTimeout(15000);
- await page.setViewportSize({width:390,height:850});
- await land(page);
- await page.locator('.ground-squad-instructions summary').click();
- await page.getByTestId('ground-realtime-toggle').click();
- await expect(page.getByTestId('ground-realtime-toggle')).toHaveAttribute('aria-pressed','true');
- await page.getByTestId('ground-camera-toggle').click();
- await page.getByTestId('ground-map-sector').selectOption('all');
- await page.getByTestId('ground-squad-board').locator('[data-cell-id="9,4"]')
-   .click({button:'right'});
- await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-walk-phase','moving');
- await page.locator('.ground-squad-instructions summary').click();
- await page.getByTestId('wide-trial-enter').click();
- await expect(page.getByTestId('wide-trial')).toBeVisible();
- const sidecar=await page.evaluate(()=>
-   localStorage.getItem('shadowops.star-adventures.ground-realtime.v1'));
- expect(sidecar).toBeTruthy();
- const saved=JSON.parse(sidecar!);
- const moving=saved.motion.officers.find((o:{id:string})=>o.id==='venn');
- expect(moving.route.length).toBeGreaterThan(0);
- // Wait longer than the old 240ms checkpoint cadence. No background
- // simulation is allowed to mutate or silently advance the classic mission.
- await page.waitForTimeout(1000);
- expect(await page.evaluate(()=>
-   localStorage.getItem('shadowops.star-adventures.ground-realtime.v1'))).toBe(sidecar);
- await page.getByTestId('wide-trial-exit').click();
- await expect(page.getByTestId('ground-squad-board')).toBeVisible();
- await expect(page.getByTestId('ground-realtime-toggle')).toHaveAttribute('aria-pressed','true');
- await expect.poll(async()=>{
-   const raw=await page.evaluate(()=>localStorage.getItem(
-     'shadowops.star-adventures.ground-realtime.v1'));
-   if(!raw)return 0;
-   const o=JSON.parse(raw).motion.officers.find((x:{id:string})=>x.id==='venn');
-   return Math.hypot(o.x-moving.x,o.y-moving.y);
- },{timeout:7000}).toBeGreaterThan(.2);
-});
 
 
 for(const width of [390,1280]){
@@ -208,9 +156,7 @@ for(const width of [390,1280]){
   test.setTimeout(210000);
   page.setDefaultTimeout(20000);
   await page.setViewportSize({width,height:850});
-  await land(page);
-  await page.locator('.ground-squad-instructions summary').click();
-  await page.getByTestId('wide-trial-enter').click();
+  await landOuterArray(page);
   await expect(page.getByTestId('wide-trial')).toBeVisible();
 
   // The scene contains exactly the real polygons; all visual prefabs are
@@ -300,8 +246,7 @@ for(const width of [390,1280]){
   await page.screenshot({path:'test-results/k47-wide-authored-lab-'+width+'.png'});
 
   // Same rendered board still picks the canonical cell and never changes old saves.
-  await page.getByTestId('wide-trial-exit').click();
-  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+  await extractOuterArray(page);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
 }

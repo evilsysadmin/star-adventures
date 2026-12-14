@@ -1,17 +1,7 @@
-import {expect,test,type Page} from '@playwright/test';
+import {expect,test} from '@playwright/test';
+import {completedRescueStorageState,landOuterArray,extractOuterArray} from './fixtures/browserStartProfiles';
 
-test.use({storageState:{cookies:[],origins:[]}});
-
-async function enterWide(page:Page){
- await page.goto('/');
- await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
- await page.getByTestId('captain-transport').click();
- await page.getByTestId('transport-confirm').click();
- await expect(page.getByTestId('ground-squad-board')).toBeVisible();
- await page.locator('.ground-squad-instructions summary').click();
- await page.getByTestId('wide-trial-enter').click();
- await expect(page.getByTestId('wide-squad-board')).toBeVisible();
-}
+test.use({storageState:completedRescueStorageState()});
 
 for(const [width,branch] of [[390,'life-support'],[1280,'research']] as const){
  test('Real K-47 mission: physical relay choice → scientific evidence → atomic F5 ('+width+')',
@@ -19,7 +9,7 @@ for(const [width,branch] of [[390,'life-support'],[1280,'research']] as const){
   test.setTimeout(170000);
   page.setDefaultTimeout(16000);
   await page.setViewportSize({width,height:850});
-  await enterWide(page);
+  await landOuterArray(page);
   const board=page.getByTestId('wide-squad-board');
   const panel=page.getByTestId('wide-mission-panel');
   const oldSave=await page.evaluate(()=>
@@ -137,17 +127,15 @@ for(const [width,branch] of [[390,'life-support'],[1280,'research']] as const){
   await expect(page.getByTestId('wide-mission-progress')).toHaveText('2/2');
   await expect(page.getByTestId('wide-power-life')).toHaveCount(0);
   await expect(page.getByTestId('wide-lab-collect')).toHaveCount(0);
-  await page.getByTestId('wide-trial-exit').click();
-  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
-  await expect(page.locator('.mission-transmission')).toBeVisible();
+  await extractOuterArray(page);
   expect(await page.evaluate(()=>localStorage.getItem(
     'shadowops.star-adventures.ground-realtime.v1'))).toBe(oldSave);
-
-  // Explicit re-entry must retain the completed outcome; the old rescue
-  // mission remains untouched and the pilot choice cannot be farmed.
-  await page.locator('.ground-squad-instructions summary').click();
-  await page.getByTestId('wide-trial-enter').click();
-  await expect(panel).toHaveAttribute('data-wide-evidence',evidence);
-  await expect(page.getByTestId('wide-mission-progress')).toHaveText('2/2');
+  // The bridge reports the real outcome and the finished order is not repeated.
+  const order=page.getByTestId('outer-array-order');
+  await expect(order).toHaveAttribute('data-progress','2');
+  await expect(order).toContainText(branch==='research'
+    ?'las muestras están verificadas':'tiene soporte vital de respaldo');
+  await expect(page.getByTestId('outer-array-deploy')).toHaveCount(0);
+  await page.screenshot({path:'test-results/outer-array-report-'+width+'.png'});
  });
 }

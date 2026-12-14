@@ -4,12 +4,13 @@ import { currentNode } from '../../src/episode.mjs';
 import { applyCrewAction } from '../../src/crewSession.mjs';
 import { STATIONS, OFFICERS, officerAt, stationForChoice } from '../../src/crew.mjs';
 import { pushEscapeLayer } from './escapeLayer';
-import { FirstPersonView, type ViewState, type ExplorationEvent } from './components/FirstPersonView';
+import { FirstPersonView, type ViewState, type ExplorationEvent, type LandingSite } from './components/FirstPersonView';
 import { TacticalViewSwitcher } from './components/TacticalViewSwitcher';
 import { DualMandatePanel } from './components/DualMandatePanel';
 import { BridgeCombatReport } from './components/BridgeCombatReport';
 import { ShipCargoPanel } from './components/ShipCargoPanel';
 import { readShipLab, analyseShipCargo } from './shipResearchSession';
+import { readOuterArray, clearOuterArray } from './outerArraySession';
 import { GameShell, useGamePresentation } from './components/GameShell';
 import world from '../../content/scenes/meridian.json';
 import { startExploration } from '../../src/spatial.mjs';
@@ -91,14 +92,21 @@ export function App() {
   const [activeStation, setActiveStation] = useState<string | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
   const crewRoster = useRef<HTMLDetailsElement>(null);
-  const transportRequest = useRef<(() => void) | null>(null);
+  const transportRequest = useRef<((site?: LandingSite) => void) | null>(null);
   useEffect(() => { if (game.paused) setStatusOpen(false); }, [game.paused]);
   const [explorationKey, setExplorationKey] = useState(0);
   // Cargo is banked in storage just before the return to the bridge is
   // published, so entering the bridge is the moment to read it again.
   const [shipLab, setShipLab] = useState(() => readShipLab(world, localStorageOrNull()));
+  // Mission 002 stores its own decisions before the team is beamed up.
+  const [outerArray, setOuterArray] = useState(() => readOuterArray(localStorageOrNull()));
+  const [confirmRestart, setConfirmRestart] = useState(false);
   useEffect(() => {
-    if (exploration.area === 'bridge') setShipLab(readShipLab(world, localStorageOrNull()));
+    if (exploration.area === 'bridge') {
+      setShipLab(readShipLab(world, localStorageOrNull()));
+      setOuterArray(readOuterArray(localStorageOrNull()));
+    }
+    setConfirmRestart(false);
   }, [exploration.area]);
   const unidentifiedCargo = shipLab.status === 'ready' ? shipLab.entries.filter(entry => entry.analyst).length : 0;
   const state = session.episodeState;
@@ -271,7 +279,16 @@ export function App() {
       }
     }
   }, [session.crew, awayTeam, mandate, fieldResolution, fieldHistory, savePerimeter, game.immersive, game.setJournalOpen,onGroundArchive]);
+  // Starting over also erases the outer array, so ask once when there is
+  // something decided there to lose.
+  const askRestart = () => {
+    if (!confirmRestart && readOuterArray(localStorageOrNull()).progress > 0) { setConfirmRestart(true); return; }
+    restart();
+  };
   const restart = () => {
+    setConfirmRestart(false);
+    clearOuterArray(localStorageOrNull());
+    setOuterArray(readOuterArray(null));
     game.setJournalOpen(false);
     setSession(prev => applyCrewAction(episode, prev, { type: 'restart' }));
     setAwayTeam(previous => ({ ...startAwayTeam(), squad: [...previous.squad] }));
@@ -339,7 +356,7 @@ export function App() {
       if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.defaultPrevented) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
-      if (terminal && event.key.toLowerCase() === 'r') { event.preventDefault(); restart(); return; }
+      if (terminal && event.key.toLowerCase() === 'r') { event.preventDefault(); askRestart(); return; }
       const index = Number(event.key) - 1;
       if (event.key >= '1' && event.key <= '9' && choices[index]) {
         event.preventDefault();
@@ -348,7 +365,7 @@ export function App() {
     };
     window.addEventListener('keydown', keyHandler);
     return () => window.removeEventListener('keydown', keyHandler);
-  }, [choices, terminal, game.menu, game.atTitle, game.pocOpen]);
+  }, [choices, terminal, confirmRestart, game.menu, game.atTitle, game.pocOpen]);
 
   // Surface-only objective disclosure; no new mission state.
   const objectivesAvailable=exploration.area==='surface'&&!fieldEncounterOpen&&!game.paused&&!exploration.pending;
@@ -405,7 +422,9 @@ export function App() {
     debrief: {
       title: 'REGRESO AL PUENTE',
       story: 'El equipo ha regresado. Los civiles están a salvo y el rescate consta en el registro de servicio de la nave.',
-      next: 'Consulta el archivo de órdenes. Puedes continuar la investigación o volver a desembarcar.',
+      next: outerArray.complete ? 'Las dos misiones de K-47 están cerradas. Consulta el archivo de órdenes o prepara una partida nueva.'
+        : seated ? 'Decide qué recibe la energía del array exterior. El rescate consta en el archivo de órdenes.'
+          : 'Usa el transporte del puente para desembarcar en el array exterior. El rescate consta en el archivo de órdenes.',
     },
   }[missionPhase];
   const medic = bestAwayMedic(session.crew, awayTeam);
@@ -482,6 +501,21 @@ export function App() {
               <div data-testid="surface-objective-perimeter"><span>Establecer contacto en la baliza</span><small>{fieldResolution==='truce'?'Tregua':fieldResolution==='victory'?'Resuelto':'Opcional'}</small></div>
               <small className="mission-objective-hint">O / Esc · cerrar · Las órdenes reservadas están en el diario.</small>
             </section>}
+            {missionPhase === 'debrief' && <section className="mission-next-order" data-testid="outer-array-order"
+              data-progress={outerArray.progress} aria-label="Misión 002, array exterior">
+              <h2>MISIÓN 002 · ARRAY EXTERIOR</h2>
+              <p>{outerArray.complete
+                ? outerArray.powerRoute === 'life-support'
+                  ? 'Informe recibido: el refugio tiene soporte vital de respaldo. Las muestras llegaron selladas, sin verificar.'
+                  : 'Informe recibido: las muestras están verificadas. El refugio sigue sin soporte vital de respaldo.'
+                : outerArray.progress > 0
+                  ? `El relé ya alimenta ${outerArray.powerRoute === 'life-support' ? 'el soporte vital' : 'el laboratorio'}. Faltan las muestras del laboratorio.`
+                  : 'El array se queda sin energía y el relé solo puede alimentar una cosa: el soporte vital del refugio o el laboratorio que analiza las muestras.'}</p>
+              {!outerArray.complete && seated && <button type="button" className="mission-prepare-team" data-testid="outer-array-deploy"
+                disabled={!!exploration.pending || game.paused} onClick={() => transportRequest.current?.('outer')}>
+                {outerArray.progress > 0 ? 'Volver al array' : 'Desembarcar en el array'} <span aria-hidden="true">→</span>
+              </button>}
+            </section>}
             <p className="mission-transmission-story">{missionBeat.story}</p>
             {fieldResolution && missionPhase !== 'debrief' && <p className="mission-transmission-optional" data-testid="field-resolution">{fieldResolution === 'truce'
               ? 'PERÍMETRO · Alto el fuego negociado por el equipo. El rescate sigue su curso.'
@@ -525,7 +559,7 @@ export function App() {
                       ? 'Amenazas neutralizadas'
                       : 'Sin resolución táctica registrada'}</span>
                 </div>
-                <button type="button" data-testid="mission-replay" onClick={restart}>Repetir rescate ↻</button>
+                <button type="button" data-testid="mission-replay" onClick={askRestart}>{confirmRestart ? 'Se borrará el array · Confirmar' : 'Repetir rescate ↻'}</button>
               </div>
             )}
           </section>
@@ -543,7 +577,8 @@ export function App() {
             </section>
           ) : (
             <FirstPersonView key={explorationKey} alert={showDamage} terminal={terminal} initialState={exploration}
-              paused={game.paused} captainMode={game.immersive} prototypeViews={!game.immersive || game.preferences.prototypes} bridgeCrew={bridgeCrew}
+              paused={game.paused} captainMode={game.immersive} prototypeViews={!game.immersive || game.preferences.prototypes}
+              outerArray={rescued ? { complete: outerArray.complete } : null} bridgeCrew={bridgeCrew}
               transportRequestRef={transportRequest}
               medicalReadiness={{ name: medicName, skill: medic.skill, required: MEDICAL_THRESHOLD }}
               focusedStation={game.journalOpen ? activeStation : null}
@@ -666,7 +701,7 @@ export function App() {
           <DualMandatePanel awayTeam={awayTeam} exploration={exploration} commandMode={game.immersive ? 'seated' : 'walking'}
             accessedStationId={openedConsole?.id ?? null} mandate={mandate}
             setMandate={setMandate} initialNotice={initialMandate.notice} />
-          <div className="orders-footer"><span className="shortcut-hint">{terminal ? 'R · REINICIAR MISIÓN' : openedConsole ? 'TECLAS 1–3 · ORDEN DE LA CONSOLA' : 'FLECHAS / WASD · E PARA USAR'}</span><button className="restart-button" type="button" onClick={restart}>{terminal ? 'Nueva misión ↗' : 'Reiniciar ↺'}</button></div>
+          <div className="orders-footer"><span className="shortcut-hint">{terminal ? 'R · REINICIAR MISIÓN' : openedConsole ? 'TECLAS 1–3 · ORDEN DE LA CONSOLA' : 'FLECHAS / WASD · E PARA USAR'}</span><button className="restart-button" type="button" onClick={askRestart}>{confirmRestart ? 'Se borrará todo · Confirmar' : terminal ? 'Nueva misión ↗' : 'Reiniciar ↺'}</button></div>
         </section>
       </main>
 

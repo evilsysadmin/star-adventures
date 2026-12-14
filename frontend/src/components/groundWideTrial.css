@@ -254,3 +254,24 @@
    max-height:calc(100% - 440px);
  }
 }
+
+/* Mission 002: once both objectives are closed, going home is the next step. */
+.wide-trial .wide-extract.is-ready{background:linear-gradient(110deg,#70421e,#a8722e);border-color:#efbb6d;color:#fff5df}
+.wide-trial .firstperson-dialog-backdrop{z-index:14;backdrop-filter:blur(12px)}
+.wide-trial .firstperson-dialog-actions button{min-height:46px}
+
+/* Landing site inside the existing transport confirmation. */
+.transport-sites{display:grid;gap:8px;margin:0 0 18px}
+.transport-sites label{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 12px;
+  border:1px solid #4f757b;border-radius:6px;background:#193744;color:#e7f0e9;cursor:pointer}
+.transport-sites label:has(input:checked){border-color:#efbb6d;background:#3c3a2e}
+.transport-sites label:has(input:focus-visible){outline:2px solid #f5d29b;outline-offset:2px}
+.transport-sites input{flex:none;width:20px;height:20px;accent-color:#efbb6d}
+.transport-sites span{display:grid;gap:2px}
+.transport-sites strong{font:700 14px 'Space Grotesk',sans-serif}
+.transport-sites small{font:500 12px 'DM Sans',sans-serif;color:#b2ced0}
+
+/* Next order on the bridge, ahead of the rescue debrief. */
+.mission-next-order{position:relative;z-index:1;margin:8px 0 12px;padding-bottom:12px;border-bottom:1px solid #8a7249}
+.mission-next-order h2{margin:0 0 5px;color:#f1d6a6;font:700 12px 'Space Grotesk',sans-serif;letter-spacing:.06em}
+.mission-next-order p{margin:0 0 8px;color:#f0f2e9;font:500 12px/1.5 'DM Sans',sans-serif}
