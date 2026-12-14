@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Point
 import { pushEscapeLayer } from '../escapeLayer';
 import world from '../../../content/scenes/meridian.json';
 import r2Assets from '../assets/r2-assets-manifest.json';
+import { officerIdleArt, officerWalkArt } from '../groundOfficerArt';
 import { GroundPlanetBackdrop as PlanetBackdropLayer, GroundWildSectorScenery as WildSectorLayer } from './GroundOutpostScenery';
 import { GroundColonyWalls as ColonyWallsLayer, GroundColonyStations } from './GroundColonyArchitecture';
 import { GroundColonyFloor as ColonyFloorLayer, GroundColonyFixtures as ColonyFixturesLayer } from './GroundColonyDressing';
@@ -57,20 +58,6 @@ const tile = (col: number, row: number): Point => ({ x: 440 + (col - row) * 40, 
 const tileShape = (col: number, row: number) => {
   const { x, y } = tile(col, row);
   return [x + ',' + (y - 20), (x + 40) + ',' + y, x + ',' + (y + 20), (x - 40) + ',' + y].join(' ');
-};
-// Reuse the authored single-pose WebPs already loaded by the tactical renderer.
-// Keep identity/selection on the SVG group and never let CDN status own a move.
-const femaleIdle = r2Assets.assets['starAdventures.tactical.officerFemaleMvsV1'].url;
-const maleIdle = r2Assets.assets['starAdventures.tactical.officerMaleMvsV1'].url;
-const officerIdleArt: Record<string, string> = {
-  venn: femaleIdle, mira: femaleIdle,
-  varela: maleIdle, solan: maleIdle, dorn: maleIdle, rhee: maleIdle,
-};
-const femaleWalk = r2Assets.assets['starAdventures.tactical.officerFemaleWalkV1'].url;
-const maleWalk = r2Assets.assets['starAdventures.tactical.officerMaleWalkV1'].url;
-const officerWalkArt: Record<string,string> = {
-  venn: femaleWalk, mira: femaleWalk,
-  varela: maleWalk, solan: maleWalk, dorn: maleWalk, rhee: maleWalk,
 };
 // Authored hostile contacts stand on real floor and block movement exactly
 // like the engine's blockingTiles(); they are drawn only while in sight.
@@ -170,7 +157,7 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, onWideTrial, disabled: externalDisabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
   hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
@@ -193,7 +180,6 @@ export function GroundSquadSelection({
   realtimeMovingIds?: string[];
   onRealtimeStop?:(ids:string[])=>boolean;
   onRealtimeToggle?:()=>void;
-  onWideTrial?:()=>void;
   disabled?: boolean;
   // Contacts still on the map (authored, or none once an encounter ends).
   hostiles?: readonly SurfaceHostile[];
@@ -2028,10 +2014,6 @@ export function GroundSquadSelection({
           event.currentTarget.closest('details')?.removeAttribute('open');
           svg.current?.focus({preventScroll:true});
         }}>{queueFor!==null?'Cancelar destino en cola':selected.length===1?'Añadir destino al oficial':'Añadir destino a la formación'}</button>}
-      {onWideTrial && <button type="button" className="ground-realtime-toggle"
-        data-testid="wide-trial-enter" disabled={disabled} onClick={onWideTrial}>
-        Explorar K-47 exterior · mapa grande 32×20 (beta)
-      </button>}
       <p className="ground-squad-help">{realtime
         ? 'Beta: toca o haz clic en terreno libre para ordenar al oficial o equipo seleccionado. «Añadir destino» prepara una única orden encadenada para la selección. Shift + clic derecho o Shift + Enter en modo Mover añade un destino si las rutas son compatibles. Los compañeros reservan sus rutas. Volver al clásico descarta el recorrido de prueba.'
         : 'El modo clásico conserva el movimiento por casillas. La beta opcional permite que hasta tres oficiales avancen simultáneamente, sin alterar este historial.'}</p>

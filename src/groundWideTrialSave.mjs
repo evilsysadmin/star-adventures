@@ -1,8 +1,10 @@
 // The 32x20 candidate is not the canonical 18x12 campaign. Never reuse its
 // motion sidecar or old-world command journal: the prototype's identity,
 // topology and storage are deliberately independent. No browser imports.
-import {restoreGroundRealtimeWorld,serializeGroundRealtimeWorld} from './groundRealtimeWorld.mjs';
-import {startWideMission,validateWideMission} from './groundWideMission.mjs';
+import {
+  restoreGroundRealtimeWorld,serializeGroundRealtimeWorld,startGroundRealtimeWorld,
+} from './groundRealtimeWorld.mjs';
+import {startWideMission,validateWideMission,WIDE_MISSION_CREW} from './groundWideMission.mjs';
 
 export const K47_WIDE_TRIAL_ACTIVE_KEY='shadowops.star-adventures.k47-wide-trial.active.v1';
 export const K47_WIDE_TRIAL_SAVE_KEY='shadowops.star-adventures.k47-wide-trial.motion.v1';
@@ -39,14 +41,14 @@ export function serializeGroundWideTrial(world,away,legacy,state,mission=null){
   const motion=serializeGroundRealtimeWorld(world,away,legacy,state);
   if(mission===null)
     return JSON.stringify({version:1,mapId:'k47-outer-array',topology:fingerprint,motion});
-  validateWideMission(mission,away.squad);
+  validateWideMission(mission,WIDE_MISSION_CREW);
   return JSON.stringify({
     version:2,mapId:'k47-outer-array',topology:fingerprint,
     motion,mission,
   });
 }
 
-export function restoreGroundWideCampaign(world,away,legacy,raw){
+function readEnvelope(world,raw){
   if(typeof raw!=='string'||raw.length>250000)
     throw new TypeError('Invalid wide trial save');
   const data=JSON.parse(raw);
@@ -59,17 +61,37 @@ export function restoreGroundWideCampaign(world,away,legacy,raw){
       data.topology!==groundWideTopologyFingerprint(world.scenes.surface)||
       typeof data.motion!=='string')
     throw new TypeError('Stale or foreign wide trial save');
-  const restored=restoreGroundRealtimeWorld(world,away,legacy,data.motion);
-  if(restored.source!=='realtime')throw new TypeError('Corrupt wide trial motion');
   const mission=v1?startWideMission():data.mission;
-  validateWideMission(mission,away.squad);
-  return {
-    motion:restored.state,
-    mission:{
-      version:mission.version,powerRoute:mission.powerRoute,
-      evidence:mission.evidence,journal:mission.journal.map(e=>({...e})),
-    },
-  };
+  validateWideMission(mission,WIDE_MISSION_CREW);
+  return {motion:data.motion,mission:{
+    version:mission.version,powerRoute:mission.powerRoute,
+    evidence:mission.evidence,journal:mission.journal.map(e=>({...e})),
+  }};
+}
+
+/** Decisions only, whoever is on the team now. */
+export function readGroundWideMission(world,raw){
+  return readEnvelope(world,raw).mission;
+}
+
+export function restoreGroundWideCampaign(world,away,legacy,raw){
+  const saved=readEnvelope(world,raw);
+  const restored=restoreGroundRealtimeWorld(world,away,legacy,saved.motion);
+  if(restored.source!=='realtime')throw new TypeError('Corrupt wide trial motion');
+  return {motion:restored.state,mission:saved.mission};
+}
+
+/** A new landing, possibly by a different team: everybody stands at the pad
+ * again, while earlier decisions and already charted terrain are kept. */
+export function landGroundWideCampaign(world,away,legacy,raw){
+  const {motion:walked,mission}=readEnvelope(world,raw);
+  const start=startGroundRealtimeWorld(world,away,legacy);
+  try{
+    const charted=JSON.parse(walked).explored;
+    const motion={...start,explored:[...new Set([...start.explored,...charted])].sort()};
+    serializeGroundRealtimeWorld(world,away,legacy,motion); // rejects forged cells
+    return {motion,mission};
+  }catch{return {motion:start,mission};}
 }
 
 // Backwards-compatible motion-only API used by existing historical callers.

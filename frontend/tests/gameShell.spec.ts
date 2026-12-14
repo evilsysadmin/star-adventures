@@ -414,6 +414,8 @@ for (const width of [390, 1280]) {
     await page.getByTestId('transport-confirm').click();
     await expect(page.getByTestId('mission-phase')).toHaveText('REGRESO AL PUENTE');
     await expect(page.getByTestId('captain-controls')).toBeVisible();
+    // A rescue played for real, not a fixture, is what opens mission 002.
+    await expect(page.getByTestId('outer-array-deploy')).toBeVisible();
     await page.reload();
     await expect(page.getByTestId('mission-phase')).toHaveText('REGRESO AL PUENTE');
     await expect(page.getByTestId('bridge-interior')).toHaveAttribute('data-bridge-mode', 'captain', { timeout: 20_000 });
