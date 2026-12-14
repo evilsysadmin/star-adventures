@@ -396,6 +396,9 @@ for(const width of [390,1280]){
     await expect(panel).toContainText('Regresará todo el equipo');
     await expect(page.getByTestId('ground-station-use')).toBeEnabled();
     await expect(page.getByTestId('transport-confirm')).toHaveCount(0);
+    // The map must agree with the panel: the pad at hand is usable, not cut off.
+    await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview','allowed');
+    await expect(page.getByTestId('ground-move-preview-label')).toContainText('Regresar');
     await page.screenshot({path:'test-results/ground-context-transport-'+width+'.png'});
     await page.getByTestId('ground-station-use').click();
     await expect(page.getByTestId('transport-confirm')).toHaveText('Volver al puente');
@@ -418,5 +421,72 @@ for(const width of [390,1280]){
   await page.getByTestId('transport-confirm').click();
   await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
   await expect.poll(saved).toBe(null);
+ });
+}
+
+
+// A distant officer carrying recovered gear walks to the pad from one explicit
+// order. Venn stands on the nearest side, so the approach must pick another.
+for(const width of [390,1280]){
+ test('contextual transporter walks a distant carrier in and banks cargo, also after a failed save '+width,async({page})=>{
+  test.setTimeout(150_000);
+  await land(page,width,850);
+  await order(page,'dorn',4,3);
+  await page.evaluate(()=>{
+    localStorage.setItem('shadowops.star-adventures.ground-combat.v1',JSON.stringify({
+      version:1,resolved:'victory',
+      start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],
+      journal:[{type:'fire',officer:'dorn',hostile:'veil'},
+        {type:'loot',officer:'dorn',hostile:'veil',item:'k47:veil:encrypted-comms'},
+        {type:'fire',officer:'venn',hostile:'aegis'},{type:'fire',officer:'venn',hostile:'aegis'}],
+    }));
+  });
+  await page.reload();
+  const board=page.getByTestId('ground-squad-board'),dorn=page.getByTestId('ground-unit-dorn');
+  await expect(dorn).toHaveAttribute('data-grid-y','3',{timeout:25_000});
+  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+  await page.getByTestId('ground-select-dorn').click();
+  await expect(page.getByTestId('ground-select-dorn')).toHaveAttribute('aria-pressed','true');
+  await page.waitForTimeout(300);
+  const face=page.getByTestId('ground-waypoint-metal-face-beam-out');
+  const f=await face.boundingBox(),b=await board.boundingBox();
+  if(!f||!b)throw Error('Missing transporter projection');
+  await board.click({position:{x:f.x+f.width/2-b.x,y:f.y+f.height/2-b.y}});
+  await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview','allowed');
+  await expect(page.getByTestId('ground-move-preview-label')).toContainText('Regresar');
+  const promised=await page.getByTestId('ground-move-preview').getAttribute('data-preview-target');
+  const use=page.getByTestId('ground-station-use');
+  await expect(use).toHaveText('Acercarse · Solicitar transporte');
+  await page.screenshot({path:'test-results/ground-context-transport-approach-'+width+'.png'});
+  await use.click();
+  // Arrival issues the request; leaving still needs the team confirmation.
+  const confirm=page.getByTestId('transport-confirm');
+  await expect(confirm).toHaveText('Volver al puente',{timeout:20_000});
+  const x=Number(await dorn.getAttribute('data-grid-x')),y=Number(await dorn.getAttribute('data-grid-y'));
+  expect(Math.abs(x-4)+Math.abs(y-6)).toBe(1);
+  expect([x,y]).not.toEqual([4,5]);
+  expect(x+','+y,'the officer stops on the side the map promised').toBe(promised);
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key==='shadowops.star-adventures.ship-salvage.v1'&&sessionStorage.getItem('fail-cargo')==='yes')
+        throw new DOMException('Test quota failure','QuotaExceededError');
+      original.call(this,key,value);
+    };
+    sessionStorage.setItem('fail-cargo','yes');
+  });
+  await confirm.click();
+  await expect(page.getByTestId('transport-salvage-warning')).toBeVisible();
+  await expect(confirm).toBeVisible();
+  await page.evaluate(()=>sessionStorage.removeItem('fail-cargo'));
+  await confirm.click();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+  await page.reload();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
+  expect(await page.evaluate(()=>{
+    const save=JSON.parse(localStorage.getItem('shadowops.star-adventures.ship-salvage.v1')!);
+    return save.receipts.flatMap((record:{journal?:{type:string;item?:string;officer:string}[]})=>
+      (record.journal??[]).filter(event=>event.type==='loot').map(({item,officer})=>({item,officer})));
+  })).toEqual([{item:'k47:veil:encrypted-comms',officer:'dorn'}]);
  });
 }

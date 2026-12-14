@@ -493,3 +493,50 @@ for(const width of [390,430]){
   await expect(page.getByTestId('away-finding')).toContainText('Sonda investigada: firma mineral registrada');
  });
 }
+
+
+// Leaving the planet by finger: no tap on the pad may depart by itself, and
+// the continuous runtime keeps every officer in place when the player declines.
+for(const width of [390,430]){
+ test('touch transporter in continuous mode asks twice, keeps positions on cancel, then returns the team '+width,async({page})=>{
+  test.setTimeout(90000);
+  await page.setViewportSize({width,height:850});
+  await land(page);
+  await page.locator('.ground-squad-instructions summary').tap();
+  await page.getByTestId('ground-realtime-toggle').tap();
+  await expect(page.getByTestId('ground-realtime-toggle')).toHaveAttribute('aria-pressed','true');
+  await page.getByTestId('ground-select-all').tap();
+  const face=page.getByTestId('ground-waypoint-metal-face-beam-out');
+  const panel=page.getByTestId('ground-station-context');
+  const confirm=page.getByTestId('transport-confirm');
+  const positions=()=>page.evaluate(()=>(JSON.parse(localStorage.getItem('shadowops.star-adventures.ground-realtime.v1')!)
+    .motion.officers as Array<{id:string;x:number;y:number}>).map(({id,x,y})=>({id,x,y})));
+  const tapPad=async()=>{
+   const f=await face.boundingBox(),b=await page.getByTestId('ground-squad-board').boundingBox();
+   if(!f||!b)throw Error('Missing transporter plaque');
+   await page.getByTestId('ground-squad-board').tap({position:{x:f.x+f.width/2-b.x,y:f.y+f.height/2-b.y}});
+  };
+  const before=await positions();
+  await tapPad();
+  await expect(panel).toContainText('Regresará todo el equipo');
+  // No dead primary button while nobody is chosen to operate the pad.
+  await expect(page.getByTestId('ground-station-use')).toHaveCount(0);
+  await page.screenshot({path:'test-results/k47-touch-direct-transport-group-'+width+'.png'});
+  // A second tap on the same pad is not a confirmation either.
+  await tapPad();
+  await expect(confirm).toHaveCount(0);
+  expect(await positions()).toEqual(before);
+  await page.getByTestId('ground-transport-select-venn').tap();
+  await expect(page.getByTestId('ground-select-venn')).toHaveAttribute('aria-pressed','true');
+  await page.screenshot({path:'test-results/k47-touch-direct-transport-ready-'+width+'.png'});
+  await page.getByTestId('ground-station-use').tap();
+  await expect(confirm).toHaveText('Volver al puente');
+  await page.getByTestId('transport-decline').tap();
+  await expect(confirm).toHaveCount(0);
+  expect(await positions()).toEqual(before);
+  await tapPad();
+  await page.getByTestId('ground-station-use').tap();
+  await confirm.tap();
+  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
+ });
+}

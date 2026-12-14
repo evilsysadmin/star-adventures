@@ -879,14 +879,31 @@ export function GroundSquadSelection({
     });
     return plaqueHit??knownObjects.find(object=>object.x+','+object.y===tileId)??null;
   };
+  // The side of a station the selected officer would really walk to: the
+  // shortest accepted dry run over known free cells. The nearest side as the
+  // crow flies may be taken by a teammate or lie behind a long detour. Map
+  // preview, map order and panel order share it, so the drawn route is the
+  // one that gets walked.
+  const stationApproach=(station:Point):Point|null=>{
+    if(!selectedUnit||!previewMove||disabled)return null;
+    const choices=[[0,-1],[1,0],[0,1],[-1,0]].map(([dx,dy])=>({x:station.x+dx,y:station.y+dy}))
+      .filter(p=>displayedFog.explored.has(p.x+','+p.y)&&!blocked.has(p.x+','+p.y)&&
+        !scene.objects.some(o=>o.x===p.x&&o.y===p.y))
+      .map(p=>({p,preview:previewMove(p,[selectedUnit.id])})).filter(c=>c.preview.ok)
+      .sort((a,b)=>a.preview.paths.flat().length-b.preview.paths.flat().length);
+    return choices[0]?.p??null;
+  };
   const contextActionAt=(tileId:string|null,point:Point,onOfficer:boolean)=>{
     const knownObjects=scene.objects.filter(object=>displayedFog.explored.has(object.x+','+object.y));
     const object=knownStationAt(tileId,point,onOfficer);
-    return groundContextAction({
+    const action=groundContextAction({
       cell:object?object.x+','+object.y:tileId,onOfficer,
       selectedCount:selected.length,
       officer:selectedUnit?{x:selectedUnit.gridX,y:selectedUnit.gridY}:null,
       objects:knownObjects,blocked,width:scene.width,height:scene.height});
+    if(combat||action.kind!=='approach'||!object)return action;
+    const side=stationApproach(object);
+    return side?{...action,cell:side.x+','+side.y}:action;
   };
   const [hover,setHover]=useState<{kind:string;cell:string|null;station:string|null}|null>(null);
   const [planned,setPlanned]=useState<{key:string;kind:string;cell:string|null;station:string|null;
@@ -924,17 +941,8 @@ export function GroundSquadSelection({
   const transportContext=stationDetails?.order==='return-transport';
   const recommended=stationDetails&&!transportContext?[...squad].sort((a,b)=>contextSkill(b.id)-contextSkill(a.id))[0]:null;
   const contextAtHand=!!contextStation&&stationAtHand(contextStation);
-  // Try every adjacent known free cell through the canonical dry run;
-  // the closest geometrical side can be blocked by another officer.
-  const contextApproach=(()=>{
-    if(!contextStation||!stationDetails||!selectedUnit||contextAtHand||!previewMove||animating||combat||disabled)return null;
-    const choices=[[0,-1],[1,0],[0,1],[-1,0]].map(([dx,dy])=>({x:contextStation.x+dx,y:contextStation.y+dy}))
-      .filter(p=>displayedFog.explored.has(p.x+','+p.y)&&!blocked.has(p.x+','+p.y)&&
-        !scene.objects.some(o=>o.x===p.x&&o.y===p.y))
-      .map(p=>({p,preview:previewMove(p,[selectedUnit.id])})).filter(c=>c.preview.ok)
-      .sort((a,b)=>a.preview.paths.flat().length-b.preview.paths.flat().length);
-    return choices[0]?.p??null;
-  })();
+  const contextApproach=contextStation&&stationDetails&&!contextAtHand&&!animating&&!combat
+    ?stationApproach(contextStation):null;
   const closeStationContext=()=>{setContextStationId(null);setPlanned(null);setHover(null);};
   useEffect(()=>{
     if(disabled||combat||animating)setContextStationId(null);
@@ -1013,7 +1021,7 @@ export function GroundSquadSelection({
   const walkable=walkableNow??(slicedWalkable?.key===walkableKey?slicedWalkable.cells:[]);
   const shown=planned??hover;
   const ORDER_LABELS:Record<string,string>={'inspect-probe':'Investigar',
-    'assist-civilians':'Atender civiles','perimeter-contact':'Establecer contacto','recover-archive':'Procesar archivo','return-transport':'Solicitar transporte'};
+    'assist-civilians':'Atender civiles','perimeter-contact':'Establecer contacto','recover-archive':'Procesar archivo','return-transport':'Regresar'};
   const hoverPreview=useMemo(()=>{
     if(!shown||disabled||!selected.length)return null;
     const mode=planned?'planned':'hover';
@@ -1509,7 +1517,8 @@ export function GroundSquadSelection({
           </g>;
         })}
         {hoverPreview && <g data-testid="ground-move-preview" pointerEvents="none" aria-hidden="true"
-          data-preview={hoverPreview.ok?'allowed':'blocked'} data-preview-mode={hoverPreview.mode}>
+          data-preview={hoverPreview.ok?'allowed':'blocked'} data-preview-mode={hoverPreview.mode}
+          data-preview-target={hoverPreview.target??undefined}>
           {hoverPreview.paths.map((path,index)=><polyline key={index}
             data-testid="ground-move-preview-path"
             points={path.map(point=>{const p=tile(point.x,point.y);return p.x+','+p.y;}).join(' ')}
@@ -1740,9 +1749,11 @@ export function GroundSquadSelection({
           <header><span><small>INTERACCIÓN DE CAMPO</small><strong>{contextStation.label}</strong></span>
             <button type="button" aria-label="Cerrar interacción" data-testid="ground-station-close" onClick={closeStationContext}>×</button></header>
           {transportContext&&<p>Regresará todo el equipo. Cualquier oficial operativo puede solicitar el transporte; tendrás que confirmar antes de partir.</p>}
-          {transportContext&&!selectedUnit&&squad.filter(o=>!salvage||salvage.officers.some(unit=>unit.id===o.id&&unit.hp>0)).map(o=>
-            <button type="button" key={o.id} data-testid={'ground-transport-select-'+o.id}
-              onClick={()=>{setSelected([o.id]);setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);}}>{o.name}</button>)}
+          {transportContext&&!selectedUnit&&<div className="ground-transport-operators" role="group" aria-label="Oficial que solicita el transporte">
+            {squad.filter(o=>!salvage||salvage.officers.some(unit=>unit.id===o.id&&unit.hp>0)).map(o=>
+              <button type="button" key={o.id} data-testid={'ground-transport-select-'+o.id}
+                onClick={()=>{setSelected([o.id]);setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);}}>{o.name}</button>)}
+          </div>}
           {recommended&&<p><small>Especialista recomendado</small><strong>{recommended.name}</strong>
             <small>{stationDetails.label} base · {contextSkill(recommended.id)}/5</small></p>}
           {!selectedUnit||recommended&&selectedUnit.id!==recommended.id?
@@ -1750,7 +1761,7 @@ export function GroundSquadSelection({
               setSelected([recommended.id]);setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);
             }}>Seleccionar a {recommended.name}</button>:null}
           {selectedUnit&&<p className="ground-station-operator">Operador: {selectedUnit.name}</p>}
-          <button type="button" className="ground-station-primary" data-testid="ground-station-use"
+          {(selectedUnit||!transportContext)&&<button type="button" className="ground-station-primary" data-testid="ground-station-use"
             disabled={!selectedUnit||(!contextAtHand&&!contextApproach)||
               !!(transportContext&&salvage&&!salvage.officers.some(o=>o.id===selectedUnit?.id&&o.hp>0))}
             onClick={()=>{
@@ -1759,7 +1770,7 @@ export function GroundSquadSelection({
               if(contextApproach&&requestMove(contextApproach.x+','+contextApproach.y,null)){
                 setPendingOrder({officerId:selectedUnit.id,order:stationDetails.order});closeStationContext();
               }
-            }}>{contextAtHand?stationDetails.action:'Acercarse · '+stationDetails.action}</button>
+            }}>{contextAtHand?stationDetails.action:'Acercarse · '+stationDetails.action}</button>}
           <small>{!selectedUnit?'Elige un oficial para operar.':contextAtHand?'Estación al alcance.':contextApproach?'Se utilizará al llegar.':'No hay una ruta conocida disponible.'}</small>
         </section>}
       {(combat||salvage)&&!settling&&!animating&&(()=>{
