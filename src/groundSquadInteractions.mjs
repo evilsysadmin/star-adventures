@@ -55,8 +55,9 @@ export function offerGroundReturnFromPose(world, anchor, pose) {
 
 export function groundReturnOffer(world,away,snapshot,anchor,officerId) {
   const officers=replayGroundSquadPositions(world,away,snapshot).officers;
-  if(anchor.x!==snapshot.origin.x||anchor.y!==snapshot.origin.y||
-    anchor.heading!==snapshot.origin.heading)throw new RangeError('Ground return anchor mismatch');
+  // Turning the legacy camera is not a change of ground anchor.
+  if(anchor.x!==snapshot.origin.x||anchor.y!==snapshot.origin.y)
+    throw new RangeError('Ground return anchor mismatch');
   const officer=officers.find(unit=>unit.id===officerId);
   const pad=world.scenes.surface.objects.find(item=>item.id==='beam-out'&&item.type==='transition'&&item.to==='bridge');
   if(!officer||!pad)throw new RangeError('Unknown deployed operator or return transporter');

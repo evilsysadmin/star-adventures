@@ -90,7 +90,9 @@ test('tactical return offers confirmation at real operator position without repl
   const distant=orderGroundOfficerMove(world,away,start,'venn',{x:4,y:3}).snapshot;
   assert.throws(()=>groundReturnOffer(world,away,distant,spatial,'venn'),/not adjacent/);
   assert.throws(()=>groundReturnOffer(world,away,start,spatial,'unknown'),/Unknown/);
-  assert.throws(()=>groundReturnOffer(world,away,start,{...spatial,heading:'E'},'venn'),/anchor mismatch/);
+  assert.throws(()=>groundReturnOffer(world,away,start,{...spatial,x:3},'venn'),/anchor mismatch/);
+  const turned={...spatial,heading:'E'};
+  assert.deepEqual(groundReturnOffer(world,away,start,turned,'venn').state,{...turned,pending:offer.state.pending});
   assert.throws(()=>groundReturnOffer(world,away,start,offer.state,'venn'),/idle surface/);
   const restored=deserializeGroundSquadPositions(world,away,serializeGroundSquadPositions(world,away,start));
   assert.deepEqual(groundReturnOffer(world,away,restored,spatial,'venn'),offer);

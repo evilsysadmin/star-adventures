@@ -5,12 +5,12 @@ import {
   startGroundRealtimeWorld,restoreGroundRealtimeWorld,serializeGroundRealtimeWorld,
   orderGroundRealtimeWorld,appendGroundRealtimeWorld,orderGroundRealtimeFormation,appendGroundRealtimeFormation,stopGroundRealtimeWorld,
   advanceGroundRealtimeWorld,groundRealtimeVision,
-  groundRealtimeStationUse,
+  groundRealtimeStationUse,groundRealtimeReturnOffer,
 } from '../../../src/groundRealtimeWorld.mjs';
 import {GROUND_REALTIME_SAVE_KEY} from '../../../src/groundRealtimeSave.mjs';
 import {localStorageOrNull} from '../session';
 import {createRealtimeFrameClock} from '../realtimeFrameClock';
-import type {GroundSnapshot} from '../groundSquadSession';
+import type {GroundSnapshot,SurfaceSpatial} from '../groundSquadSession';
 
 type Point={x:number;y:number};
 type MotionOfficer={id:string;x:number;y:number;route:Point[]};
@@ -182,9 +182,15 @@ export function useGroundRealtime({
     };
   },[save]);
 
+  const returnOffer=useCallback((id:string,anchor:SurfaceSpatial)=>{
+    if(paused||!surface||!showSquad||!stateRef.current)
+      throw new RangeError('Exploration unavailable');
+    return groundRealtimeReturnOffer(world,stateRef.current,anchor,id);
+  },[paused,surface,showSquad]);
+
   return {
     state,
     vision:state?groundRealtimeVision(world,state):null,
-    enable,disable,order,preview,stop,station,
+    enable,disable,order,preview,stop,station,returnOffer,
   };
 }
