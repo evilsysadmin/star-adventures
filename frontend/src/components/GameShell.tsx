@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { consumeEscape } from '../escapeLayer';
 import { readGamePreferences, saveGamePreferences, type GamePreferences } from '../gamePreferences';
 import { localStorageOrNull } from '../session';
-import { playAcceptedTacticalShot, updateTacticalAudio } from '../isoTacticalShotAudio';
+import { playAcceptedTacticalShot } from '../isoTacticalShotAudio';
+import { installGameAudio, setGameAudioLevels } from '../gameAudio';
 import './gameShell.css';
 
 type MenuPage = 'pause' | 'options' | 'audio' | null;
@@ -16,8 +17,9 @@ export function useGamePresentation() {
   const [preferencesSaved, setPreferencesSaved] = useState(true);
   useEffect(() => {
     setPreferencesSaved(saveGamePreferences(localStorageOrNull(), preferences));
-    updateTacticalAudio(preferences.volume, preferences.muted);
+    setGameAudioLevels(preferences);
   }, [preferences]);
+  useEffect(installGameAudio, []);
   const immersive = preferences.layout === 'game';
   return { preferences, setPreferences, menu, setMenu, atTitle, setAtTitle,
     journalOpen, setJournalOpen, pocOpen, setPocOpen, preferencesSaved, immersive,
@@ -178,14 +180,16 @@ export function GameShell({ presentation: game, children, location, transportPen
       </> : game.menu === 'audio' ? <>
         <button type="button" className="game-menu-back" onClick={back}>← Volver</button>
         <label className="game-check-setting"><input type="checkbox" data-testid="game-mute" checked={game.preferences.muted}
-          onChange={event => { change({ muted: event.target.checked }); setAudioNotice(''); }} />Silenciar efectos</label>
-        <label className="game-setting">Volumen de efectos <output>{Math.round(game.preferences.volume * 100)} %</output>
+          onChange={event => { change({ muted: event.target.checked }); setAudioNotice(''); }} />Silenciar todo el sonido</label>
+        <label className="game-setting">Volumen general <output>{Math.round(game.preferences.volume * 100)} %</output>
           <input type="range" min="0" max="1" step="0.05" data-testid="game-volume" value={game.preferences.volume}
             onChange={event => change({ volume: Number(event.target.value) })} />
         </label>
+        <label className="game-check-setting"><input type="checkbox" data-testid="game-ambience" checked={game.preferences.ambience}
+          onChange={event => change({ ambience: event.target.checked })} />Ambiente del puente</label>
         <button type="button" data-testid="game-audio-preview" disabled={game.preferences.muted || game.preferences.volume === 0}
           onClick={() => setAudioNotice(playAcceptedTacticalShot() ? 'Prueba de efectos reproducida.' : 'El audio no está disponible en este navegador.')}>Probar efectos</button>
-        <p role="status">{audioNotice || 'Efectos de combate sintetizados. El audio se activa con tu interacción.'}</p>
+        <p role="status">{audioNotice || 'El audio se activa con tu primera interacción.'}</p>
       </> : null}
       {!game.preferencesSaved && <p role="status" className="game-save-warning">Opciones temporales · no se han podido guardar.</p>}
     </dialog>}

@@ -45,8 +45,17 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   await order(page,'venn',9,4);
   await order(page,'dorn',8,4);
   await expect(hud).toHaveCount(0);
+  // The contact alert (its first note) sounds exactly once, when it happens.
+  await page.evaluate(()=>{
+    const alerts:number[]=[];Object.assign(window,{alerts});
+    const set=AudioParam.prototype.setValueAtTime;
+    AudioParam.prototype.setValueAtTime=function(value,at){
+      if(value===392)alerts.push(at);return set.call(this,value,at);};
+  });
+  const alerts=()=>page.evaluate(()=>(window as unknown as {alerts:number[]}).alerts.length);
   // Two cells from the raider, in sight: the squad stops and combat begins.
   await order(page,'venn',10,4);
+  expect(await alerts()).toBe(2); // the alert repeats its figure once
   await expect(hud).toHaveAttribute('data-phase','squad');
   await expect(hud).toHaveAttribute('data-round','1');
   await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','3');
