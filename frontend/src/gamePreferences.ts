@@ -1,9 +1,11 @@
 export const GAME_PREFERENCES_KEY = 'shadowops.star-adventures.presentation.v1';
 export type GamePreferences = {
   version: 1; layout: 'game' | 'journal'; hints: boolean; muted: boolean; volume: number;
+  /** Opt-in: earlier views and the tactical lab, outside the mission flow. */
+  prototypes: boolean;
 };
 export const DEFAULT_GAME_PREFERENCES: GamePreferences = {
-  version: 1, layout: 'game', hints: true, muted: false, volume: .6,
+  version: 1, layout: 'game', hints: true, muted: false, volume: .6, prototypes: false,
 };
 type PreferencesStorage = Pick<Storage, 'getItem' | 'setItem'> | null;
 
@@ -16,7 +18,9 @@ export function readGamePreferences(storage: PreferencesStorage): GamePreference
       typeof value.hints !== 'boolean' || typeof value.muted !== 'boolean' ||
       !Number.isFinite(value.volume) || value.volume < 0 || value.volume > 1)
       return { ...DEFAULT_GAME_PREFERENCES };
-    return { version: 1, layout: value.layout, hints: value.hints, muted: value.muted, volume: value.volume };
+    return { version: 1, layout: value.layout, hints: value.hints, muted: value.muted, volume: value.volume,
+      // Added later: records without it stay valid and keep their other options.
+      prototypes: value.prototypes === true };
   } catch { return { ...DEFAULT_GAME_PREFERENCES }; }
 }
 

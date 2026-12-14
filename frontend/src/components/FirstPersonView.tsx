@@ -467,7 +467,7 @@ function regroupWalks(world: unknown, ids: string[], before: GroundSnapshot | nu
   return walks;
 }
 
-export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: (() => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
+export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, paused = false, captainMode = false, prototypeViews = true, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: (() => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
   // In-place landing combat (src/groundCombat.mjs). The encounter always
   // replays on the authored world; exploration uses the world it leaves
   // behind (contacts gone once the encounter is resolved).
@@ -924,13 +924,14 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     <section id="exploration" className={`firstperson firstperson-${exploration.area}${exploration.area === 'surface' && showSquad ? ' firstperson-is-squad' : ''}${exploration.area === 'surface' && showSquad && wideTrial ? ' firstperson-is-wide' : ''}`} aria-label="Exploración del puente y del equipo de desembarco">
       <div className="firstperson-top">
         <span className="firstperson-name" data-testid="explore-area">{wideTrial ? 'K-47 · Array exterior (beta)' : area.title}</span>
-        {exploration.area === 'surface' && !showMap && !wideTrial && <button type="button" className="firstperson-map-toggle" data-testid="ground-squad-toggle"
+        {/* The way back out of an earlier view stays even after hiding them. */}
+        {exploration.area === 'surface' && !showMap && !wideTrial && (prototypeViews || !showSquad) && <button type="button" className="firstperson-map-toggle" data-testid="ground-squad-toggle"
           disabled={paused || !!exploration.pending} onClick={() => setShowSquad(value => !value)}>
           {showSquad ? 'Exploración clásica' : 'Volver al equipo'}
         </button>}
         {wideTrial && <button type="button" className="firstperson-map-toggle"
           data-testid="wide-trial-exit" onClick={exitWideTrial}>Volver a K-47</button>}
-        {!wideTrial && <button type="button" className="firstperson-map-toggle" onClick={() => { setShowSquad(false); setShowMap(m => !m); }}>
+        {!wideTrial && (prototypeViews || showMap) && <button type="button" className="firstperson-map-toggle" data-testid="explore-map-toggle" onClick={() => { setShowSquad(false); setShowMap(m => !m); }}>
           {showMap ? 'Volver al puente' : 'Mapa táctico'}
         </button>}
       </div>
@@ -1017,7 +1018,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
             </div>
           </div>}
           <p className="firstperson-feedback" data-testid="explore-feedback" aria-live="polite">
-            {showSquad ? 'Movimiento táctico: usa ciencia y medicina desde el mapa con un oficial adyacente; otras acciones siguen en la exploración clásica.' : seated ? 'Tu tripulación espera órdenes. Ciencia y diplomacia pueden resolver el conflicto sin combatir.' : event?.type === 'station' ? event.action === 'inspect-probe' ? 'Sonda investigada. Consulta el informe del equipo.' :
+            {showSquad ? 'Selecciona oficiales y elige un destino u objetivo en el mapa para dar la orden.' : seated ? 'Tu tripulación espera órdenes. Ciencia y diplomacia pueden resolver el conflicto sin combatir.' : event?.type === 'station' ? event.action === 'inspect-probe' ? 'Sonda investigada. Consulta el informe del equipo.' :
               event.action === 'assist-evacuees' ? 'Puesto de socorro: consulta el resultado del equipo médico en el diario.' :
               event.action === 'extract-sensor-core' ? 'Archivo de sensores: consulta el resultado de la extracción en el canal reservado.' :
                event.action === 'secure-perimeter' ? perimeterResolved

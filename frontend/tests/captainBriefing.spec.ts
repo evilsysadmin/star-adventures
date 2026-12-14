@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import {enablePrototypeViews} from './fixtures/browserStartProfiles';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 for (const width of [390, 1280]) {
@@ -13,6 +14,7 @@ for (const width of [390, 1280]) {
     await page.getByTestId('captain-transport').click();
     await page.getByTestId('transport-confirm').click();
     await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+    await enablePrototypeViews(page);
     await page.getByTestId('ground-squad-toggle').click();
     await page.getByTestId('explore-forward').click();
     await page.getByTestId('explore-forward').click();

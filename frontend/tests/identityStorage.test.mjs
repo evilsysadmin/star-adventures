@@ -112,7 +112,7 @@ test('account A -> logout -> B -> A restores only its own real checkpoint and pr
   for (const key of sharedKeys) assert.equal(a.getItem(key), null, 'SSO cannot inherit a legacy checkpoint');
   a.setItem(legacy, 'alice-mission');
   a.setItem(sharedKeys[1], 'alice-position');
-  const alicePrefs = { version: 1, layout: 'journal', hints: false, muted: true, volume: .4 };
+  const alicePrefs = { version: 1, layout: 'journal', hints: false, muted: true, volume: .4, prototypes: true };
   assert.equal(saveGamePreferences(a, alicePrefs), true);
 
   const modeB = await resolveGameStorageScope(STARADVS_PROTECTED_ORIGIN, async () => identityReply(bob));

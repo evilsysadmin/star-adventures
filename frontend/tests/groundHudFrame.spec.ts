@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {enablePrototypeViews} from './fixtures/browserStartProfiles';
 
 // Real captain -> transport -> landing: the world, not a web header, owns the top.
 test.use({storageState:{cookies:[],origins:[]}});
@@ -26,6 +27,7 @@ for(const [width,height] of [[1280,850],[1920,926],[390,844]]){
    expect(chip.height).toBeLessThanOrEqual(36);
    expect(chip.y).toBeLessThan(24);
    expect(chip.x+chip.width).toBeGreaterThan(width-40);
+   await enablePrototypeViews(page);
    // View toggles sit on the same top row, grouped right, clear of the chips.
    const toggle=(await page.getByTestId('ground-squad-toggle').boundingBox())!;
    expect(toggle.y).toBeLessThan(24);
