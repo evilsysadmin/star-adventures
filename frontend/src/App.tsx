@@ -8,6 +8,8 @@ import { FirstPersonView, type ViewState, type ExplorationEvent } from './compon
 import { TacticalViewSwitcher } from './components/TacticalViewSwitcher';
 import { DualMandatePanel } from './components/DualMandatePanel';
 import { BridgeCombatReport } from './components/BridgeCombatReport';
+import { ShipCargoPanel } from './components/ShipCargoPanel';
+import { readShipLab, analyseShipCargo } from './shipResearchSession';
 import { GameShell, useGamePresentation } from './components/GameShell';
 import world from '../../content/scenes/meridian.json';
 import { startExploration } from '../../src/spatial.mjs';
@@ -92,6 +94,13 @@ export function App() {
   const transportRequest = useRef<(() => void) | null>(null);
   useEffect(() => { if (game.paused) setStatusOpen(false); }, [game.paused]);
   const [explorationKey, setExplorationKey] = useState(0);
+  // Cargo is banked in storage just before the return to the bridge is
+  // published, so entering the bridge is the moment to read it again.
+  const [shipLab, setShipLab] = useState(() => readShipLab(world, localStorageOrNull()));
+  useEffect(() => {
+    if (exploration.area === 'bridge') setShipLab(readShipLab(world, localStorageOrNull()));
+  }, [exploration.area]);
+  const unidentifiedCargo = shipLab.status === 'ready' ? shipLab.entries.filter(entry => entry.analyst).length : 0;
   const state = session.episodeState;
   // A fresh/recovered crew campaign cannot adopt an orphaned field result.
   // Write the empty field slot before the recovered crew checkpoint.
@@ -287,6 +296,14 @@ export function App() {
       document.querySelector<HTMLSelectElement>('[data-testid="away-slot-0"]')?.focus();
     });
   };
+  const openShipCargo = () => {
+    if (game.immersive) game.setJournalOpen(true);
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLElement>('[data-testid="ship-cargo"]');
+      panel?.scrollIntoView({ block: 'start', behavior: 'auto' });
+      panel?.focus({ preventScroll: true });
+    });
+  };
   const returnToDeployment = () => {
     if (game.immersive) game.setJournalOpen(false);
     requestAnimationFrame(() => {
@@ -472,10 +489,17 @@ export function App() {
             {perimeterWarning && <p
               className="mission-transmission-optional" data-testid="perimeter-save-notice" role="status">{perimeterNotice}</p>}
             <p className="mission-transmission-next" data-testid="mission-next"><strong>SIGUIENTE PASO</strong> {missionBeat.next}</p>
-            {missionPhase === 'briefing' && exploration.area === 'bridge' && <button type="button" className="mission-prepare-team" data-testid="mission-prepare-team"
+            {exploration.area === 'bridge' && (missionPhase === 'briefing' || unidentifiedCargo > 0) && <div className="mission-bridge-actions">
+            {missionPhase === 'briefing' && <button type="button" className="mission-prepare-team" data-testid="mission-prepare-team"
               disabled={!!exploration.pending || game.paused} onClick={openAwayTeamPreparation}>
               Preparar equipo <span aria-hidden="true">→</span>
             </button>}
+            {unidentifiedCargo > 0 && <button type="button" className="mission-open-cargo" data-testid="mission-open-cargo"
+              aria-label={`Bodega: ${unidentifiedCargo} ${unidentifiedCargo === 1 ? 'equipo recuperado' : 'equipos recuperados'} sin analizar`}
+              disabled={!!exploration.pending || game.paused} onClick={openShipCargo}>
+              Bodega ({unidentifiedCargo})
+            </button>}
+            </div>}
             {mandate.orders.evacuate === 'active' && <div className={`mission-abandon ${confirmAbandon ? 'is-confirming' : ''}`}>
               {!confirmAbandon ? <button type="button" data-testid="mission-abandon" onClick={() => setConfirmAbandon(true)}>Abandonar misión de rescate</button> : <div role="group" aria-label="Confirmar abandono del rescate">
                 <p>La evacuación quedará rechazada y los civiles no constarán como rescatados.{exploration.area === 'surface' ? ' El equipo regresará al puente.' : ''}</p>
@@ -603,6 +627,11 @@ export function App() {
             {medicalNotice && <p className="away-finding" data-testid="medical-report" aria-live="polite">{medicalNotice}</p>}
             {coreNotice && <p className="away-finding" data-testid="core-report" aria-live="polite">{coreNotice}</p>}
           </section>
+          {exploration.area === 'bridge' && <ShipCargoPanel lab={shipLab} onAnalyse={(officer, item) => {
+            const result = analyseShipCargo(world, localStorageOrNull(), officer, item);
+            setShipLab(readShipLab(world, localStorageOrNull()));
+            return result;
+          }} />}
           {exploration.area === 'bridge' && <BridgeCombatReport />}
           <div className="divider-fine" />
           <div aria-live="polite" aria-atomic="true" className="narrative" data-testid="narrative">

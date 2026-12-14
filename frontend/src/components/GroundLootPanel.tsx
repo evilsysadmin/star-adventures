@@ -6,11 +6,11 @@ export type GroundLootItem={id:string;instanceId:string;label:string;slot:string
 type Source={id:string;label:string;items:readonly GroundLootItem[]};
 type Approach={id:string;label:string;cell:string};
 const slots:Record<string,string>={hands:'Arma / suelo',belt:'Cinturón',pocket:'Bolsillo',backpack:'Mochila'};
-const nameOf=(item:GroundLootItem)=>item.identified?item.label:'Equipo sin identificar';
+export const equipmentName=(item:Pick<GroundLootItem,'identified'|'label'>)=>item.identified?item.label:'Equipo sin identificar';
 
 // Small original vector equipment pictograms. Unidentified technology
 // deliberately shares one generic silhouette; never expose its actual ID.
-function EquipmentGlyph({item}:{item:GroundLootItem}){
+export function EquipmentGlyph({item}:{item:Pick<GroundLootItem,'id'|'identified'>}){
   const kind=item.identified?item.id:'unknown';
   return <svg viewBox="0 0 64 48" className="ground-loot-glyph" aria-hidden="true">
     <g fill="#203d46" stroke="#90c1be" strokeWidth="1.5" strokeLinejoin="round">
@@ -26,6 +26,20 @@ function EquipmentGlyph({item}:{item:GroundLootItem}){
         <rect x="10" y="13" width="44" height="27" rx="5"/>
         <path d="M23 13V8h18v5M10 21h44"/>
         <path d="M28 20h8v6h6v7h-6v6h-8v-6h-6v-7h6Z" fill="#c6d9ce" stroke="none"/>
+      </>:kind==='encrypted-comms'?<>
+        <rect x="21" y="13" width="22" height="30" rx="4"/>
+        <path d="M38 13V4M26 19h12v8H26Z" fill="#395d5f"/>
+        <path d="M26 33h3m4 0h3M26 38h3m4 0h3M44 8c4 2 4 7 0 9M48 4c8 4 8 13 0 17" fill="none" stroke="#f1d29a"/>
+      </>:kind==='access-datapad'?<>
+        <rect x="14" y="7" width="36" height="35" rx="4"/>
+        <path d="M19 12h26v20H19Z" fill="#395d5f"/>
+        <circle cx="28" cy="22" r="4" fill="none" stroke="#f1d29a"/>
+        <path d="M32 22h9m-3 0v4M28 37h8" fill="none" stroke="#f1d29a"/>
+      </>:kind==='sensor-jammer'?<>
+        <path d="M18 41h28l-4-9H22Z"/>
+        <path d="M29 32h6l-1-14h-4Z" fill="#395d5f"/>
+        <circle cx="32" cy="15" r="4" fill="#f1d29a" stroke="none"/>
+        <path d="M23 22c-5-4-5-11 0-15M41 22c5-4 5-11 0-15M17 26C8 19 8 9 17 3M47 26c9-7 9-17 0-23" fill="none" stroke="#f1d29a"/>
       </>:<>
         <path d="m17 12 30-3 7 11-7 19-30 2-7-11Z"/>
         <path d="m17 12 8 12 29-4M25 24l-8 17" stroke="#527b83"/>
@@ -75,11 +89,11 @@ export function GroundLootPanel({officer,officerName,sources,approaches,recovere
         {source.items.length===0&&<p className="ground-loot-empty">✓ Registro completado. No queda equipo recuperable.</p>}
         {source.items.map(item=><div key={item.instanceId} className="ground-loot-item">
           <EquipmentGlyph item={item}/>
-          <span><small>{slots[item.slot]??'Equipo'}</small><strong>{nameOf(item)}</strong></span>
+          <span><small>{slots[item.slot]??'Equipo'}</small><strong>{equipmentName(item)}</strong></span>
           <button type="button" data-testid={'ground-loot-take-'+item.instanceId}
             disabled={disabled} onClick={()=>{
               const accepted=onTake(source.id,item.instanceId);
-              setNotice(accepted?nameOf(item)+' asegurado por '+officerName+'.':'Orden no disponible.');
+              setNotice(accepted?equipmentName(item)+' asegurado por '+officerName+'.':'Orden no disponible.');
             }}>Recoger{inCombat?' · 1 PA':''}</button>
         </div>)}
       </div>
@@ -93,7 +107,7 @@ export function GroundLootPanel({officer,officerName,sources,approaches,recovere
     </section>}
     {!!recovered.length&&<details className="ground-loot-carried" data-testid="ground-loot-carried" data-officer={officer} open={source?true:undefined}>
       <summary>Equipo asegurado · {officerName} ({recovered.length})</summary>
-      <ul>{recovered.map(item=><li key={item.instanceId}><EquipmentGlyph item={item}/><span>{nameOf(item)}</span></li>)}</ul>
+      <ul>{recovered.map(item=><li key={item.instanceId}><EquipmentGlyph item={item}/><span>{equipmentName(item)}</span></li>)}</ul>
     </details>}
   </>;
 }
