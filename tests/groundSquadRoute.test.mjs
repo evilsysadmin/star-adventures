@@ -80,4 +80,8 @@ test('surface cell path follows the planner grid, adjacent steps only, null when
   assert.equal(commands.filter(c=>c==='forward').length,path.length-1);
   const wall=scene.walls[0];
   assert.equal(groundSurfaceCellPath(world,{x:2,y:3},wall),null);
+  assert.equal(groundSurfaceCellPath(world,wall,{x:5,y:4}),null);
+  assert.equal(groundSurfaceCellPath(world,{x:-1,y:3},{x:5,y:4}),null);
+  assert.equal(groundSurfaceCellPath(world,{x:2,y:3},{x:scene.width,y:4}),null);
+  assert.equal(groundSurfaceCellPath(world,{x:2.5,y:3},{x:5,y:4}),null);
 });
