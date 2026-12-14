@@ -46,8 +46,15 @@ export function reachableGroundSquadCells(world, state) {
  */
 export function groundSurfaceCellPath(world, from, to) {
   const scene = world.scenes.surface;
+  if (!from || !to || !Number.isSafeInteger(from.x) || !Number.isSafeInteger(from.y) ||
+      !Number.isSafeInteger(to.x) || !Number.isSafeInteger(to.y) ||
+      from.x < 0 || from.y < 0 || from.x >= scene.width || from.y >= scene.height ||
+      to.x < 0 || to.y < 0 || to.x >= scene.width || to.y >= scene.height)
+    return null;
+  const obstacles = surfaceObstacles(scene);
+  if (obstacles.has(id(from.x, from.y))) return null;
   const finish = id(to.x, to.y);
-  if (surfaceObstacles(scene).has(finish)) return null;
+  if (obstacles.has(finish)) return null;
   const previous = searchSurface(scene, from, finish);
   if (!previous.has(finish)) return null;
   const path = [];
