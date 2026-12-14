@@ -10,6 +10,9 @@ const STATION_ORDERS = Object.freeze({
   'perimeter-uplink': 'perimeter-contact',
   'sensor-vault': 'recover-archive',
 });
+// Transitions an adjacent officer can operate. The caller still owns the
+// explicit request and the whole-team confirmation: this only names the order.
+const TRANSITION_ORDERS = Object.freeze({ 'beam-out': 'return-transport' });
 
 const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
@@ -33,7 +36,7 @@ export function groundContextAction({ cell, onOfficer, selectedCount, officer, o
     return { kind: 'select' };
   const object = objects.find(item => item.x === x && item.y === y);
   if (!object) return blocked.has(cell) ? { kind: 'blocked', cell } : { kind: 'move', cell };
-  const order = object.type === 'station' ? STATION_ORDERS[object.id] ?? null : null;
+  const order = (object.type === 'station' ? STATION_ORDERS : object.type === 'transition' ? TRANSITION_ORDERS : {})[object.id] ?? null;
   const from = officer ? { x: Math.round(officer.x), y: Math.round(officer.y) } : null;
   if (order && from && Math.abs(from.x - x) + Math.abs(from.y - y) === 1)
     return { kind: 'use', station: object.id, order };

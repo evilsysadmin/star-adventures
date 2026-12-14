@@ -39,12 +39,20 @@ test('a distant officer approaches the nearest free side and keeps the order', (
     { kind: 'approach', station: 'probe', order: 'inspect-probe', cell: '6,5' });
 });
 
-test('archive uses the selected adjacent officer; transitions are approached only', () => {
+test('archive uses the selected adjacent officer; a group never operates it', () => {
   assert.deepEqual(groundContextAction({ ...base, cell: '2,2', officer: { x: 2, y: 3 } }),
     {kind:'use',station:'sensor-vault',order:'recover-archive'});
   assert.equal(groundContextAction({ ...base, cell:'2,2',selectedCount:3,officer:null }).order,null);
-  assert.equal(groundContextAction({ ...base, cell: '8,1' }).kind, 'approach');
-  assert.equal(groundContextAction({ ...base, cell: '8,1' }).order, null);
+});
+
+test('the return transporter is operable at hand, approached otherwise, and never invents other transitions', () => {
+  assert.deepEqual(groundContextAction({ ...base, cell: '8,1', officer: { x: 8, y: 2 } }),
+    { kind: 'use', station: 'beam-out', order: 'return-transport' });
+  assert.deepEqual(groundContextAction({ ...base, cell: '8,1' }),
+    { kind: 'approach', station: 'beam-out', order: 'return-transport', cell: '7,1' });
+  const airlock = [{ id: 'airlock', type: 'transition', x: 8, y: 1 }];
+  assert.deepEqual(groundContextAction({ ...base, objects: airlock, cell: '8,1', officer: { x: 8, y: 2 } }),
+    { kind: 'approach', station: 'airlock', order: null, cell: '8,2' });
 });
 
 test('a formation approaches but never auto-uses a single-officer station', () => {
