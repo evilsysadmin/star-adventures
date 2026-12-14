@@ -24,6 +24,12 @@ export function readOuterArray(storage:Pick<Storage,'getItem'>|null):OuterArrayR
   return {progress:mission.journal.length as 0|1|2,powerRoute:mission.powerRoute,complete,evidenceVerified};
 }
 
+/** What a finished expedition establishes for the rest of the campaign. */
+export function outerArrayFact(report:OuterArrayReport):string|null{
+  if(!report.complete)return null;
+  return report.evidenceVerified?'array-samples-verified':'array-shelter-powered';
+}
+
 /** A new campaign must not inherit decisions taken in the previous one. */
 export function clearOuterArray(storage:Pick<Storage,'removeItem'>|null):void{
   for(const key of [K47_WIDE_TRIAL_SAVE_KEY,K47_WIDE_TRIAL_ACTIVE_KEY])

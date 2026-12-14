@@ -12,7 +12,7 @@ export type SessionState = {
     log: Array<{ nodeId: string; choiceId: string; next: string; effects: Record<string, number>; officerId?: string; station?: string; skill?: number; check?: string }>;
   };
   crew: { version: number; assignments: Record<string, string>; progression: Record<string, { xp: number; level: number }> };
-  actions: Array<{ type: string; choiceId?: string; station?: string; officerId?: string }>;
+  actions: Array<{ type: string; fact?: string; choiceId?: string; station?: string; officerId?: string }>;
 };
 export const CHECKPOINT_KEY = 'shadowops.star-adventures.border-signal.v2';
 export const LEGACY_CHECKPOINT_KEY = 'shadowops.star-adventures.border-signal.v1';

@@ -1,8 +1,8 @@
 // Seated bridge command: station selection is explicit, never a fabricated walk.
 import { validateExploration } from './spatial.mjs';
 import { CONSOLE_ORDERS, ConsoleOrderError } from './consoleOrders.mjs';
-import { currentNode } from './episode.mjs';
-import { applyCrewAction } from './crewSession.mjs';
+import { availableChoices, currentNode } from './episode.mjs';
+import { applyCrewAction, campaignFacts } from './crewSession.mjs';
 
 export function captainConsole(world, exploration, stationId) {
   validateExploration(world, exploration);
@@ -12,16 +12,16 @@ export function captainConsole(world, exploration, stationId) {
   return station ? { id: station.id, action: station.action, label: station.label } : null;
 }
 
-export function captainOrders(world, exploration, episode, state, stationId) {
+export function captainOrders(world, exploration, episode, state, stationId, facts = []) {
   const console = captainConsole(world, exploration, stationId);
   if (!console) return { console: null, choices: [] };
   return { console,
-    choices: (currentNode(episode, state).choices ?? []).filter(choice =>
+    choices: availableChoices(currentNode(episode, state), facts).filter(choice =>
       CONSOLE_ORDERS[console.action].includes(choice.id)) };
 }
 
 export function issueCaptainOrder(world, exploration, episode, session, stationId, choiceId) {
-  const access = captainOrders(world, exploration, episode, session.episodeState, stationId);
+  const access = captainOrders(world, exploration, episode, session.episodeState, stationId, campaignFacts(session));
   if (!access.choices.some(choice => choice.id === choiceId))
     throw new ConsoleOrderError('This station cannot issue this captain order');
   return applyCrewAction(episode, session, { type: 'order', choiceId });
