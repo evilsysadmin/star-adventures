@@ -38,7 +38,15 @@ for(const width of [390,1280]){
   // Fully visible beside the mission order, not clipped by the transmission.
   const card=(await page.getByTestId('mission-transmission').boundingBox())!,hint=(await announce.boundingBox())!;
   expect(hint.y+hint.height).toBeLessThanOrEqual(card.y+card.height);
-  expect(hint.y).toBe((await page.getByTestId('mission-prepare-team').boundingBox())!.y);
+  expect(hint.x+hint.width).toBeLessThanOrEqual(card.x+card.width);
+  const order=page.getByTestId('mission-prepare-team');
+  expect(hint.y).toBe((await order.boundingBox())!.y);
+  // Wider fallback fonts (as on CI) must not push it to a second row either.
+  const wide=await page.addStyleTag({content:'.mission-bridge-actions button{letter-spacing:.06em!important}'});
+  const [a,b]=[(await order.boundingBox())!,(await announce.boundingBox())!];
+  expect(Math.abs(a.y+a.height/2-b.y-b.height/2)).toBeLessThanOrEqual(1);
+  expect(b.x+b.width).toBeLessThanOrEqual(card.x+card.width);
+  await wide.evaluate(node=>(node as Element).remove());
   await page.screenshot({path:'test-results/ship-cargo-announce-'+width+'.png'});
   await announce.click();
   const panel=page.getByTestId('ship-cargo');

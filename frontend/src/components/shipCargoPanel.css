@@ -18,10 +18,12 @@
 .ship-cargo-blocked{flex:none;max-width:90px;text-align:right}
 .ship-cargo-notice{margin-top:9px!important}
 .ship-cargo-notice:empty{display:none}
-/* Secondary to the mission order beside it; both fit one row at 390px. */
-.mission-bridge-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
-.mission-bridge-actions .mission-prepare-team{margin-top:0}
-.mission-open-cargo{min-height:44px;padding:9px 11px;border:1px solid #6faaa6;border-radius:7px;background:#14323a;color:#d7efe8;font:700 12px 'DM Sans',sans-serif;cursor:pointer}
+/* Secondary to the mission order beside it. Always one row: the order gives up
+   its inner spacing first, so wider system fonts cannot push the hold below. */
+.mission-bridge-actions{display:flex;align-items:center;gap:8px;margin-top:4px}
+.mission-bridge-actions .mission-prepare-team{margin-top:0;flex:0 1 auto;min-width:0}
+.mission-bridge-actions:has(.mission-open-cargo) .mission-prepare-team{gap:8px;padding-inline:11px}
+.mission-open-cargo{flex:none;white-space:nowrap;min-height:44px;padding:9px 11px;border:1px solid #6faaa6;border-radius:7px;background:#14323a;color:#d7efe8;font:700 12px 'DM Sans',sans-serif;cursor:pointer}
 .mission-open-cargo:hover:not(:disabled){background:#1d444d}
 .mission-open-cargo:focus-visible{outline:2px solid white;outline-offset:2px}
 .mission-open-cargo:disabled{opacity:.5;cursor:default}
