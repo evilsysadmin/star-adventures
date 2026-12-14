@@ -1,4 +1,10 @@
+import {readFileSync} from 'node:fs';
 import {expect,type Page} from '@playwright/test';
+import {composeGroundExpansion} from '../../../src/groundWideLayout.mjs';
+import {startAwayTeam} from '../../../src/awayTeam.mjs';
+import {startGroundSquadPositions} from '../../../src/groundSquadPositions.mjs';
+import {startGroundRealtimeWorld} from '../../../src/groundRealtimeWorld.mjs';
+import {serializeGroundWideTrial} from '../../../src/groundWideTrialSave.mjs';
 
 // Browser-only starting profiles; never import these into product code.
 // Select explicitly with test.use({storageState: ...}) at file/describe scope.
@@ -27,6 +33,21 @@ export const completedRescueStorageState = () => ({cookies:[],origins:[{
       {type:'resolve',orderId:'evacuate',incidentId:'field-medical-evacuation',status:'completed'},
     ]})}],
 }]});
+
+// Both missions played: the save the expedition itself writes for each branch.
+export const completedArrayStorageState = (route:'life-support'|'research') => {
+  const content=(path:string)=>JSON.parse(readFileSync('../content/scenes/'+path,'utf8'));
+  const world=composeGroundExpansion(content('meridian.json'),content('k47-wide-plan.json'));
+  const away=startAwayTeam();
+  const legacy=startGroundSquadPositions(world,{version:1,area:'surface',...world.scenes.surface.spawn,pending:null},away);
+  const evidence=route==='research'?'verified':'sealed';
+  const state=completedRescueStorageState();
+  state.origins[0].localStorage.push({name:'shadowops.star-adventures.k47-wide-trial.motion.v1',
+    value:serializeGroundWideTrial(world,away,legacy,startGroundRealtimeWorld(world,away,legacy),{
+      version:1,powerRoute:route,evidence,
+      journal:[{code:'relay.'+route,officerId:'venn'},{code:'lab.'+evidence,officerId:'venn'}]})});
+  return state;
+};
 
 export async function landOuterArray(page:Page){
   await page.goto('/');

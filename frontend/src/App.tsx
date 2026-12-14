@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import episode from '../../content/episodes/border-signal.json';
 import { currentNode } from '../../src/episode.mjs';
-import { applyCrewAction } from '../../src/crewSession.mjs';
+import { applyCrewAction, campaignFacts, MAX_CREW_ACTIONS } from '../../src/crewSession.mjs';
 import { STATIONS, OFFICERS, officerAt, stationForChoice } from '../../src/crew.mjs';
 import { pushEscapeLayer } from './escapeLayer';
 import { FirstPersonView, type ViewState, type ExplorationEvent, type LandingSite } from './components/FirstPersonView';
@@ -10,7 +10,7 @@ import { DualMandatePanel } from './components/DualMandatePanel';
 import { BridgeCombatReport } from './components/BridgeCombatReport';
 import { ShipCargoPanel } from './components/ShipCargoPanel';
 import { readShipLab, analyseShipCargo } from './shipResearchSession';
-import { readOuterArray, clearOuterArray } from './outerArraySession';
+import { readOuterArray, clearOuterArray, outerArrayFact } from './outerArraySession';
 import { GameShell, useGamePresentation } from './components/GameShell';
 import world from '../../content/scenes/meridian.json';
 import { startExploration } from '../../src/spatial.mjs';
@@ -36,10 +36,12 @@ const outcomeText: Record<string, string> = {
   'peaceful-resolution': 'Paz negociada',
   'tactical-resolution': 'Victoria táctica',
   withdrawal: 'Retirada estratégica',
+  'civilians-sheltered': 'Civiles en el refugio',
 };
 const choiceKinds: Record<string, string> = {
   scan: 'CIENCIA', broadcast: 'CIENCIA', hail: 'DIPLOMACIA', mediate: 'DIPLOMACIA',
   intercept: 'TÁCTICA', disable: 'TÁCTICA', disengage: 'NAVEGACIÓN', withdraw: 'NAVEGACIÓN', ultimatum: 'MANDO',
+  'present-samples': 'CIENCIA · PRUEBAS DEL ARRAY', 'open-shelter': 'DIPLOMACIA · REFUGIO DEL ARRAY',
 };
 const spanishText: Record<string, string> = {
   distress: 'Una nave científica dañada emite una advertencia junto a la frontera disputada. La tripulación espera tus órdenes.',
@@ -49,6 +51,7 @@ const spanishText: Record<string, string> = {
   peace: 'La ciencia y el diálogo evitan el enfrentamiento. Ambas tripulaciones sobreviven.',
   costly: 'La amenaza termina, aunque los daños obligan a reparar la nave.',
   withdrawal: 'Tu nave escapa. La disputa sigue sin resolverse.',
+  sheltered: 'La tripulación civil espera a salvo en el refugio de K-47, con el soporte vital que respaldaste. La disputa continúa, pero ya sin ellos en medio.',
 };
 const spanishChoices: Record<string, string> = {
   scan: 'Analizar las lecturas anómalas',
@@ -60,6 +63,8 @@ const spanishChoices: Record<string, string> = {
   ultimatum: 'Presentar un ultimátum',
   disable: 'Inutilizar los motores del agresor',
   disengage: 'Romper contacto y escapar',
+  'present-samples': 'Presentar las muestras verificadas del array',
+  'open-shelter': 'Llevar a la tripulación civil al refugio de K-47',
 };
 
 export function App() {
@@ -137,9 +142,28 @@ export function App() {
     comms: officerAt(session.crew, 'diplomacy'),
     tactical: officerAt(session.crew, 'tactical'),
   }), [session.crew]);
+  // A visible story beat follows the *physical* rescue and return. Never
+  // mistake legacy/simulated archive completion for an actual evacuation.
+  const rescued = mandate.orders.evacuate === 'completed' &&
+    mandate.incidents.some(incident => incident.id === EVACUATION_INCIDENT);
   const seated = game.immersive && exploration.area === 'bridge';
-  const access = seated ? captainOrders(world, exploration, episode, state, activeStation)
-    : availableConsoleOrders(world, exploration, episode, state);
+  // The finished expedition opens an order in the border dispute. It is a
+  // recorded command, so the options survive F5 exactly as they were earned.
+  const facts = campaignFacts(session);
+  const arrayFact = rescued ? outerArrayFact(outerArray) : null;
+  useEffect(() => {
+    if (arrayFact) setSession(previous => campaignFacts(previous).includes(arrayFact) ||
+      previous.actions.length >= MAX_CREW_ACTIONS ? previous
+      : applyCrewAction(episode, previous, { type: 'learn', fact: arrayFact }));
+  }, [arrayFact]);
+  // Point at the new order only from where it can still be given.
+  const offersArrayOrder = (id: string) => arrayFact !== null && facts.includes(arrayFact) &&
+    (episode.nodes as Record<string, { choices?: Array<{ requires?: string }> }>)[id]
+      .choices?.some(choice => choice.requires === arrayFact) === true;
+  const borderHint = offersArrayOrder(state.nodeId) ? 'now'
+    : node.choices?.some((choice: { next: string }) => offersArrayOrder(choice.next)) ? 'later' : null;
+  const access = seated ? captainOrders(world, exploration, episode, state, activeStation, facts)
+    : availableConsoleOrders(world, exploration, episode, state, facts);
   const openedConsole = access.console?.id === activeStation ? access.console : null;
   const choices: Command[] = openedConsole ? access.choices : [];
   const savePerimeter = useCallback((history: CombatReplayHistory, active: boolean) => {
@@ -388,10 +412,6 @@ export function App() {
   useEffect(()=>{setMissionBriefExpanded(false);},[exploration.area]);
   const last = state.log.at(-1);
   const showDamage = state.stats.shipDamage > 0;
-  // A visible story beat follows the *physical* rescue and return. Never
-  // mistake legacy/simulated archive completion for an actual evacuation.
-  const rescued = mandate.orders.evacuate === 'completed' &&
-    mandate.incidents.some(incident => incident.id === EVACUATION_INCIDENT);
   const abandoned = mandate.orders.evacuate === 'refused';
   const missionPhase = abandoned ? 'abandoned' : rescued
     ? exploration.area === 'bridge' ? 'debrief' : 'extract'
@@ -506,8 +526,8 @@ export function App() {
               <h2>MISIÓN 002 · ARRAY EXTERIOR</h2>
               <p>{outerArray.complete
                 ? outerArray.powerRoute === 'life-support'
-                  ? 'Informe recibido: el refugio tiene soporte vital de respaldo. Las muestras llegaron selladas, sin verificar.'
-                  : 'Informe recibido: las muestras están verificadas. El refugio sigue sin soporte vital de respaldo.'
+                  ? `Informe recibido: el refugio tiene soporte vital de respaldo. Las muestras llegaron selladas, sin verificar.${borderHint === 'now' ? ' En la frontera, Comunicaciones ya puede ofrecerlo a la nave civil.' : borderHint ? ' En la frontera, Comunicaciones podrá ofrecerlo si intervienes.' : ''}`
+                  : `Informe recibido: las muestras están verificadas. El refugio sigue sin soporte vital de respaldo.${borderHint === 'now' ? ' En la frontera, Ciencia ya puede usarlas para probar que el disparo fue un pulso natural.' : borderHint ? ' En la frontera, Ciencia podrá usarlas como prueba si abres un canal o intervienes.' : ''}`
                 : outerArray.progress > 0
                   ? `El relé ya alimenta ${outerArray.powerRoute === 'life-support' ? 'el soporte vital' : 'el laboratorio'}. Faltan las muestras del laboratorio.`
                   : 'El array se queda sin energía y el relé solo puede alimentar una cosa: el soporte vital del refugio o el laboratorio que analiza las muestras.'}</p>

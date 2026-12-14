@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateEpisode, startEpisode, currentNode, choose, EpisodeError } from '../src/episode.mjs';
+import { validateEpisode, startEpisode, currentNode, choose, EpisodeError, availableChoices } from '../src/episode.mjs';
 
 const episode = JSON.parse(readFileSync(new URL('../content/episodes/border-signal.json', import.meta.url), 'utf8'));
 const run = (...commands) => commands.reduce((state, command) => choose(episode, state, command), startEpisode(episode));
 
 test('episode graph is structurally valid and complete', () => {
   assert.equal(validateEpisode(episode), true);
-  assert.equal(Object.keys(episode.nodes).length, 7);
+  assert.equal(Object.keys(episode.nodes).length, 8);
 });
 
 test('science, diplomacy and tactical decisions reach three endings', () => {
@@ -66,5 +66,18 @@ test('a terminal outcome is always reachable from each node', () => {
     for (const choice of node.choices ?? []) visit(choice.next);
   };
   visit(episode.start);
-  assert.deepEqual([...terminals].sort(), ['peaceful-resolution', 'tactical-resolution', 'withdrawal']);
+  assert.deepEqual([...terminals].sort(), ['civilians-sheltered', 'peaceful-resolution', 'tactical-resolution', 'withdrawal']);
+});
+
+test('a conditional order needs its fact, and never becomes the only way out', () => {
+  const start = startEpisode(episode);
+  const ids = facts => availableChoices(currentNode(episode, start), facts).map(choice => choice.id);
+  assert.deepEqual(ids([]), ['scan', 'hail', 'intercept']);
+  assert.deepEqual(ids(['array-samples-verified']), ['scan', 'hail', 'intercept']);
+  assert.deepEqual(ids(['array-shelter-powered']), ['scan', 'hail', 'intercept', 'open-shelter']);
+  assert.throws(() => choose(episode, start, 'open-shelter'), EpisodeError);
+  assert.equal(currentNode(episode, choose(episode, start, 'open-shelter', ['array-shelter-powered'])).outcome, 'civilians-sheltered');
+  const trap = structuredClone(episode);
+  trap.nodes.analysis.choices = trap.nodes.analysis.choices.map(choice => ({ ...choice, requires: 'unknown-fact' }));
+  assert.throws(() => validateEpisode(trap), EpisodeError);
 });
