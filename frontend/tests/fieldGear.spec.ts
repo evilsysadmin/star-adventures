@@ -36,7 +36,17 @@ test('identified gear avoids the contact and then ends it by radio at '+width,as
  await expect(parley).toBeEnabled();
  await expect(parley).toHaveText('Tregua por radio');
  // The longer label keeps every combat order on one row.
- expect((await page.getByTestId('ground-combat-end-turn').boundingBox())!.y).toBe((await parley.boundingBox())!.y);
+ const oneRow=async()=>{
+  const [first,last,panel]=[(await parley.boundingBox())!,
+   (await page.getByTestId('ground-combat-end-turn').boundingBox())!,(await hud.boundingBox())!];
+  expect(last.y).toBe(first.y);
+  expect(last.x+last.width).toBeLessThanOrEqual(panel.x+panel.width);
+ };
+ await oneRow();
+ // Also with wider fallback fonts, as on CI.
+ const wide=await page.addStyleTag({content:'.ground-combat-actions button{letter-spacing:.12em!important}'});
+ await oneRow();
+ await wide.evaluate(node=>(node as Element).remove());
  await page.screenshot({path:'test-results/field-gear-radio-'+width+'.png'});
  await parley.click();
  await expect(hud).toHaveCount(0,{timeout:10_000});
