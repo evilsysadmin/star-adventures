@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {enablePrototypeViews} from './fixtures/browserStartProfiles';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
@@ -70,6 +71,7 @@ for(const width of [360,390,430,1280,1757]){
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 
   // The legacy camera remains an explicit rollback, not a forced FPS landing.
+  await enablePrototypeViews(page);
   await page.getByTestId('ground-squad-toggle').click();
   await expect(page.getByTestId('compatible-firstperson-canvas')).toBeVisible();
  });

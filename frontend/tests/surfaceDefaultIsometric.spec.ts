@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import {enablePrototypeViews} from './fixtures/browserStartProfiles';
 
 // Exercise the real immersive landing path, not the legacy journal layout
 // injected by the shared Playwright tactical-view fixture.
@@ -23,7 +24,7 @@ for(const width of [360,390,430,1280,1757]){
     await expect(page.getByTestId('ground-unit-venn')).toBeVisible();
     await expect(page.getByTestId('ground-unit-dorn')).toBeVisible();
     await expect(page.getByTestId('ground-unit-mira')).toBeVisible();
-    await expect(page.getByTestId('ground-squad-toggle')).toHaveText('Exploración clásica');
+    await expect(page.getByTestId('ground-squad-toggle')).toHaveCount(0);
     await expect(page.getByTestId('explore-forward')).toHaveCount(0);
     await expect(page.getByTestId('ground-inspect-probe')).toBeVisible();
     await expect(page.getByTestId('ground-assist-civilians')).toBeVisible();
@@ -75,6 +76,7 @@ for(const width of [360,390,430,1280,1757]){
 
     // Explicit rollback remains a usable playable surface camera, not a fake
     // back button. Turning the legacy camera must not delete individual saves.
+    await enablePrototypeViews(page);
     await page.getByTestId('ground-squad-toggle').click();
     await expect(page.getByTestId('ground-squad-toggle')).toHaveText('Volver al equipo');
     await expect(page.getByTestId('compatible-firstperson-canvas')).toBeVisible();

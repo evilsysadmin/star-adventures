@@ -126,11 +126,11 @@ export function GameShell({ presentation: game, children, location, transportPen
       <nav aria-label="Controles del juego">
         <button type="button" data-testid="game-journal-toggle" aria-expanded={game.journalOpen}
           disabled={game.pocOpen} onClick={() => game.setJournalOpen(open => !open)}>Diario <span aria-hidden="true">↗</span></button>
-        <button type="button" className="game-poc-button" data-testid="tactical-lab-toggle"
+        {(game.preferences.prototypes || game.pocOpen) && <button type="button" className="game-poc-button" data-testid="tactical-lab-toggle"
           disabled={!canOpenPoc} aria-expanded={game.pocOpen} aria-controls="tactical-lab-content"
           onClick={() => { game.setJournalOpen(false); game.setPocOpen(open => !open); }}>
           {game.pocOpen ? 'Volver al puente' : 'Combate táctico'} <small>POC</small>
-        </button>
+        </button>}
         <button type="button" className="game-menu-button" data-testid="game-menu-open"
           aria-haspopup="dialog" onClick={() => game.setMenu('pause')}><span aria-hidden="true">☰</span> Menú</button>
       </nav>
@@ -166,12 +166,15 @@ export function GameShell({ presentation: game, children, location, transportPen
         </label>
         <label className="game-check-setting"><input data-testid="game-hints" type="checkbox" checked={game.preferences.hints}
           onChange={event => change({ hints: event.target.checked })} />Mostrar guía de navegación</label>
+        {game.immersive && <label className="game-check-setting"><input data-testid="game-prototypes" type="checkbox" checked={game.preferences.prototypes}
+          onChange={event => change({ prototypes: event.target.checked })} />
+          <span>Mostrar vistas de prototipo<small>Combate de prueba, mapa esquemático y exploración clásica. No hacen falta para la misión.</small></span></label>}
         <button type="button" data-testid="game-fullscreen" aria-pressed={fullscreen}
           disabled={!document.fullscreenEnabled} onClick={() => void toggleFullscreen()}>
           {fullscreen ? 'Salir de pantalla completa del navegador' : 'Ampliar al navegador completo'}
         </button>
         {fullscreenNotice && <p role="status">{fullscreenNotice}</p>}
-        <p className="game-control-legend">Puente · selecciona una estación<br />Superficie · selecciona oficiales y usa clic derecho para mover (en móvil, «Mover selección»)<br />«Exploración clásica» · flechas/WASD y E para estaciones pendientes &nbsp; Esc · menú</p>
+        <p className="game-control-legend">Puente · selecciona una estación<br />Superficie · selecciona oficiales y usa clic derecho para mover (en móvil, «Mover»)<br />{(!game.immersive || game.preferences.prototypes) && <>«Exploración clásica» · flechas/WASD y E para usar<br /></>}Esc · menú</p>
       </> : game.menu === 'audio' ? <>
         <button type="button" className="game-menu-back" onClick={back}>← Volver</button>
         <label className="game-check-setting"><input type="checkbox" data-testid="game-mute" checked={game.preferences.muted}

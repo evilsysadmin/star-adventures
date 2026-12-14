@@ -543,7 +543,7 @@ export function App() {
             </section>
           ) : (
             <FirstPersonView key={explorationKey} alert={showDamage} terminal={terminal} initialState={exploration}
-              paused={game.paused} captainMode={game.immersive} bridgeCrew={bridgeCrew}
+              paused={game.paused} captainMode={game.immersive} prototypeViews={!game.immersive || game.preferences.prototypes} bridgeCrew={bridgeCrew}
               transportRequestRef={transportRequest}
               medicalReadiness={{ name: medicName, skill: medic.skill, required: MEDICAL_THRESHOLD }}
               focusedStation={game.journalOpen ? activeStation : null}

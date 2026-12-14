@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {freshCaptainStorageState} from './fixtures/browserStartProfiles';
+import {enablePrototypeViews,freshCaptainStorageState} from './fixtures/browserStartProfiles';
 
 // Recovered technology must be findable and useful aboard: the return from
 // the surface announces it, a qualified officer identifies it, and F5 keeps it.
@@ -27,6 +27,7 @@ for(const width of [390,1280]){
   await page.reload();
   await expect(page.getByTestId('ground-squad-board')).toBeVisible({timeout:25_000});
   // Existing canonical walk back to the pad and whole-team confirmation.
+  await enablePrototypeViews(page);
   await page.getByTestId('ground-squad-toggle').click();
   for(const action of ['forward','forward','right','right','forward','forward','use'])
     await page.getByTestId('explore-'+action).click();

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { projectCell } from '../src/tacticalGrid';
 import { createIsoCamera } from '../src/tacticalIsoCamera';
+import {enablePrototypeViews} from './fixtures/browserStartProfiles';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -193,12 +194,15 @@ for (const width of [390, 1280]) {
     expect(bounds.x).toBe(0); expect(bounds.y).toBe(0);
     expect(bounds.width).toBe(width); expect(bounds.height).toBe(850);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(850);
-    for (const id of ['game-menu-open', 'tactical-lab-toggle', 'captain-science', 'captain-transport']) {
+    for (const id of ['game-menu-open', 'game-journal-toggle', 'captain-science', 'captain-transport']) {
       const box = (await page.getByTestId(id).boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0); expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
       expect(box.y + box.height).toBeLessThanOrEqual(850);
     }
+    // Earlier views never compete with the mission unless asked for.
+    for (const id of ['tactical-lab-toggle', 'explore-map-toggle', 'ground-squad-toggle'])
+      await expect(page.getByTestId(id)).toHaveCount(0);
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('ArrowLeft');
     await expect(page.getByTestId('explore-forward')).toHaveCount(0);
@@ -214,6 +218,9 @@ for (const width of [390, 1280]) {
     await menu.screenshot({ path: `test-results/game-menu-${width}.png` });
     await page.getByTestId('game-options').click();
     await page.getByTestId('game-hints').uncheck();
+    await expect(page.getByTestId('game-prototypes')).not.toBeChecked();
+    await page.getByTestId('game-prototypes').check();
+    await menu.screenshot({ path: `test-results/game-options-${width}.png` });
     await page.keyboard.press('Escape');
     await page.getByTestId('game-exit').click();
     await expect(menu).toContainText('El mando te espera');
@@ -225,6 +232,19 @@ for (const width of [390, 1280]) {
     await page.reload();
     await expect(canvas).toHaveAttribute('data-bridge-pose', '3:5:N', { timeout: 20_000 });
     await expect(page.getByTestId('mission-waypoint')).toHaveCount(0);
+    // The opt-in persists, brings the views back and can be undone.
+    await expect(page.getByTestId('tactical-lab-toggle')).toBeVisible();
+    await page.getByTestId('explore-map-toggle').click();
+    await page.getByTestId('game-menu-open').click();
+    await page.getByTestId('game-options').click();
+    await page.getByTestId('game-prototypes').uncheck();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('game-resume').click();
+    await expect(page.getByTestId('tactical-lab-toggle')).toHaveCount(0);
+    // Hiding them while one is open must not trap the captain in it.
+    await page.getByTestId('explore-map-toggle').click();
+    await expect(page.getByTestId('captain-controls')).toBeVisible();
+    await expect(page.getByTestId('explore-map-toggle')).toHaveCount(0);
     await page.screenshot({ path: `test-results/game-fullscreen-${width}.png` });
   });
 }
@@ -236,6 +256,7 @@ for (const width of [360, 390, 430, 1280]) {
     await page.goto('/');
     await expect(page.getByTestId('explore-heading')).toContainText('CAPITÁN');
     const rescue = await page.evaluate(() => localStorage.getItem('shadowops.star-adventures.outpost-orders.v1'));
+    await enablePrototypeViews(page);
     await page.getByTestId('tactical-lab-toggle').click();
     const canvas = page.getByTestId('scenario-render-canvas');
     await expect(canvas).toHaveAttribute('data-tactical-ready', 'true', { timeout: 20_000 });
@@ -306,6 +327,7 @@ test('audio options control real Web Audio and a muted accepted tactical shot', 
   await page.getByTestId('game-mute').check();
   await expect(page.getByTestId('game-audio-preview')).toBeDisabled();
   await page.keyboard.press('Escape'); await page.getByTestId('game-resume').click();
+  await enablePrototypeViews(page);
   await page.getByTestId('tactical-lab-toggle').click();
   await page.getByTestId('scenario-accessible-grid').locator('summary').click();
   await page.getByTestId('scenario-unit-security').click();
@@ -370,6 +392,7 @@ for (const width of [390, 1280]) {
     await page.getByTestId('captain-transport').click();
     await page.getByTestId('transport-confirm').click();
     await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+    await enablePrototypeViews(page);
     await page.getByTestId('ground-squad-toggle').click();
     for (const target of ['Puesto de socorro', 'Solicitar teletransporte de regreso']) {
       let reached = false;

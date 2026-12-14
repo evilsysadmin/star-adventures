@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {enablePrototypeViews} from './fixtures/browserStartProfiles';
 
 // In-place combat on the K-47 landing map: walking into contact pauses
 // exploration where the officers really stand; fire, the enemy turn, F5 and
@@ -328,6 +329,7 @@ test('resolved encounter salvage uses exploration positions without AP and survi
   // Return using the existing canonical transporter journey (the classic
   // group anchor is unchanged by individual orders). No injected transition.
   await page.getByTestId('ground-loot-close').click();
+  await enablePrototypeViews(page);
   await page.getByTestId('ground-squad-toggle').click();
   for(const action of ['forward','forward','right','right','forward','forward','use'])
     await page.getByTestId('explore-'+action).click();
