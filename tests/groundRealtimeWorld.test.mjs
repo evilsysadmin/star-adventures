@@ -9,6 +9,7 @@ import {
   serializeGroundRealtimeWorld,orderGroundRealtimeWorld,appendGroundRealtimeWorld,
   advanceGroundRealtimeWorld,groundRealtimeVision,groundRealtimeStationUse,
   orderGroundRealtimeFormation,appendGroundRealtimeFormation,groundRealtimeStationApproach,stopGroundRealtimeWorld,
+  groundRealtimeReturnOffer,
 } from '../src/groundRealtimeWorld.mjs';
 import {serializeGroundRealtimeSave} from '../src/groundRealtimeSave.mjs';
 const world=JSON.parse(readFileSync(new URL('../content/scenes/meridian.json',import.meta.url),'utf8'));
@@ -238,4 +239,24 @@ test('queued formation in K-47 exterior preserves fog, poses and exact sidecar r
  assert.ok(stopped.motion.officers.every(o=>o.route.length===0));
  assert.deepEqual(appendGroundRealtimeFormation(world,initial,['venn','dorn','mira'],{x:2,y:5}),
    orderGroundRealtimeFormation(world,initial,['venn','dorn','mira'],{x:2,y:5}));
+});
+
+
+test('continuous transporter requires the selected officer to stop in actual reach',()=>{
+ const anchor={version:1,area:'surface',x:4,y:5,heading:'N',pending:null};
+ const start=deploy();
+ const before=JSON.stringify(start);
+ const offer=groundRealtimeReturnOffer(world,start,anchor,'venn');
+ assert.deepEqual(offer.state,{...anchor,pending:{id:'beam-out',to:'bridge'}});
+ assert.equal(offer.event.type,'transition-offered');
+ const outbound=orderGroundRealtimeWorld(world,start,'venn',{x:4,y:3});
+ assert.throws(()=>groundRealtimeReturnOffer(world,outbound,anchor,'venn'),/must stop/);
+ const distant=finish(outbound);
+ assert.throws(()=>groundRealtimeReturnOffer(world,distant,anchor,'venn'),/not adjacent/);
+ const returning=orderGroundRealtimeWorld(world,distant,'venn',{x:4,y:5});
+ assert.throws(()=>groundRealtimeReturnOffer(world,returning,anchor,'venn'),/must stop/);
+ const arrived=finish(returning);
+ assert.deepEqual(groundRealtimeReturnOffer(world,arrived,anchor,'venn'),offer);
+ assert.throws(()=>groundRealtimeReturnOffer(world,start,anchor,'unknown'),/Unknown/);
+ assert.equal(JSON.stringify(start),before);
 });

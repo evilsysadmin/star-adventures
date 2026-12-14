@@ -3,6 +3,7 @@
 // This module intentionally does not replace the current v1 campaign flow yet.
 import {groundFogOfWar,groundVisionCells} from './groundFogOfWar.mjs';
 import {applyExploration} from './spatial.mjs';
+import {offerGroundReturnFromPose} from './groundSquadInteractions.mjs';
 import {
   advanceRealtimeExploration,orderRealtimeExplorationMove,appendRealtimeExplorationMove,
   orderRealtimeExplorationFormation,appendRealtimeExplorationFormation,stopRealtimeExploration,
@@ -157,4 +158,19 @@ export function groundRealtimeStationUse(world,state,officerId,stationId){
   if(result.event.type!=='station'||result.event.stationId!==stationId)
     throw new RangeError('Station action not accepted');
   return {pose,event:result.event};
+}
+
+
+// The continuous runtime must be stopped at a real compatible adjacent
+// cell. Its caller is responsible for matching the live legacy anchor.
+export function groundRealtimeReturnOffer(world,state,anchor,officerId){
+  const {scene}=verify(world,state);
+  const officer=state.motion.officers.find(unit=>unit.id===officerId);
+  const pad=scene.objects.find(item=>item.id==='beam-out'&&item.type==='transition'&&item.to==='bridge');
+  if(!officer||!pad)throw new RangeError('Unknown deployed operator or return transporter');
+  const approach=groundRealtimeStationApproach(officer,pad,officer.route.length>0);
+  if(approach.reason)throw new RangeError(approach.reason);
+  return offerGroundReturnFromPose(world,anchor,{
+    version:1,area:'surface',x:approach.x,y:approach.y,heading:approach.heading,pending:null,
+  });
 }
