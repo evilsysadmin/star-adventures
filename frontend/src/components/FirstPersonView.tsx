@@ -7,7 +7,7 @@ import world from '../../../content/scenes/meridian.json';
 import { startExploration, applyExploration, faceTile } from '../../../src/spatial.mjs';
 import { BridgeScene } from './BridgeScene';
 import { BridgeInteriorView } from './BridgeInteriorView';
-import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type GroundTruceTermsView, type SurfaceHostile } from './GroundSquadSelection';
+import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type GroundTruceTermsView, type GroundCacheView, type SurfaceHostile } from './GroundSquadSelection';
 import type { GroundLootItem } from './GroundLootPanel';
 import {
   groundContacts, groundCombatGear, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
@@ -19,6 +19,8 @@ import {
 } from '../groundCombatSession';
 import { SHOT_DURATION_MS } from '../isoFirePlayback';
 import { resolvedLootPreview, appendResolvedSalvage, truceTermsPreview, appendTruceTerms } from '../../../src/groundResolvedSalvage.mjs';
+import { groundCaches, replayGroundCache, groundCacheDetectPreview, groundCacheTakePreview, detectGroundCache, takeFromGroundCache } from '../../../src/groundCache.mjs';
+import { loadGroundCache, saveGroundCache, clearGroundCache, type CacheJournal } from '../groundCacheSession';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
 import { recallToBridge } from '../../../src/recallToBridge.mjs';
@@ -483,6 +485,11 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   fieldGearRef.current = fieldGear;
   const combatRef = useRef(combatRecord);
   combatRef.current = combatRecord;
+  // Hidden caches found and opened on this landing (src/groundCache.mjs).
+  const [cacheJournal, setCacheJournal] = useState<CacheJournal>(() =>
+    loadGroundCache(world, localStorageOrNull()));
+  const cacheRef = useRef(cacheJournal);
+  cacheRef.current = cacheJournal;
   const liveWorld = useMemo(() => {
     try { return explorationWorld(world, combatRecord); } catch { return world; }
   }, [combatRecord]);
@@ -551,7 +558,8 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     if(previousArea==='surface'&&result.state.area==='bridge'&&result.event.type==='area-entered'){
       // Bank cargo before advancing the spatial state or clearing the encounter.
       const transfer=bankOnReturn(world,combatRef.current,localStorageOrNull());
-      if(!transfer.ok){
+      const cached=transfer.ok?bankOnReturn(world,cacheRef.current,localStorageOrNull()):transfer;
+      if(!cached.ok){
         setExtractionNotice('No se ha podido guardar el equipo recuperado. El transporte sigue pendiente; reinténtalo.');
         return;
       }
@@ -577,10 +585,14 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       groundRef.current = null;
       setGroundSnapshot(null);
       clearGroundSnapshot(localStorageOrNull());
-      // A new landing starts a new encounter.
+      // A new landing starts a new encounter, and finds caches afresh.
       clearGroundCombat(localStorageOrNull());
       combatRef.current = null;
       setCombatRecord(null);
+      clearGroundCache(localStorageOrNull());
+      const fresh = loadGroundCache(world, null);
+      cacheRef.current = fresh;
+      setCacheJournal(fresh);
       return;
     }
     if (exploration.pending) return;
@@ -594,6 +606,25 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     if (before && restored) persistGroundSnapshot(live, squadIds, restored, localStorageOrNull());
   }, [exploration.area, exploration.x, exploration.y, exploration.pending, squadKey]);
 
+  // A qualified scientist who now has a hidden cache in sight detects it.
+  // Never during an encounter. (Classic orders only: the continuous beta
+  // mode has its own movement and no proven cells.)
+  const detectCaches = (snapshot: GroundSnapshot | null) => {
+    if (!snapshot || (combatRef.current && !combatRef.current.resolved)) return;
+    let journal = cacheRef.current;
+    for (const cache of groundCaches(world) as {id:string}[]) {
+      for (const officerId of snapshot.squad) {
+        try {
+          if (!groundCacheDetectPreview(world, journal, snapshot, officerId, cache.id).ok) continue;
+          journal = detectGroundCache(world, journal, snapshot, officerId, cache.id) as CacheJournal;
+          break;
+        } catch { /* not provable from this snapshot */ }
+      }
+    }
+    if (journal === cacheRef.current || !saveGroundCache(journal, localStorageOrNull())) return;
+    cacheRef.current = journal;
+    setCacheJournal(journal);
+  };
   // Contact: once an accepted order leaves an officer within contact range
   // and sight of a live contact, exploration pauses and the encounter starts
   // in place, from the cells the officers really occupy.
@@ -642,6 +673,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     setGroundSnapshot(relocated);
     if (relocated) persistGroundSnapshot(live, squadIds, relocated, localStorageOrNull());
     engageIfContact(relocated);
+    detectCaches(relocated);
     return {moved: true, walks};
   }, [paused, showSquad, onSpatialEvent, squadKey]);
 
@@ -663,6 +695,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       setGroundSnapshot(moved.snapshot);
       persistGroundSnapshot(liveWorldRef.current, squadIds, moved.snapshot, localStorageOrNull());
       engageIfContact(moved.snapshot);
+      detectCaches(moved.snapshot);
       // Only an accepted canonical BFS route can drive sprite animation.
       // Game state and F5 restoration remain immediately authoritative.
       // Formations animate every officer's leg, replayed with the same
@@ -968,6 +1001,37 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     }
     return null;
   })();
+  // Detected caches on this landing, with the same proven-position rules as
+  // the journal. Taking is a classic-mode order, outside any encounter.
+  const cacheViews: GroundCacheView[] = (()=>{
+    try{
+      const found=replayGroundCache(world,cacheJournal) as {detected:readonly {cache:string;officer:string}[];
+        taken:readonly (GroundLootItem&{source:string;recoveredBy:string})[]};
+      return found.detected.flatMap(({cache:id,officer})=>{
+        const cache=(groundCaches(world) as {id:string;label:string;x:number;y:number}[]).find(item=>item.id===id);
+        if(!cache)return [];
+        return [{id,label:cache.label,x:cache.x,y:cache.y,detectedBy:officer,
+          recovered:(officerId:string)=>found.taken.filter(item=>item.source===id&&item.recoveredBy===officerId),
+          preview:(officerId:string)=>{
+            const snapshot=groundRef.current;
+            if(realtime.state||combat||!snapshot)return {ok:false,reason:'unavailable',items:[]};
+            try{return groundCacheTakePreview(world,cacheRef.current,snapshot,officerId,id);}
+            catch{return {ok:false,reason:'invalid-position',items:[]};}
+          },
+          take:(officerId:string,items:readonly string[])=>{
+            const snapshot=groundRef.current;
+            if(paused||realtime.state||combat||!snapshot||!items.length||stateRef.current.area!=='surface'||
+              stateRef.current.pending||!matchesGroundAnchor(snapshot,stateRef.current,squadIds))return false;
+            try{
+              const next=items.reduce((journal,item)=>
+                takeFromGroundCache(world,journal,snapshot,officerId,id,item) as CacheJournal,cacheRef.current);
+              if(!saveGroundCache(next,localStorageOrNull()))return false;
+              cacheRef.current=next;setCacheJournal(next);return true;
+            }catch{return false;}
+          }}];
+      });
+    }catch{return [];}
+  })();
   const surfaceHostiles = (combat ? combat.hostiles
     : (liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? []) as SurfaceHostile[];
   return (
@@ -1010,7 +1074,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
                 onRecoverArchive={id=>useGroundStation(id,'sensor-vault')}
-                truceTerms={truceTerms}
+                truceTerms={truceTerms} caches={cacheViews}
                 fieldGear={fieldGear}
                 onReturnTransport={requestGroundReturn}
                 allowWholeMove={!combat && groundSnapshot.commands.length === 0}
