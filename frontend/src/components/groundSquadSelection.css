@@ -433,3 +433,5 @@
  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
  .ground-squad-viewbar button.ground-emergency-return{font-size:10px;padding:4px 7px}
 }
+
+.ground-combat-gear{margin:0;font-size:11px;color:#f3d697}

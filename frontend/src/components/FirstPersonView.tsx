@@ -10,7 +10,7 @@ import { BridgeInteriorView } from './BridgeInteriorView';
 import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type GroundTruceTermsView, type GroundCacheView, type SurfaceHostile } from './GroundSquadSelection';
 import type { GroundLootItem } from './GroundLootPanel';
 import {
-  groundContacts, groundCombatGear, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
+  groundContacts, groundCombatGear, groundCarbineCarrier, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
 } from '../../../src/groundCombat.mjs';
 import {
@@ -915,6 +915,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     log: combat.log.map(event => describeCombatEvent(event, combat.hostiles)).filter(Boolean),
     events: combat.log,
     shot: (officerId, hostileId) => combatShotPreview(world, combat, officerId, hostileId),
+    carbine: groundCarbineCarrier(combat),
     parley: officerId => combatParleyPreview(world, combat, officerId),
     treatTarget: officerId => {
       const order = [...combat.officers].sort((a, b) => a.hp - b.hp || (a.id < b.id ? -1 : 1));
