@@ -10,7 +10,7 @@
         },
         {
           "name": "shadowops.star-adventures.presentation.v1",
-          "value": "{\"version\":1,\"layout\":\"journal\",\"hints\":true,\"muted\":false,\"volume\":0.6}"
+          "value": "{\"version\":1,\"layout\":\"journal\",\"hints\":true,\"muted\":false,\"volume\":0.6,\"prototypes\":true}"
         }
       ]
     }

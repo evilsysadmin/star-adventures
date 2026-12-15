@@ -166,9 +166,9 @@ export function GameShell({ presentation: game, children, location, transportPen
         </label>
         <label className="game-check-setting"><input data-testid="game-hints" type="checkbox" checked={game.preferences.hints}
           onChange={event => change({ hints: event.target.checked })} />Mostrar guía de navegación</label>
-        {game.immersive && <label className="game-check-setting"><input data-testid="game-prototypes" type="checkbox" checked={game.preferences.prototypes}
+        {<label className="game-check-setting"><input data-testid="game-prototypes" type="checkbox" checked={game.preferences.prototypes}
           onChange={event => change({ prototypes: event.target.checked })} />
-          <span>Mostrar vistas de prototipo<small>Combate de prueba, mapa esquemático y exploración clásica. No hacen falta para la misión.</small></span></label>}
+          <span>Mostrar vistas de prototipo<small>Laboratorio de combate de prueba, mapa esquemático y exploración clásica. No forman parte de la campaña.</small></span></label>}
         <button type="button" data-testid="game-fullscreen" aria-pressed={fullscreen}
           disabled={!document.fullscreenEnabled} onClick={() => void toggleFullscreen()}>
           {fullscreen ? 'Salir de pantalla completa del navegador' : 'Ampliar al navegador completo'}
