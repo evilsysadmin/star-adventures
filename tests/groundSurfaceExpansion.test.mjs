@@ -24,8 +24,9 @@ oldWorld.scenes.surface.walls=[
   {x:8,y:6},
 ];
 delete oldWorld.scenes.surface.scenery;
-// Hostile contacts were authored after the 18×12 expansion.
+// Hostile contacts and hidden caches were authored after the 18×12 expansion.
 delete oldWorld.scenes.surface.hostiles;
+delete oldWorld.scenes.surface.caches;
 
 test('18×12 service plaza preserves original mission sites and both real eastern gateways',()=>{
   assert.equal(validateWorld(world),true);
