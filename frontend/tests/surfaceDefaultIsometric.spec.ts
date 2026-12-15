@@ -99,8 +99,9 @@ for(const width of [390,1280,1757]){
     // A cold CI runner may take longer than the 10 s action budget to boot
     // the bridge; that budget is for the overflow checks below, not startup.
     await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
-    await page.getByTestId('captain-transport').click();
-    await page.getByTestId('transport-confirm').click();
+    // The first clicks can also wait on a busy main thread (bridge start-up).
+    await page.getByTestId('captain-transport').click({timeout:25_000});
+    await page.getByTestId('transport-confirm').click({timeout:25_000});
     await expect(page.getByTestId('ground-squad-board')).toBeVisible({timeout:25_000});
     // Reproduce exactly a persisted legacy surface save with refused rescue.
     await expect.poll(()=>page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.spatial.v1'))).toContain('surface');
