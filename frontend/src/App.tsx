@@ -580,7 +580,9 @@ export function App() {
                 const officer = OFFICERS.find(candidate => candidate.id === id)!;
                 return { id: officer.id, name: officer.name };
               })} />
-          {((!game.immersive && exploration.area === 'bridge') || (game.immersive && game.pocOpen)) &&
+          {/* The old tactical laboratory is a development tool only (#463):
+              never part of the campaign unless prototypes are switched on. */}
+          {game.preferences.prototypes && ((!game.immersive && exploration.area === 'bridge') || (game.immersive && game.pocOpen)) &&
             <TacticalViewSwitcher gameOverlay={game.immersive} onClose={() => game.setPocOpen(false)} />}
           <div className="stat-band" aria-label="Estado de la expedición">
             <div className="stat"><div className="stat-heading">CIENCIA</div><div className="stat-value" data-testid="science-score">{state.stats.science.toString().padStart(2, '0')}</div><span className="stat-sub">EVIDENCIA</span></div>
