@@ -70,8 +70,9 @@ test('a remembered cell does not tell who stands on it now at '+width,async({pag
   // Sighted from beside it, outside its west-facing view cone: no contact yet.
   await expect(aegis).toHaveCount(1);
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
-  // Venn steps back west, out of range: the raider's cell is only remembered.
-  await walkRecordingFog(page,8,4);
+  // Venn steps back west, out of sight and of her scanner's four cells:
+  // the raider's cell is only remembered.
+  await walkRecordingFog(page,7,4);
   const board=page.getByTestId('ground-squad-board');
   await expect(board.locator('[data-fog-cell="11,3"]')).toHaveAttribute('data-fog-state','remembered');
   await expect(aegis).toHaveCount(0);
