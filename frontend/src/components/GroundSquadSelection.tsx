@@ -96,7 +96,9 @@ export type GroundCombatView = {
   sight:{now:readonly Point[];trail:readonly Point[]};
   log: readonly string[];
   events: readonly CombatLogEvent[];
-  shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string};
+  shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string;carbine?:boolean};
+  /** Officer carrying the Aegis pulse carbine in this encounter, if any. */
+  carbine?:string|null;
   parley:(officerId:string)=>{ok:boolean;radio?:boolean;reason?:string};
   treatTarget:(officerId:string)=>string|null;
   loot:(officerId:string,hostileId:string)=>{ok:boolean;reason?:string;items:readonly GroundLootItem[]};
@@ -1157,7 +1159,7 @@ export function GroundSquadSelection({
           setPlanned({key,kind:'blocked',cell:action.cell as string,station:null,order:null,exact:null});
           setMoveNotice(shot.ok
             ? 'Disparo de '+officerName(shooter)+' a '+contactHere.label+': −'+shot.damage+
-              ' (PV '+shot.remainingHp+'). Toca otra vez para disparar.'
+              ' (PV '+shot.remainingHp+')'+(shot.carbine?' · carabina de pulsos':'')+'. Toca otra vez para disparar.'
             : officerName(shooter)+' no puede disparar: '+(SHOT_REASONS[shot.reason??'']??shot.reason)+'.');
           return;
         }
@@ -1935,6 +1937,8 @@ export function GroundSquadSelection({
           <p className="ground-combat-log" data-testid="ground-combat-log" role="status" aria-live="polite">
             {combat.log.slice(-2).map((line,i)=><span key={i}>{line}</span>)}
           </p>
+          {combat.phase==='squad'&&combat.carbine&&<p className="ground-combat-gear" data-testid="ground-combat-carbine">
+            Carabina de pulsos: {officerName(combat.carbine)} · disparo pesado</p>}
           {combat.phase==='squad'&&<div className="ground-combat-actions">
             <button type="button" data-testid="ground-combat-parley" disabled={disabled||!parley.ok}
               title={parley.ok?'Negociar un alto el fuego':SHOT_REASONS[parley.reason??'']??'Elige un oficial'}

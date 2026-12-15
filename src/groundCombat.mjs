@@ -16,11 +16,14 @@ export const GROUND_COMBAT_RULES = Object.freeze({
   hostileMove: 3,
   contactRange: 2,
 });
-// Recovered devices the ship has identified. They travel with the team and
-// both make a fight easier to avoid; neither adds damage or protection.
+// Recovered devices the ship has identified. They travel with the team.
+// Comms and jammer make a fight easier to avoid; the Aegis carbine (decided
+// 2026-12-15) lets one officer without heavy-fire training hit as hard.
+export const PULSE_CARBINE = 'pulse-carbine';
 export const GROUND_FIELD_GEAR = Object.freeze({
   'encrypted-comms': Object.freeze({ radioParley: true }),
   'sensor-jammer': Object.freeze({ contactRange: 1 }),
+  [PULSE_CARBINE]: Object.freeze({ heavyFire: true }),
 });
 /** The carried devices that matter in an encounter, in recorded order. */
 export function groundCombatGear(gear) {
@@ -166,6 +169,13 @@ export function startGroundCombat(world, officers, gear = []) {
   });
 }
 
+/** Who carries the carbine: the first officer of the landing order who
+ *  lacks heavy-fire training. Fixed at contact; it is not handed over. */
+export function groundCarbineCarrier(state) {
+  if (!state.gear?.includes(PULSE_CARBINE)) return null;
+  return state.officers.find(unit => skills(unit.id).tactical < HEAVY_FIRE_TACTICAL)?.id ?? null;
+}
+
 function actor(state, officerId) {
   if (state.phase !== 'squad') fail('Combat is not awaiting squad orders');
   const officer = state.officers.find(unit => unit.id === officerId);
@@ -241,8 +251,10 @@ export function combatShotPreview(world, state, officerId, hostileId) {
   if (!hostile || hostile.hp <= 0) return { ok: false, reason: 'target-down' };
   if (!inRange(officer, hostile, GROUND_COMBAT_RULES.fireRange)) return { ok: false, reason: 'out-of-range' };
   if (!groundLineOfSight({ scenes: { surface: scene } }, officer, hostile)) return { ok: false, reason: 'no-line-of-sight' };
-  const damage = skills(officerId).tactical >= HEAVY_FIRE_TACTICAL ? 2 : 1;
-  return { ok: true, damage, remainingHp: Math.max(0, hostile.hp - damage) };
+  const trained = skills(officerId).tactical >= HEAVY_FIRE_TACTICAL;
+  const carbine = !trained && groundCarbineCarrier(state) === officerId;
+  const damage = trained || carbine ? 2 : 1;
+  return { ok: true, damage, remainingHp: Math.max(0, hostile.hp - damage), ...(carbine ? { carbine: true } : {}) };
 }
 
 export function combatFire(world, state, officerId, hostileId) {
