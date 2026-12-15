@@ -170,7 +170,7 @@ const STATIC_GROUND_TILES=<>
 
 export function GroundSquadSelection({
   squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, fieldGear=[], truceTerms=null, caches=NO_CACHES, onEmergencyReturn, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
-  hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
+  hostiles=surfaceHostiles, patrolNext=[], fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
   position: { x: number; y: number };
@@ -202,6 +202,8 @@ export function GroundSquadSelection({
   disabled?: boolean;
   // Contacts still on the map (authored, or none once an encounter ends).
   hostiles?: readonly SurfaceHostile[];
+  /** The next pose of each patrolling contact, while exploring. */
+  patrolNext?: ReadonlyArray<{id:string; x:number; y:number; heading:string}>;
   fallenContacts?: readonly SurfaceHostile[];
   combat?: GroundCombatView|null;
   salvage?: GroundSalvageView|null;
@@ -213,7 +215,7 @@ export function GroundSquadSelection({
   const disabled=externalDisabled||settling;
   // During combat the encounter's live contacts are authoritative.
   const liveHostiles=combat?hostiles.filter(hostile=>(hostile.hp??1)>0):hostiles;
-  const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+(h.hp??'')).join('|');
+  const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+h.heading+':'+(h.hp??'')).join('|');
   const shotPlayback=useGroundShotPlayback(combat?.events,officers,hostiles);
   const fireAssets=useGroundFireAssets();
   const hostileAt=useMemo(()=>new Map(liveHostiles.map(hostile=>[hostile.x+','+hostile.y,hostile])),
@@ -414,6 +416,11 @@ export function GroundSquadSelection({
     cells:groundNoticeCells(mapWorld,hostile,groundCombatGear(fieldGear)) as {x:number;y:number}[]})),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [visibleHostiles,!!combat,mapWorld,fieldGear.join()]);
+  // A patrol in sight shows its next step: a turn, or the cell it walks to.
+  const patrolHints=useMemo(()=>combat?[]:visibleHostiles.flatMap(({hostile})=>{
+    const next=patrolNext.find(pose=>pose.id===hostile.id);
+    return next?[{hostile,next}]:[];
+  }),[visibleHostiles,!!combat,patrolNext.map(pose=>pose.id+pose.x+pose.y+pose.heading).join()]);
   const castShadows=useMemo(()=>groundCastShadows(shadowCasters,displayedFog.explored,southCutaway),
     [displayedFog.explored]);
   const [additiveRoster, setAdditiveRoster] = useState(false);
@@ -1314,6 +1321,9 @@ export function GroundSquadSelection({
             realtime?pickFreePoint(event.clientX,event.clientY):null);
         }}>
         <defs>
+          <marker id="ground-patrol-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10Z" fill="#ffd2a0"/>
+          </marker>
           {/* One material coordinate system across the whole explored
               installation. Tile IDs and all movement math stay identical. */}
           <linearGradient id="ground-continuous-colony"
@@ -1525,6 +1535,21 @@ export function GroundSquadSelection({
               className="ground-hostile-watch-cell" fill="#ff4a3d" fillOpacity=".26" stroke="#ff8a7a"
               strokeOpacity=".85" strokeWidth="1.5" strokeDasharray="6 4"/>)}
           </g>)}
+          {patrolHints.map(({hostile,next})=>{
+            const from=tile(hostile.x,hostile.y), to=tile(next.x,next.y), step=HOSTILE_STEP[next.heading];
+            const walks=next.x!==hostile.x||next.y!==hostile.y;
+            const ahead=step?tile(next.x+step.x*.42,next.y+step.y*.42):to;
+            return <g key={'next-'+hostile.id} data-testid={'ground-hostile-next-'+hostile.id}
+              data-cell={next.x+','+next.y} data-heading={next.heading} className="ground-hostile-next">
+              <title>{hostile.label+(walks?' patrulla hacia aquí':' gira')+' tras la próxima orden'}</title>
+              {walks&&<><polygon points={tileShape(next.x,next.y)} fill="none" stroke="#ffd2a0"
+                strokeOpacity=".9" strokeWidth="2" strokeDasharray="3 5"/>
+                <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#ffd2a0" strokeOpacity=".8"
+                  strokeWidth="2" strokeDasharray="3 5"/></>}
+              <line x1={to.x} y1={to.y} x2={ahead.x} y2={ahead.y} stroke="#ffd2a0" strokeWidth="3"
+                strokeLinecap="round" markerEnd="url(#ground-patrol-arrow)"/>
+            </g>;
+          })}
         </g>
         {/* Detected caches: passive art on walkable floor; picking stays on cells. */}
         <g pointerEvents="none" data-testid="ground-caches">
