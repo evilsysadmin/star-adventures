@@ -86,6 +86,10 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','6');
   await expect(hud).toHaveCount(0);
   await expect(aegis).toHaveCount(0);
+  // The ceasefire's terms can wait (truceTerms.spec): Esc sets them aside.
+  await expect(page.getByTestId('ground-truce-terms')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('ground-truce-terms')).toHaveCount(0);
   await order(page,'venn',11,3);
 });
 

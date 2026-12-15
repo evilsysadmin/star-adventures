@@ -20,3 +20,10 @@ export function groundSalvageCatalog(hostileId){
     ...entry,instanceId:'k47:'+hostileId+':'+entry.id,
   })));
 }
+// What a contact will give up as the price of a ceasefire: one device of
+// the negotiator's choice. Aegis keeps its weapons and supplies.
+const TRUCE_TERMS=Object.freeze({veil:1});
+export function groundTruceTerms(hostileId){
+  return Object.hasOwn(TRUCE_TERMS,hostileId)?groundSalvageCatalog(hostileId):Object.freeze([]);
+}
+export const groundTruceTermsLimit=hostileId=>Object.hasOwn(TRUCE_TERMS,hostileId)?TRUCE_TERMS[hostileId]:0;

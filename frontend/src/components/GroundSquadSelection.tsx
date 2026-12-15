@@ -37,6 +37,8 @@ import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.
 import type { GroundSnapshot } from '../groundSquadSession';
 import { isSelectionDrag, selectOfficer, selectOfficerRectangle } from '../../../src/tacticalSelection.mjs';
 import { GroundLootPanel, type GroundLootItem } from './GroundLootPanel';
+import { GroundTruceTerms, type GroundTruceTermsView } from './GroundTruceTerms';
+export type { GroundTruceTermsView };
 import './groundSquadSelection.css';
 
 type Officer = { id: string; name: string };
@@ -157,7 +159,7 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, archiveCredentials=false, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, archiveCredentials=false, truceTerms=null, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
   hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
@@ -175,6 +177,7 @@ export function GroundSquadSelection({
   onRecoverArchive?: (officerId:string)=>string;
   // Identified datapad aboard: any officer may operate the archive.
   archiveCredentials?: boolean;
+  truceTerms?: GroundTruceTermsView|null;
   onReturnTransport?: (officerId:string)=>string;
   allowWholeMove: boolean;
   realtime?: boolean;
@@ -910,6 +913,8 @@ export function GroundSquadSelection({
     if(!lootTarget)return;
     return pushEscapeLayer(()=>{setLootTarget(null);setPlanned(null);setHover(null);return true;});
   },[lootTarget]);
+  // Closing the terms only hides them for this visit; F5 offers them again.
+  const [termsClosed,setTermsClosed]=useState(false);
   const stationActions={
     probe:{order:'inspect-probe',action:'Investigar sonda',discipline:'science',label:'Ciencia'},
     'relief-point':{order:'assist-civilians',action:'Atender civiles',discipline:'medicine',label:'Medicina'},
@@ -1763,6 +1768,10 @@ export function GroundSquadSelection({
             }}>{contextAtHand?stationDetails.action:'Acercarse · '+stationDetails.action}</button>}
           <small>{!selectedUnit?'Elige un oficial para operar.':contextAtHand?'Estación al alcance.':contextApproach?'Se utilizará al llegar.':'No hay una ruta conocida disponible.'}</small>
         </section>}
+      {truceTerms&&!termsClosed&&!combat&&!animating&&!contextStation&&!lootTarget&&
+        <GroundTruceTerms terms={truceTerms} negotiatorName={officerName(truceTerms.negotiator)} disabled={disabled}
+          onClose={()=>setTermsClosed(true)}
+          onSettled={message=>{setLastNotice('move');setMoveNotice(message);}}/>}
       {(combat||salvage)&&!settling&&!animating&&(()=>{
         const actor=selected.length===1?selected[0]:null;
         const parley:{ok:boolean;radio?:boolean;reason?:string}=actor&&combat?combat.parley(actor):{ok:false,reason:'select-one'};
