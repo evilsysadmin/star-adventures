@@ -5,7 +5,7 @@
 import { replayGroundCombat } from './groundCombat.mjs';
 
 const fail = message => { throw new RangeError(message); };
-const KEYS = ['gear', 'journal', 'resolved', 'start', 'version'];
+const KEYS = ['beat', 'gear', 'journal', 'resolved', 'start', 'version'];
 
 /** 'truce' | 'victory' proven by a resolved encounter record, or throws. */
 export function perimeterEncounterOutcome(world, record) {
@@ -15,7 +15,7 @@ export function perimeterEncounterOutcome(world, record) {
     (record.gear !== undefined && !Array.isArray(record.gear))) fail('Invalid perimeter record');
   if (record.resolved !== 'truce' && record.resolved !== 'victory') fail('Perimeter not resolved');
   // Only the encounter's own commands: the record cannot carry later salvage.
-  const state = replayGroundCombat(world, record.start, record.journal, record.gear ?? []);
+  const state = replayGroundCombat(world, record.start, record.journal, record.gear ?? [], record.beat ?? 0);
   if (state.phase !== record.resolved) fail('Perimeter outcome does not match its encounter');
   return record.resolved;
 }

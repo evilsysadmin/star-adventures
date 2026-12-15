@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {groundPatrolPose,groundPatrolWorld,groundPatrolNext} from '../src/groundPatrol.mjs';
+import {groundContacts,startGroundCombat,replayGroundCombat,combatFire} from '../src/groundCombat.mjs';
+import {validateWorld} from '../src/spatial.mjs';
+import {perimeterEncounterOutcome} from '../src/perimeterOutcome.mjs';
+
+const world=JSON.parse(readFileSync(new URL('../content/scenes/meridian.json',import.meta.url),'utf8'));
+const pose=(beat,id)=>{const {x,y,heading}=groundPatrolPose(world.scenes.surface.hostiles,beat).find(h=>h.id===id);return [x,y,heading].join();};
+const spotted=(beat,x,y)=>groundContacts(groundPatrolWorld(world,beat),[{id:'venn',x,y}]).length>0;
+
+test('K-47 contacts walk deterministic patrol cycles from their authored poses',()=>{
+  assert.deepEqual([0,1,2,3,4].map(beat=>pose(beat,'aegis')),
+    ['11,3,W','11,2,N','11,1,W','11,2,S','11,3,W']);
+  assert.deepEqual([0,1,2,3].map(beat=>pose(beat,'veil')),['14,8,N','15,8,E','16,8,N','15,8,W']);
+  assert.equal(pose(4001,'veil'),pose(1,'veil'));
+  assert.strictEqual(groundPatrolWorld(world,0).scenes.surface.hostiles[0].x,11);
+  assert.deepEqual(groundPatrolNext(world.scenes.surface.hostiles[0],0),{x:11,y:2,heading:'N'});
+  for(const beat of [-1,1.5,'2',Number.MAX_SAFE_INTEGER])
+    assert.throws(()=>groundPatrolWorld(world,beat),/Invalid patrol beat/);
+  // The authored world itself is never changed.
+  assert.equal(world.scenes.surface.hostiles[0].heading,'W');
+});
+
+test('Aegis leaves the corridor unwatched for two beats of its round',()=>{
+  // Beat 0: it faces the corridor from the landing; 1-2: it walks north.
+  assert.equal(spotted(0,9,4),true);
+  assert.equal(spotted(1,9,4),false);
+  assert.equal(spotted(2,9,4),false);
+  assert.equal(spotted(1,12,4),false,'the way east is open');
+  // Beat 3: coming back south it watches the corridor again.
+  assert.equal(spotted(3,10,4),true);
+});
+
+test('an encounter replays from the patrol beat where contact was made',()=>{
+  const team=[{id:'venn',x:10,y:3},{id:'dorn',x:8,y:4},{id:'mira',x:7,y:4}];
+  const at1=startGroundCombat(groundPatrolWorld(world,1),team);
+  assert.deepEqual(at1.hostiles.map(h=>[h.id,h.x,h.y,h.heading].join()),['aegis,11,2,N','veil,15,8,E']);
+  const journal=[{type:'fire',officer:'venn',hostile:'aegis'}];
+  assert.deepEqual(replayGroundCombat(world,team,journal,[],1),combatFire(world,at1,'venn','aegis'));
+  // Old records have no beat: they replay from the authored poses.
+  assert.equal(replayGroundCombat(world,team,[]).hostiles[0].y,3);
+  // A resolved proof keeps its beat: Dorn may stand on Aegis's post only
+  // because Aegis had walked north when contact was made.
+  const truce={version:1,resolved:'truce',beat:1,start:[{id:'dorn',x:11,y:3},{id:'venn',x:9,y:4}],
+    journal:[{type:'parley',officer:'dorn'}]};
+  assert.equal(perimeterEncounterOutcome(world,truce),'truce');
+  assert.throws(()=>perimeterEncounterOutcome(world,{...truce,beat:0}),/placement/);
+});
+
+test('patrols are validated as content',()=>{
+  const withPatrol=patrol=>{const copy=structuredClone(world);copy.scenes.surface.hostiles[0].patrol=patrol;return copy;};
+  const start={x:11,y:3,heading:'W'};
+  assert.doesNotThrow(()=>validateWorld(world));
+  for(const bad of [
+    [start],                                        // nothing to cycle through
+    [start,{x:11,y:1,heading:'N'}],                 // two cells in one beat
+    [{x:11,y:2,heading:'N'},start],                 // does not start at its post
+    [start,{x:10,y:3,heading:'Q'}],                 // no such heading
+    [start,{x:12,y:3,heading:'E'}],                 // into a wall
+    [start,{x:11,y:2,heading:'N',run:true}],         // unknown field
+  ])assert.throws(()=>validateWorld(withPatrol(bad)),/patrol/i);
+  // Two contacts may never stand on the same cell at the same beat.
+  const clash=structuredClone(world);
+  clash.scenes.surface.hostiles[1]={...clash.scenes.surface.hostiles[1],x:11,y:5,heading:'N',
+    patrol:[{x:11,y:5,heading:'N'},{x:11,y:4,heading:'N'},{x:11,y:5,heading:'S'},{x:11,y:5,heading:'N'}]};
+  clash.scenes.surface.hostiles[0].patrol=[start,{x:11,y:4,heading:'S'},{x:11,y:3,heading:'W'},{x:11,y:3,heading:'W'}];
+  assert.throws(()=>validateWorld(clash),/collide/);
+});

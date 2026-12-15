@@ -18,8 +18,8 @@ export function readPerimeterOutcome(world:unknown,storage:Store):PerimeterOutco
 export function settlePerimeter(world:unknown,record:CombatRecord,storage:Store):PerimeterOutcome|null{
   const known=readPerimeterOutcome(world,storage);
   if(known)return known;
-  const {version,start,journal,resolved,gear}=record;
-  const proof={version,start,journal,resolved,...(gear?{gear}:{})};
+  const {version,start,journal,resolved,gear,beat}=record;
+  const proof={version,start,journal,resolved,...(gear?{gear}:{}),...(beat?{beat}:{})};
   try{
     const outcome=perimeterEncounterOutcome(world,proof) as PerimeterOutcome;
     const raw=JSON.stringify(proof);

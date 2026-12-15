@@ -24,6 +24,22 @@ function hasBlockingTile(scene, x, y) {
   return blockingTiles(scene).some(tile => tile.x === x && tile.y === y);
 }
 
+// A patrol is a cycle of poses that starts at the authored pose and moves at
+// most one cell per beat (back to its start too) over real, open floor.
+function validatePatrol(scene, hostile, terrainCells) {
+  const patrol = hostile.patrol;
+  if (!Array.isArray(patrol) || patrol.length < 2 || patrol.length > 16) fail('Invalid patrol');
+  patrol.forEach((pose, index) => {
+    if (!object(pose) || Object.keys(pose).sort().join() !== 'heading,x,y' ||
+      !validCoordinate(scene, pose.x, pose.y) || !HEADINGS.includes(pose.heading) ||
+      terrainCells.has(tileId(pose.x, pose.y))) fail('Invalid patrol');
+    const next = patrol[(index + 1) % patrol.length];
+    if (Math.abs(pose.x - next.x) + Math.abs(pose.y - next.y) > 1) fail('Invalid patrol');
+  });
+  if (patrol[0].x !== hostile.x || patrol[0].y !== hostile.y || patrol[0].heading !== hostile.heading)
+    fail('Invalid patrol');
+}
+
 export function validateWorld(world) {
   if (!object(world) || world.version !== 1 || !string(world.startArea) || !object(world.scenes) ||
     !Object.hasOwn(world.scenes, world.startArea)) fail('Invalid world');
@@ -58,7 +74,9 @@ export function validateWorld(world) {
     // Optional authored hostile contacts: unique IDs, real floor, facing.
     if (scene.hostiles !== undefined) {
       if (!Array.isArray(scene.hostiles) || scene.hostiles.length > 32) fail('Invalid hostiles');
+      const terrainCells = new Set(occupied);
       for (const hostile of scene.hostiles) {
+        if (object(hostile) && hostile.patrol !== undefined) validatePatrol(scene, hostile, terrainCells);
         if (!object(hostile) || !/^[a-z][a-z0-9-]{0,31}$/.test(hostile.id ?? '') ||
           !string(hostile.label) || !validCoordinate(scene, hostile.x, hostile.y) ||
           !HEADINGS.includes(hostile.heading)) fail('Invalid hostile');
@@ -66,6 +84,14 @@ export function validateWorld(world) {
         if (occupied.has(key) || ids.has(hostile.id)) fail('Duplicate hostile/tile');
         occupied.add(key);
         ids.add(hostile.id);
+      }
+      // Two patrols never share a cell at the same beat of their cycles.
+      const cycles = scene.hostiles.map(hostile => hostile.patrol ?? [hostile]);
+      const span = cycles.reduce((total, cycle) => total * cycle.length, 1);
+      if (span > 4096) fail('Invalid patrol');
+      for (let beat = 0; beat < span; beat++) {
+        const cells = new Set(cycles.map(cycle => tileId(cycle[beat % cycle.length].x, cycle[beat % cycle.length].y)));
+        if (cells.size !== cycles.length) fail('Patrols collide');
       }
     }
     // Optional hidden caches: unique IDs on real, unoccupied floor. They do
