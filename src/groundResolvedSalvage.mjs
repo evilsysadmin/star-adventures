@@ -2,7 +2,7 @@
 // exploration route snapshot, never a caller-provided officer coordinate.
 // Local replay integrity only; this is not server-side anti-cheat.
 import { replayGroundCombat, groundWorldAfterCombat, groundLineOfSight, groundRecoveredEquipment } from './groundCombat.mjs';
-import { groundSalvageCatalog } from './groundSalvage.mjs';
+import { groundSalvageCatalog, groundTruceTerms, groundTruceTermsLimit } from './groundSalvage.mjs';
 import { replayGroundSquadPositions } from './groundSquadPositions.mjs';
 import { startAwayTeam } from './awayTeam.mjs';
 
@@ -34,13 +34,31 @@ function available(world,state,live,snapshot,officerId,hostileId){
   const taken=new Set(state.log.filter(event=>event.type==='loot').map(event=>event.item));
   return {ok:true,items:groundSalvageCatalog(hostileId).filter(item=>!taken.has(item.instanceId))};
 }
+// Terms of a ceasefire: the officer who negotiated it may demand what the
+// surviving contact agreed to hand over. A survivor is never searched, and
+// position does not matter: the device is delivered under the agreement.
+function terms(state,officerId,hostileId){
+  if(state.phase!=='truce')return empty('no-truce');
+  const negotiator=state.log.find(event=>event.type==='truce')?.officer;
+  if(officerId!==negotiator)return empty('not-negotiator');
+  const hostile=state.hostiles.find(unit=>unit.id===hostileId);
+  if(!hostile||hostile.hp<=0)return empty('not-a-party');
+  if(!groundTruceTermsLimit(hostileId))return empty('no-terms');
+  const demanded=state.log.filter(event=>event.type==='loot'&&event.terms&&event.hostile===hostileId).length;
+  if(demanded>=groundTruceTermsLimit(hostileId))return empty('terms-settled');
+  const taken=new Set(state.log.filter(event=>event.type==='loot').map(event=>event.item));
+  return {ok:true,items:groundTruceTerms(hostileId).filter(item=>!taken.has(item.instanceId))};
+}
 function apply(world,state,live,entry){
-  if(!exact(entry,['officer','hostile','item','snapshot']))fail('Invalid salvage entry');
-  const preview=available(world,state,live,entry.snapshot,entry.officer,entry.hostile);
+  const demand=exact(entry,['officer','hostile','item','terms'])&&entry.terms===true;
+  if(!demand&&!exact(entry,['officer','hostile','item','snapshot']))fail('Invalid salvage entry');
+  const preview=demand?terms(state,entry.officer,entry.hostile)
+    :available(world,state,live,entry.snapshot,entry.officer,entry.hostile);
   if(!preview.ok)fail('Salvage not possible: '+preview.reason);
   if(!preview.items.some(item=>item.instanceId===entry.item))fail('Salvage item unavailable');
   return Object.freeze({...state,log:Object.freeze([...state.log,Object.freeze({
     type:'loot',round:state.round,officer:entry.officer,hostile:entry.hostile,item:entry.item,
+    ...(demand?{terms:true}:{}),
   })])});
 }
 /** Rebuild both phases of ownership from the one encounter record. */
@@ -69,6 +87,19 @@ export function appendResolvedSalvage(world,record,snapshot,officerId,hostileId,
   const raw=JSON.stringify(snapshot);
   if(typeof raw!=='string'||raw.length>100_000)fail('Invalid salvage snapshot');
   const entry={officer:officerId,hostile:hostileId,item:instanceId,snapshot:JSON.parse(raw)};
+  apply(world,state,groundWorldAfterCombat(world,state),entry);
+  const next={...record,salvage:[...(record.salvage??[]),entry]};
+  replayResolvedSalvage(world,next);
+  return next;
+}
+/** What the negotiator may still demand from a surviving party. */
+export function truceTermsPreview(world,record,officerId,hostileId){
+  return terms(replayResolvedSalvage(world,record),officerId,hostileId);
+}
+/** Append the negotiator's demand: one validated, immutable entry. */
+export function appendTruceTerms(world,record,officerId,hostileId,instanceId){
+  const state=replayResolvedSalvage(world,record);
+  const entry={officer:officerId,hostile:hostileId,item:instanceId,terms:true};
   apply(world,state,groundWorldAfterCombat(world,state),entry);
   const next={...record,salvage:[...(record.salvage??[]),entry]};
   replayResolvedSalvage(world,next);

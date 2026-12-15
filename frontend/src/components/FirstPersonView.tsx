@@ -7,7 +7,8 @@ import world from '../../../content/scenes/meridian.json';
 import { startExploration, applyExploration, faceTile } from '../../../src/spatial.mjs';
 import { BridgeScene } from './BridgeScene';
 import { BridgeInteriorView } from './BridgeInteriorView';
-import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type SurfaceHostile } from './GroundSquadSelection';
+import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type GroundTruceTermsView, type SurfaceHostile } from './GroundSquadSelection';
+import type { GroundLootItem } from './GroundLootPanel';
 import {
   groundContacts, groundCombatGear, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
@@ -17,7 +18,7 @@ import {
   describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
 } from '../groundCombatSession';
 import { SHOT_DURATION_MS } from '../isoFirePlayback';
-import { resolvedLootPreview, appendResolvedSalvage } from '../../../src/groundResolvedSalvage.mjs';
+import { resolvedLootPreview, appendResolvedSalvage, truceTermsPreview, appendTruceTerms } from '../../../src/groundResolvedSalvage.mjs';
 import { GroundWideTrial } from './GroundWideTrial';
 import { K47_WIDE_TRIAL_ACTIVE_KEY } from '../../../src/groundWideTrialSave.mjs';
 import { recallToBridge } from '../../../src/recallToBridge.mjs';
@@ -944,6 +945,29 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     take:(officerId,hostileId,item)=>takeResolvedItems(officerId,hostileId,[item]),
     takeAll:takeResolvedItems,
   }:null;
+  // Terms of a ceasefire: its negotiator may demand one device from a
+  // surviving contact, once. Nothing is searched; nothing depends on position.
+  const truceTerms: GroundTruceTermsView|null = (()=>{
+    if(combatRecord?.resolved!=='truce'||!replayedCombat)return null;
+    const negotiator=replayedCombat.log.find(event=>event.type==='truce')?.officer;
+    if(!negotiator)return null;
+    for(const hostile of replayedCombat.hostiles){
+      let preview:{ok:boolean;items:readonly GroundLootItem[]};
+      try{preview=truceTermsPreview(world,combatRecord,negotiator,hostile.id);}catch{continue;}
+      if(!preview.ok||!preview.items.length)continue;
+      return {negotiator,hostile:{id:hostile.id,label:hostile.label},items:preview.items,
+        demand:(instanceId:string)=>{
+          const record=combatRef.current;
+          if(paused||stateRef.current.area!=='surface'||stateRef.current.pending||record?.resolved!=='truce')return false;
+          try{
+            const next=appendTruceTerms(world,record,negotiator,hostile.id,instanceId) as CombatRecord;
+            if(!saveGroundCombat(next,localStorageOrNull()))return false;
+            combatRef.current=next;setCombatRecord(next);return true;
+          }catch{return false;}
+        }};
+    }
+    return null;
+  })();
   const surfaceHostiles = (combat ? combat.hostiles
     : (liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? []) as SurfaceHostile[];
   return (
@@ -986,6 +1010,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
                 onRecoverArchive={id=>useGroundStation(id,'sensor-vault')}
+                truceTerms={truceTerms}
                 archiveCredentials={fieldGear.includes('access-datapad')}
                 onReturnTransport={requestGroundReturn}
                 allowWholeMove={!combat && groundSnapshot.commands.length === 0}

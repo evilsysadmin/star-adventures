@@ -44,3 +44,33 @@ test('truce survivors cannot be looted and false outcomes do not authorize salva
   assert.throws(()=>replayResolvedSalvage(world,{...record,resolved:null}),/requires a resolved/);
   assert.throws(()=>replayResolvedSalvage(world,{...record,salvage:null}),/Invalid salvage journal/);
 });
+
+test('a ceasefire lets its negotiator demand one Veil device, which reaches the ship',async()=>{
+  const {truceTermsPreview,appendTruceTerms}=await import('../src/groundResolvedSalvage.mjs');
+  const {bankGroundSalvage,startShipSalvage,replayShipSalvage}=await import('../src/shipSalvage.mjs');
+  const truce={version:1,start:[{id:'venn',x:9,y:4},{id:'dorn',x:10,y:3},{id:'mira',x:7,y:4}],
+    journal:[{type:'parley',officer:'dorn'}],resolved:'truce'};
+  assert.deepEqual(truceTermsPreview(world,truce,'dorn','veil').items.map(x=>x.instanceId),[comms,pad,jammer]);
+  // Only the negotiator sets terms; Aegis gives up nothing; survivors are never searched.
+  assert.equal(truceTermsPreview(world,truce,'venn','veil').reason,'not-negotiator');
+  assert.equal(truceTermsPreview(world,truce,'dorn','aegis').reason,'no-terms');
+  assert.equal(resolvedLootPreview(world,truce,snapshot,'dorn','veil').reason,'not-fallen');
+  assert.throws(()=>appendTruceTerms(world,truce,'venn','veil',pad),/not-negotiator/);
+  assert.throws(()=>appendTruceTerms(world,truce,'dorn','veil','made-up'),/unavailable/);
+  const agreed=appendTruceTerms(world,truce,'dorn','veil',pad);
+  assert.equal(truce.salvage,undefined);
+  assert.deepEqual(agreed.salvage,[{officer:'dorn',hostile:'veil',item:pad,terms:true}]);
+  // One device, once: the demand survives F5 and closes the terms.
+  const restored=JSON.parse(JSON.stringify(agreed));
+  assert.deepEqual(resolvedRecoveredEquipment(world,restored,'dorn').map(x=>x.instanceId),[pad]);
+  assert.equal(truceTermsPreview(world,restored,'dorn','veil').reason,'terms-settled');
+  assert.throws(()=>appendTruceTerms(world,restored,'dorn','veil',jammer),/terms-settled/);
+  assert.throws(()=>replayResolvedSalvage(world,{...agreed,salvage:[...agreed.salvage,{...agreed.salvage[0],item:jammer}]}),/terms-settled/);
+  // A demand cannot be forged into a victory, or a body search into a demand.
+  assert.throws(()=>replayResolvedSalvage(world,{...record,salvage:[{officer:'dorn',hostile:'veil',item:pad,terms:true}]}),/no-truce/);
+  assert.throws(()=>replayResolvedSalvage(world,{...agreed,salvage:[{...agreed.salvage[0],terms:'yes'}]}),/Invalid salvage entry/);
+  // Delivered unidentified to the hold, credited to the negotiator.
+  const cargo=bankGroundSalvage(world,startShipSalvage(),restored);
+  assert.deepEqual(cargo.added.map(x=>[x.instanceId,x.recoveredBy,x.identified]),[[pad,'dorn',false]]);
+  assert.deepEqual(replayShipSalvage(world,cargo.save).map(x=>x.instanceId),[pad]);
+});

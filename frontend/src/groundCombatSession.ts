@@ -25,7 +25,8 @@ export type CombatRecord = {
   resolved: null | 'victory' | 'truce';
   /** Field devices carried when contact was made; absent without any. */
   gear?: string[];
-  salvage?: Array<{officer:string;hostile:string;item:string;snapshot:GroundSnapshot}>;
+  salvage?: Array<{officer:string;hostile:string;item:string;snapshot:GroundSnapshot}|
+    {officer:string;hostile:string;item:string;terms:true}>;
 };
 export type CombatOfficer = {id: string; x: number; y: number; hp: number; ap: number};
 export type CombatHostile = {id: string; label: string; x: number; y: number; heading: string; hp: number};
