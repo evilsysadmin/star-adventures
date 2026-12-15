@@ -25,8 +25,10 @@ export function ShipCargoPanel({lab,onAnalyse}:{
         <EquipmentGlyph item={item}/>
         <div className="ship-cargo-copy"><strong>{equipmentName(item)}</strong>
           <small>Recuperado por {officerName(item.recoveredBy)}</small>
-          {item.analysis&&<><p>{item.analysis.report}</p>{FIELD_GEAR_EFFECTS[item.id]&&
-            <p className="ship-cargo-effect" data-testid={'ship-cargo-effect-'+item.id}><strong>En superficie:</strong> {FIELD_GEAR_EFFECTS[item.id]}</p>}<small>Análisis de {officerName(item.analysis.officer)}</small></>}
+          {item.analysis&&<p>{item.analysis.report}</p>}
+          {item.identified&&FIELD_GEAR_EFFECTS[item.id]&&
+            <p className="ship-cargo-effect" data-testid={'ship-cargo-effect-'+item.id}><strong>En superficie:</strong> {FIELD_GEAR_EFFECTS[item.id]}</p>}
+          {item.analysis&&<small>Análisis de {officerName(item.analysis.officer)}</small>}
           {!item.identified&&discipline&&<small>Requiere {DISCIPLINES[discipline]??discipline} {required}/5</small>}
         </div>
         {!item.identified&&discipline&&(analyst

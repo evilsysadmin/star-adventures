@@ -214,12 +214,12 @@ export function App() {
   const onGroundMedical = useCallback((pose: ViewState, officerId: string): string => {
     try {
       const outcome = performMedicalEvacuation(
-        MANDATE_DEFINITION, mandate, world, pose, session.crew, awayTeam, officerId
+        MANDATE_DEFINITION, mandate, world, pose, session.crew, awayTeam, officerId, fieldGear
       );
       setMandate(outcome.state);
       const name = OFFICERS.find(officer => officer.id === officerId)?.name ?? officerId;
       const message = outcome.report.result === 'evacuated'
-        ? `Evacuación completada por ${name}. Los civiles están a salvo y constan en el diario.`
+        ? `Evacuación completada por ${name}${outcome.report.medkit ? ' con el botiquín de campaña' : ''}. Los civiles están a salvo y constan en el diario.`
         : `Asistencia insuficiente: ${name}, medicina ${outcome.report.skill}/5. Prueba con otro especialista.`;
       setMedicalNotice(message);
       return message;
@@ -230,7 +230,7 @@ export function App() {
       setMedicalNotice(message);
       return message;
     }
-  }, [mandate, session.crew, awayTeam]);
+  }, [mandate, session.crew, awayTeam, fieldGear]);
 
   // A selected deployed officer can contact the real optional perimeter
   // encounter without moving the independent legacy camera/group anchor.
@@ -292,7 +292,7 @@ export function App() {
     if (event.type === 'station' && event.action === 'assist-evacuees') {
       try {
         const outcome = performMedicalEvacuation(
-          MANDATE_DEFINITION, mandate, world, position, session.crew, awayTeam
+          MANDATE_DEFINITION, mandate, world, position, session.crew, awayTeam, null, fieldGear
         );
         setMandate(outcome.state);
         const name = OFFICERS.find(officer => officer.id === outcome.report.officerId)?.name;
@@ -305,7 +305,7 @@ export function App() {
           : 'La intervención no puede completarse en este momento.');
       }
     }
-  }, [session.crew, awayTeam, mandate, fieldResolution, fieldHistory, savePerimeter, game.immersive, game.setJournalOpen,onGroundArchive]);
+  }, [session.crew, awayTeam, mandate, fieldResolution, fieldHistory, savePerimeter, game.immersive, game.setJournalOpen,onGroundArchive,fieldGear]);
   // Starting over also erases the outer array, so ask once when there is
   // something decided there to lose.
   const askRestart = () => {
@@ -450,7 +450,7 @@ export function App() {
           : 'Usa el transporte del puente para desembarcar en el array exterior. El rescate consta en el archivo de órdenes.',
     },
   }[missionPhase];
-  const medic = bestAwayMedic(session.crew, awayTeam);
+  const medic = bestAwayMedic(session.crew, awayTeam, fieldGear);
   const medicName = OFFICERS.find(officer => officer.id === medic.officerId)!.name;
   const medicalReady = medic.skill >= MEDICAL_THRESHOLD;
   const missionProgress = { briefing: 0, field: 1, extract: 2, debrief: 3, abandoned: -1 }[missionPhase];
@@ -517,7 +517,7 @@ export function App() {
             </div>
             {surfaceObjectives&&missionBriefExpanded&&<section className="mission-objective-details" data-testid="surface-objectives-detail" aria-label="Objetivos del desembarco">
               {mandate.orders.evacuate==='active'&&<p data-testid="surface-medical-readiness" className="mission-objective-requirement">
-                {medicalReady?'Capacidad médica preparada':'Capacidad médica insuficiente'} · {medicName} ({medic.skill}/{MEDICAL_THRESHOLD})
+                {medicalReady?'Capacidad médica preparada':'Capacidad médica insuficiente'} · {medicName} ({medic.skill}/{MEDICAL_THRESHOLD}){medic.medkit?' con botiquín':''}
               </p>}
               <h3>Objetivos secundarios</h3>
               <div data-testid="surface-objective-survey"><span>Investigar la sonda científica</span><small>{objectiveStatus(surveyStatus)}</small></div>
@@ -668,7 +668,7 @@ export function App() {
             </div>
             {missionPhase === 'briefing' && <div className={`away-readiness ${medicalReady ? 'is-ready' : 'needs-medic'}`} data-testid="away-medical-readiness" role="status">
               <strong>{medicalReady ? 'Equipo preparado para el rescate' : 'El equipo necesita más capacidad médica'}</strong>
-              <span>{medicName} · Medicina {medic.skill}/5 {medicalReady ? '· suficiente para atender a los civiles' : `· se necesita ${MEDICAL_THRESHOLD}/5 para atender a los civiles`}</span>
+              <span>{medicName} · Medicina {medic.skill}/5{medic.medkit ? ' con el botiquín de campaña' : ''} {medicalReady ? '· suficiente para atender a los civiles' : `· se necesita ${MEDICAL_THRESHOLD}/5 para atender a los civiles`}</span>
               {!medicalReady && <span>Puedes cambiar un oficial por alguien con Medicina antes de partir, o desplegar este equipo y regresar después.</span>}
             </div>}
             {missionPhase === 'briefing' && !exploration.pending && <div className="away-next-step">

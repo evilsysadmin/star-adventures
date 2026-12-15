@@ -69,3 +69,16 @@ test('only identified devices with a use on the surface travel with the team',()
   research=identifyShipEquipment(world,cargo,research,'venn',comms);
   assert.deepEqual(gear(research),['access-datapad','encrypted-comms','sensor-jammer']);
 });
+
+test('the Aegis field medkit is recognisable gear and travels without analysis',()=>{
+  const fought={version:1,start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],resolved:'victory',journal:[
+    {type:'fire',officer:'dorn',hostile:'veil'},
+    {type:'fire',officer:'venn',hostile:'aegis'},{type:'fire',officer:'venn',hostile:'aegis'},
+  ]};
+  // After the fight Venn stands beside the Aegis body (11,3).
+  const beside={...snapshot,origin:{x:11,y:4,heading:'N'}};
+  const searched=['field-medkit','energy-cell'].reduce((done,id)=>
+    appendResolvedSalvage(world,done,beside,'venn','aegis','k47:aegis:'+id),fought);
+  const hold=bankGroundSalvage(world,startShipSalvage(),searched).save;
+  assert.deepEqual(shipFieldGear(replayShipResearch(world,hold,startShipResearch())),['field-medkit']);
+});
