@@ -6,6 +6,7 @@ import { OFFICERS } from './crew.mjs';
 import { GROUND_FIELD_GEAR } from './groundCombat.mjs';
 import { replayShipSalvage } from './shipSalvage.mjs';
 import { ARCHIVE_CREDENTIALS } from './sensorCoreRecovery.mjs';
+import { FIELD_MEDKIT } from './medicalEvacuation.mjs';
 
 const rule=(discipline,required,label,report)=>Object.freeze({discipline,required,label,report});
 const ANALYSIS=Object.freeze({
@@ -49,7 +50,7 @@ export function replayShipResearch(world,cargoSave,research){
   return Object.freeze([...items.values()]);
 }
 /** Identified devices with a use on the surface; they travel with any team. */
-const surfaceUse=id=>Object.hasOwn(GROUND_FIELD_GEAR,id)||id===ARCHIVE_CREDENTIALS;
+const surfaceUse=id=>Object.hasOwn(GROUND_FIELD_GEAR,id)||id===ARCHIVE_CREDENTIALS||id===FIELD_MEDKIT;
 export function shipFieldGear(items){
   return Object.freeze([...new Set(items.filter(item=>item.identified&&
     surfaceUse(item.id)).map(item=>item.id))].sort());

@@ -3,6 +3,7 @@ import {expect,type Page} from '@playwright/test';
 import {bankGroundSalvage,serializeShipSalvage,startShipSalvage} from '../../../src/shipSalvage.mjs';
 import {identifyShipEquipment,serializeShipResearch,startShipResearch} from '../../../src/shipResearch.mjs';
 import {composeGroundExpansion} from '../../../src/groundWideLayout.mjs';
+import {appendResolvedSalvage} from '../../../src/groundResolvedSalvage.mjs';
 import {startAwayTeam} from '../../../src/awayTeam.mjs';
 import {startGroundSquadPositions} from '../../../src/groundSquadPositions.mjs';
 import {startGroundRealtimeWorld} from '../../../src/groundRealtimeWorld.mjs';
@@ -67,6 +68,21 @@ export const identifiedGearStorageState = (ids:readonly string[]=['encrypted-com
   return {cookies:[],origins:[{origin:'http://127.0.0.1:4173',localStorage:[
     {name:'shadowops.star-adventures.ship-salvage.v1',value:serializeShipSalvage(world,cargo)},
     {name:'shadowops.star-adventures.ship-research.v1',value:serializeShipResearch(world,cargo,research)}]}]};
+};
+
+// Aegis neutralised on an earlier landing; Venn searched the body and the
+// field medkit reached the hold. Aegis gear needs no analysis.
+export const aegisMedkitStorageState = () => {
+  const world=JSON.parse(readFileSync('../content/scenes/meridian.json','utf8'));
+  const fought={version:1,resolved:'victory',
+    start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],
+    journal:[{type:'fire',officer:'dorn',hostile:'veil'},
+      {type:'fire',officer:'venn',hostile:'aegis'},{type:'fire',officer:'venn',hostile:'aegis'}]};
+  const beside={version:1,origin:{x:11,y:4,heading:'N'},squad:['venn','dorn','mira'],commands:[]};
+  const searched=appendResolvedSalvage(world,fought,beside,'venn','aegis','k47:aegis:field-medkit');
+  const cargo=bankGroundSalvage(world,startShipSalvage(),searched).save;
+  return {cookies:[],origins:[{origin:'http://127.0.0.1:4173',localStorage:[
+    {name:'shadowops.star-adventures.ship-salvage.v1',value:serializeShipSalvage(world,cargo)}]}]};
 };
 
 export const groundCell=(page:Page,x:number,y:number)=>

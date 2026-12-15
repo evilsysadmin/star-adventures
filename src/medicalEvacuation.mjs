@@ -10,8 +10,24 @@ export const EVACUATION_ORDER = 'evacuate';
 export const EVACUATION_INCIDENT = 'field-medical-evacuation';
 export const MEDICAL_THRESHOLD = 3;
 const fail = message => { throw new MandateError(message); };
+// Recovered Aegis field medkit: one more point of medicine for the civilian
+// response only. It makes a trained officer enough, not anyone a doctor.
+export const FIELD_MEDKIT = 'field-medkit';
+const KIT_BONUS = 1;
+const validGear = gear => {
+  if (!Array.isArray(gear) || gear.some(id => typeof id !== 'string')) fail('Invalid field gear');
+  return gear.includes(FIELD_MEDKIT) ? KIT_BONUS : 0;
+};
+const medicine = (crew, officerId, kit) => {
+  const officer = OFFICERS.find(candidate => candidate.id === officerId);
+  const level = crew.progression[officerId].level;
+  const base = Math.min(5, officer.skills.medicine + Math.floor((level - 1) / 2));
+  const skill = Math.min(5, base + kit);
+  return { officerId, skill, ...(base < MEDICAL_THRESHOLD && skill >= MEDICAL_THRESHOLD ? { medkit: true } : {}) };
+};
 
-function medicalEncounter(world, exploration, crew, away, operatorId = null) {
+function medicalEncounter(world, exploration, crew, away, operatorId = null, gear = []) {
+  const kit = validGear(gear);
   validateWorld(world);
   validateExploration(world, exploration);
   validateCrew(crew);
@@ -23,24 +39,22 @@ function medicalEncounter(world, exploration, crew, away, operatorId = null) {
     item.type === 'station' && item.action === EVACUATION_STATION_ACTION &&
     item.x === ahead.x && item.y === ahead.y);
   if (!station) fail('Medical response requires a faced, authored evacuation station');
-  if (operatorId === null) return bestAwayMedic(crew, away);
+  if (operatorId === null) return bestAwayMedic(crew, away, gear);
   if (typeof operatorId !== 'string' || !away.squad.includes(operatorId))
     fail('Medical operator must be a deployed officer');
-  const officer = OFFICERS.find(candidate => candidate.id === operatorId);
-  const level = crew.progression[operatorId].level;
-  return { officerId: operatorId,
-    skill: Math.min(5, officer.skills.medicine + Math.floor((level - 1) / 2)) };
+  return medicine(crew, operatorId, kit);
 }
 
-/** The same expert and effective skill used by the actual rescue. */
-export function bestAwayMedic(crew, away) {
+/**
+ * The same expert and effective skill used by the actual rescue.
+ * @param {readonly string[]} [gear] Identified devices carried by the team.
+ */
+export function bestAwayMedic(crew, away, gear = []) {
   validateCrew(crew);
   validateAwayTeam(away);
-  const candidates = away.squad.map(officerId => {
-    const officer = OFFICERS.find(candidate => candidate.id === officerId);
-    const level = crew.progression[officerId].level;
-    return { officerId, skill: Math.min(5, officer.skills.medicine + Math.floor((level - 1) / 2)) };
-  }).sort((a, b) => b.skill - a.skill);
+  const kit = validGear(gear);
+  const candidates = away.squad.map(officerId => medicine(crew, officerId, kit))
+    .sort((a, b) => b.skill - a.skill);
   return candidates[0];
 }
 
@@ -48,9 +62,12 @@ export function bestAwayMedic(crew, away) {
  * An insufficient medical squad cannot report rescued civilians or close the order.
  * Every accepted rescue generates replayable public evidence, not inferred UI state.
  */
-/** @param {string | null} [operatorId] Acting officer; null preserves classic best-medic selection. */
-export function performMedicalEvacuation(definition, mandate, world, exploration, crew, away, operatorId = null) {
-  const medic = medicalEncounter(world, exploration, crew, away, operatorId);
+/**
+ * @param {string | null} [operatorId] Acting officer; null preserves classic best-medic selection.
+ * @param {readonly string[]} [gear] Identified devices carried by the team.
+ */
+export function performMedicalEvacuation(definition, mandate, world, exploration, crew, away, operatorId = null, gear = []) {
+  const medic = medicalEncounter(world, exploration, crew, away, operatorId, gear);
   const canonical = replayMandateActions(definition, mandate?.actions);
   if (JSON.stringify(canonical) !== JSON.stringify(mandate))
     fail('Untrusted evacuation history');

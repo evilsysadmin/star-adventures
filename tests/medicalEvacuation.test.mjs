@@ -9,7 +9,7 @@ import {
   serializeMandateCheckpoint, deserializeMandateCheckpoint,
 } from '../src/dualMandate.mjs';
 import {
-  performMedicalEvacuation, bestAwayMedic, MEDICAL_THRESHOLD, EVACUATION_STATION_ACTION, EVACUATION_INCIDENT,
+  performMedicalEvacuation, bestAwayMedic, MEDICAL_THRESHOLD, EVACUATION_STATION_ACTION, EVACUATION_INCIDENT, FIELD_MEDKIT,
 } from '../src/medicalEvacuation.mjs';
 
 const definition = JSON.parse(readFileSync(new URL('../content/mandates/outpost-orders.json', import.meta.url)));
@@ -69,6 +69,34 @@ test('underqualified squad cannot turn a rescue request into reported success', 
   assert.equal(result.state, state, 'failed competence check must not mutate existing events');
   assert.deepEqual(result.state.incidents, []);
   assert.equal(publicMandateReport(definition, state).orders.find(x => x.id === 'evacuate').status, 'active');
+});
+
+test('the recovered field medkit makes a trained officer enough, not anyone a medic', () => {
+  const bridge = { version: 1, area: 'bridge', x: 3, y: 5, heading: 'N', pending: null };
+  let away = startAwayTeam();
+  away = selectAwayOfficer(away, 2, 'rhee', bridge); // Venn, Dorn, Rhee: no Mira.
+  const kit = [FIELD_MEDKIT];
+  const crew = startCrew();
+  assert.deepEqual(bestAwayMedic(crew, away), { officerId: 'venn', skill: 2 });
+  assert.deepEqual(bestAwayMedic(crew, away, kit), { officerId: 'venn', skill: 3, medkit: true });
+  // Other devices do nothing here.
+  assert.deepEqual(bestAwayMedic(crew, away, ['access-datapad', 'sensor-jammer']), { officerId: 'venn', skill: 2 });
+  const without = performMedicalEvacuation(definition, startMandate(definition), world, front, crew, away, 'venn');
+  assert.equal(without.report.result, 'insufficient-medical');
+  const rescued = performMedicalEvacuation(definition, startMandate(definition), world, front, crew, away, 'venn', kit);
+  assert.deepEqual(rescued.report, { result: 'evacuated', officerId: 'venn', skill: 3, medkit: true });
+  assert.equal(rescued.state.orders.evacuate, 'completed');
+  assert.deepEqual(rescued.state.incidents[0].witnesses, ['venn']);
+  // One point is not a doctor: Dorn (1) is still refused with the kit.
+  const dorn = performMedicalEvacuation(definition, startMandate(definition), world, front, crew, away, 'dorn', kit);
+  assert.deepEqual(dorn.report, { result: 'insufficient-medical', officerId: 'dorn', skill: 2 });
+  // A real medic does not need it, and the report does not claim it.
+  const mira = performMedicalEvacuation(definition, startMandate(definition), world, front, crew, startAwayTeam(), 'mira', kit);
+  assert.deepEqual(mira.report, { result: 'evacuated', officerId: 'mira', skill: 5 });
+  // Still no remote rescue, no second award and no malformed gear.
+  assert.throws(() => performMedicalEvacuation(definition, startMandate(definition), world, onBridge, crew, away, 'venn', kit));
+  assert.throws(() => performMedicalEvacuation(definition, rescued.state, world, front, crew, away, 'venn', kit));
+  assert.throws(() => bestAwayMedic(crew, away, FIELD_MEDKIT), /gear/);
 });
 
 test('bridge, incorrect orientation, missing relief station and pending transition fail closed', () => {

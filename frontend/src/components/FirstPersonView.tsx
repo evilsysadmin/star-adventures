@@ -1011,7 +1011,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
                 onRecoverArchive={id=>useGroundStation(id,'sensor-vault')}
                 truceTerms={truceTerms}
-                archiveCredentials={fieldGear.includes('access-datapad')}
+                fieldGear={fieldGear}
                 onReturnTransport={requestGroundReturn}
                 allowWholeMove={!combat && groundSnapshot.commands.length === 0}
                 disabled={paused || !!exploration.pending} />
