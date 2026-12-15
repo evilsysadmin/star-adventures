@@ -8,13 +8,18 @@ export const MAX_PATROL_BEAT = 100000;
 function checkBeat(beat) {
   if (!Number.isSafeInteger(beat) || beat < 0 || beat > MAX_PATROL_BEAT) fail('Invalid patrol beat');
 }
-/** Where each authored contact stands, and faces, at this beat. */
+/**
+ * Where each authored contact stands, and faces, at this beat. A posed
+ * contact is a snapshot: it carries no route, so the posed world is itself
+ * a valid world of standing contacts.
+ */
 export function groundPatrolPose(hostiles, beat) {
   checkBeat(beat);
   return hostiles.map(hostile => {
     if (!hostile.patrol) return hostile;
-    const { x, y, heading } = hostile.patrol[beat % hostile.patrol.length];
-    return { ...hostile, x, y, heading };
+    const { patrol, ...standing } = hostile;
+    const { x, y, heading } = patrol[beat % patrol.length];
+    return { ...standing, x, y, heading };
   });
 }
 /** The world as it stands at this beat: same terrain, posed contacts. */

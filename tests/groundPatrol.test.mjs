@@ -21,6 +21,12 @@ test('K-47 contacts walk deterministic patrol cycles from their authored poses',
   assert.deepEqual(groundPatrolNext(world.scenes.surface.hostiles[0],6),{x:11,y:3,heading:'W'});
   for(const beat of [-1,1.5,'2',Number.MAX_SAFE_INTEGER])
     assert.throws(()=>groundPatrolWorld(world,beat),/Invalid patrol beat/);
+  // Every posed world is a valid world of standing contacts.
+  for(let beat=0;beat<7;beat++){
+    const posed=groundPatrolWorld(world,beat);
+    assert.doesNotThrow(()=>validateWorld(posed),'beat '+beat);
+    assert.ok(posed.scenes.surface.hostiles.every(hostile=>!('patrol' in hostile)));
+  }
   // The authored world itself is never changed.
   assert.equal(world.scenes.surface.hostiles[0].heading,'W');
 });
