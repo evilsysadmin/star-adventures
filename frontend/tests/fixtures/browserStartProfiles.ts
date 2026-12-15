@@ -1,5 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {expect,type Page} from '@playwright/test';
+import {bankGroundSalvage,serializeShipSalvage,startShipSalvage} from '../../../src/shipSalvage.mjs';
+import {identifyShipEquipment,serializeShipResearch,startShipResearch} from '../../../src/shipResearch.mjs';
 import {composeGroundExpansion} from '../../../src/groundWideLayout.mjs';
 import {startAwayTeam} from '../../../src/awayTeam.mjs';
 import {startGroundSquadPositions} from '../../../src/groundSquadPositions.mjs';
@@ -48,6 +50,46 @@ export const completedArrayStorageState = (route:'life-support'|'research') => {
       journal:[{code:'relay.'+route,officerId:'venn'},{code:'lab.'+evidence,officerId:'venn'}]})});
   return state;
 };
+
+// Two devices brought back from a first landing and identified aboard.
+export const identifiedGearStorageState = () => {
+  const world=JSON.parse(readFileSync('../content/scenes/meridian.json','utf8'));
+  const item=(id:string)=>'k47:veil:'+id,devices=['encrypted-comms','sensor-jammer'].map(item);
+  const cargo=bankGroundSalvage(world,startShipSalvage(),{version:1,resolved:'victory',
+    start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],
+    journal:[{type:'fire',officer:'dorn',hostile:'veil'},
+      ...devices.map(device=>({type:'loot',officer:'dorn',hostile:'veil',item:device})),
+      {type:'fire',officer:'venn',hostile:'aegis'},{type:'fire',officer:'venn',hostile:'aegis'}]}).save;
+  const research=identifyShipEquipment(world,cargo,
+    identifyShipEquipment(world,cargo,startShipResearch(),'venn',devices[0]),'rhee',devices[1]);
+  return {cookies:[],origins:[{origin:'http://127.0.0.1:4173',localStorage:[
+    {name:'shadowops.star-adventures.ship-salvage.v1',value:serializeShipSalvage(world,cargo)},
+    {name:'shadowops.star-adventures.ship-research.v1',value:serializeShipResearch(world,cargo,research)}]}]};
+};
+
+export const groundCell=(page:Page,x:number,y:number)=>
+  page.getByTestId('ground-squad-board').locator('polygon[data-cell-id="'+x+','+y+'"]');
+
+// Plan and confirm one walk on the landing map, as a player does.
+export async function orderGroundOfficer(page:Page,officer:string,x:number,y:number){
+  await page.getByTestId('ground-select-'+officer).click();
+  await expect(page.getByTestId('ground-select-'+officer)).toHaveAttribute('aria-pressed','true');
+  // The phone camera re-centres on the new selection: let it settle first.
+  const board=page.getByTestId('ground-squad-board');
+  let pan=await board.getAttribute('data-camera-pan');
+  await expect.poll(async()=>{
+    await page.waitForTimeout(250);
+    const now=await board.getAttribute('data-camera-pan');
+    const settled=now===pan;pan=now;return settled;
+  },{timeout:10_000}).toBe(true);
+  const unit=page.getByTestId('ground-unit-'+officer);
+  await groundCell(page,x,y).click({force:true});
+  await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
+  await groundCell(page,x,y).click({force:true});
+  await expect(unit).toHaveAttribute('data-grid-x',String(x),{timeout:20_000});
+  await expect(unit).toHaveAttribute('data-grid-y',String(y));
+  await expect(unit).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
+}
 
 export async function landOuterArray(page:Page){
   await page.goto('/');

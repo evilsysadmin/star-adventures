@@ -14,6 +14,7 @@ import { readOuterArray, clearOuterArray, outerArrayFact } from './outerArraySes
 import { GameShell, useGamePresentation } from './components/GameShell';
 import world from '../../content/scenes/meridian.json';
 import { startExploration } from '../../src/spatial.mjs';
+import { shipFieldGear } from '../../src/shipResearch.mjs';
 import { captainOrders, issueCaptainOrder } from '../../src/captainOrders.mjs';
 import { availableConsoleOrders, issueConsoleOrder } from '../../src/consoleOrders.mjs';
 import { startAwayTeam, selectAwayOfficer, investigateProbe, PROBE_FINDING } from '../../src/awayTeam.mjs';
@@ -113,6 +114,8 @@ export function App() {
     }
     setConfirmRestart(false);
   }, [exploration.area]);
+  // Identified devices go down with whichever team lands next.
+  const fieldGear = useMemo(() => shipFieldGear(shipLab.entries.map(entry => entry.item)) as readonly string[], [shipLab]);
   const unidentifiedCargo = shipLab.status === 'ready' ? shipLab.entries.filter(entry => entry.analyst).length : 0;
   const state = session.episodeState;
   // A fresh/recovered crew campaign cannot adopt an orphaned field result.
@@ -596,7 +599,7 @@ export function App() {
               </Suspense>
             </section>
           ) : (
-            <FirstPersonView key={explorationKey} alert={showDamage} terminal={terminal} initialState={exploration}
+            <FirstPersonView key={explorationKey} fieldGear={fieldGear} alert={showDamage} terminal={terminal} initialState={exploration}
               paused={game.paused} captainMode={game.immersive} prototypeViews={!game.immersive || game.preferences.prototypes}
               outerArray={rescued ? { complete: outerArray.complete } : null} bridgeCrew={bridgeCrew}
               transportRequestRef={transportRequest}

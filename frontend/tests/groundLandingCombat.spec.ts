@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {enablePrototypeViews} from './fixtures/browserStartProfiles';
+import {enablePrototypeViews,groundCell as cell,orderGroundOfficer as order} from './fixtures/browserStartProfiles';
 
 // In-place combat on the K-47 landing map: walking into contact pauses
 // exploration where the officers really stand; fire, the enemy turn, F5 and
@@ -13,27 +13,6 @@ async function land(page:Page,width:number,height:number){
   await page.getByTestId('captain-transport').click({timeout:25_000});
   await page.getByTestId('transport-confirm').click();
   await expect(page.getByTestId('ground-squad-board').locator('polygon[data-cell-id]')).toHaveCount(216);
-}
-const cell=(page:Page,x:number,y:number)=>
-  page.getByTestId('ground-squad-board').locator('polygon[data-cell-id="'+x+','+y+'"]');
-async function order(page:Page,officer:string,x:number,y:number){
-  await page.getByTestId('ground-select-'+officer).click();
-  await expect(page.getByTestId('ground-select-'+officer)).toHaveAttribute('aria-pressed','true');
-  // The phone camera re-centres on the new selection: let it settle first.
-  const board=page.getByTestId('ground-squad-board');
-  let pan=await board.getAttribute('data-camera-pan');
-  await expect.poll(async()=>{
-    await page.waitForTimeout(250);
-    const now=await board.getAttribute('data-camera-pan');
-    const settled=now===pan;pan=now;return settled;
-  },{timeout:10_000}).toBe(true);
-  const unit=page.getByTestId('ground-unit-'+officer);
-  await cell(page,x,y).click({force:true});
-  await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
-  await cell(page,x,y).click({force:true});
-  await expect(unit).toHaveAttribute('data-grid-x',String(x),{timeout:20_000});
-  await expect(unit).toHaveAttribute('data-grid-y',String(y));
-  await expect(unit).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
 }
 
 for(const [width,height] of [[1280,850],[390,844]] as const)
