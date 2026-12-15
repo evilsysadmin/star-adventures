@@ -10,6 +10,7 @@ import { DualMandatePanel } from './components/DualMandatePanel';
 import { BridgeCombatReport } from './components/BridgeCombatReport';
 import { ShipCargoPanel } from './components/ShipCargoPanel';
 import { readShipLab, analyseShipCargo } from './shipResearchSession';
+import { readSpentItems, spendEmergencyCellAboard } from './shipConsumablesSession';
 import { readOuterArray, clearOuterArray, outerArrayFact } from './outerArraySession';
 import { GameShell, useGamePresentation } from './components/GameShell';
 import world from '../../content/scenes/meridian.json';
@@ -104,18 +105,28 @@ export function App() {
   // Cargo is banked in storage just before the return to the bridge is
   // published, so entering the bridge is the moment to read it again.
   const [shipLab, setShipLab] = useState(() => readShipLab(world, localStorageOrNull()));
+  // Single-use devices already spent (null: unreadable, so none can be used).
+  const [spentItems, setSpentItems] = useState(() => readSpentItems(world, localStorageOrNull()));
   // Mission 002 stores its own decisions before the team is beamed up.
   const [outerArray, setOuterArray] = useState(() => readOuterArray(localStorageOrNull()));
   const [confirmRestart, setConfirmRestart] = useState(false);
   useEffect(() => {
     if (exploration.area === 'bridge') {
       setShipLab(readShipLab(world, localStorageOrNull()));
+      setSpentItems(readSpentItems(world, localStorageOrNull()));
       setOuterArray(readOuterArray(localStorageOrNull()));
     }
     setConfirmRestart(false);
   }, [exploration.area]);
   // Identified devices go down with whichever team lands next.
-  const fieldGear = useMemo(() => shipFieldGear(shipLab.entries.map(entry => entry.item)) as readonly string[], [shipLab]);
+  const fieldGear = useMemo(() => shipFieldGear(shipLab.entries.map(entry => entry.item)
+    .filter(item => spentItems ? !spentItems.includes(item.instanceId) : item.id !== 'energy-cell')) as readonly string[],
+  [shipLab, spentItems]);
+  const spendEmergencyCell = useCallback(() => {
+    const spent = spendEmergencyCellAboard(world, localStorageOrNull());
+    if (spent) setSpentItems(readSpentItems(world, localStorageOrNull()));
+    return spent;
+  }, []);
   const unidentifiedCargo = shipLab.status === 'ready' ? shipLab.entries.filter(entry => entry.analyst).length : 0;
   const state = session.episodeState;
   // A fresh/recovered crew campaign cannot adopt an orphaned field result.
@@ -599,7 +610,8 @@ export function App() {
               </Suspense>
             </section>
           ) : (
-            <FirstPersonView key={explorationKey} fieldGear={fieldGear} alert={showDamage} terminal={terminal} initialState={exploration}
+            <FirstPersonView key={explorationKey} fieldGear={fieldGear}
+              onSpendEmergencyCell={fieldGear.includes('energy-cell') ? spendEmergencyCell : undefined} alert={showDamage} terminal={terminal} initialState={exploration}
               paused={game.paused} captainMode={game.immersive} prototypeViews={!game.immersive || game.preferences.prototypes}
               outerArray={rescued ? { complete: outerArray.complete } : null} bridgeCrew={bridgeCrew}
               transportRequestRef={transportRequest}
@@ -685,7 +697,7 @@ export function App() {
             {medicalNotice && <p className="away-finding" data-testid="medical-report" aria-live="polite">{medicalNotice}</p>}
             {coreNotice && <p className="away-finding" data-testid="core-report" aria-live="polite">{coreNotice}</p>}
           </section>
-          {exploration.area === 'bridge' && <ShipCargoPanel lab={shipLab} onAnalyse={(officer, item) => {
+          {exploration.area === 'bridge' && <ShipCargoPanel lab={shipLab} spent={spentItems ?? []} onAnalyse={(officer, item) => {
             const result = analyseShipCargo(world, localStorageOrNull(), officer, item);
             setShipLab(readShipLab(world, localStorageOrNull()));
             return result;

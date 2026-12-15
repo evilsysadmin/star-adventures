@@ -166,7 +166,7 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, fieldGear=[], truceTerms=null, caches=NO_CACHES, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, fieldGear=[], truceTerms=null, caches=NO_CACHES, onEmergencyReturn, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
   hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
@@ -187,6 +187,8 @@ export function GroundSquadSelection({
   truceTerms?: GroundTruceTermsView|null;
   // Hidden caches already detected on this landing.
   caches?: readonly GroundCacheView[];
+  /** Spends the Aegis energy cell and beams the team up; returns the notice. */
+  onEmergencyReturn?: () => string;
   onReturnTransport?: (officerId:string)=>string;
   allowWholeMove: boolean;
   realtime?: boolean;
@@ -629,6 +631,7 @@ export function GroundSquadSelection({
   // A contextual body target is transient intent, not another inventory.
   const [lootTarget,setLootTarget]=useState<string|null>(null);
   const [cacheTarget,setCacheTarget]=useState<string|null>(null);
+  const [confirmEvac,setConfirmEvac]=useState(false);
   const targetedCache=!combat?caches.find(cache=>cache.id===cacheTarget):undefined;
   useEffect(()=>{
     if(cacheTarget&&(!targetedCache||disabled))setCacheTarget(null);
@@ -1259,6 +1262,8 @@ export function GroundSquadSelection({
             setCameraPan(clampPan({x:target.x-cameraWidth/2-cameraX0,
               y:target.y-cameraHeight/2-cameraY0}));
           }}>Centrar objetivo</button>}
+      {onEmergencyReturn&&<button type="button" className="ground-emergency-return" data-testid="ground-emergency-return"
+        aria-expanded={confirmEvac} disabled={disabled||animating} onClick={()=>setConfirmEvac(open=>!open)}>Evacuar</button>}
       {compact&&!followSquad&&<label className="ground-squad-sector-picker">
         <span>Examinar</span>
         <select data-testid="ground-map-sector" aria-label="Examinar sector del mapa"
@@ -1825,6 +1830,16 @@ export function GroundSquadSelection({
         <GroundTruceTerms terms={truceTerms} negotiatorName={officerName(truceTerms.negotiator)} disabled={disabled}
           onClose={()=>setTermsClosed(true)}
           onSettled={message=>{setLastNotice('move');setMoveNotice(message);}}/>}
+      {confirmEvac&&onEmergencyReturn&&<section className="ground-station-context ground-emergency-context" role="dialog"
+        aria-label="Evacuación de emergencia" data-testid="ground-emergency-context"
+        onKeyDown={event=>{if(event.key==='Escape')setConfirmEvac(false);}}>
+        <header><span><small>CÉLULA ENERGÉTICA · UN SOLO USO</small><strong>Evacuación de emergencia</strong></span>
+          <button type="button" aria-label="Cerrar evacuación" onClick={()=>setConfirmEvac(false)}>×</button></header>
+        <p>La célula alimenta el anclaje del transportador: todo el equipo vuelve al puente desde donde está, sin llegar a la plataforma.</p>
+        {combat&&<p data-testid="ground-emergency-combat">Se abandona el combate: el equipo recogido durante el enfrentamiento se queda en tierra.</p>}
+        <button type="button" autoFocus data-testid="ground-emergency-confirm" disabled={disabled}
+          onClick={()=>{setConfirmEvac(false);setLastNotice('move');setMoveNotice(onEmergencyReturn());}}>Usar la célula y evacuar</button>
+      </section>}
       {targetedCache&&!animating&&(()=>{
         const actor=selected.length===1?selected[0]:null;
         if(!actor)return <section className="ground-station-context" role="region" aria-label="Abrir alijo" data-testid="ground-cache-context">

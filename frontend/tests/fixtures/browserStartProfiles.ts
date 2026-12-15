@@ -72,14 +72,15 @@ export const identifiedGearStorageState = (ids:readonly string[]=['encrypted-com
 
 // Aegis neutralised on an earlier landing; Venn searched the body and the
 // field medkit reached the hold. Aegis gear needs no analysis.
-export const aegisMedkitStorageState = () => {
+// One recognisable Aegis device already banked from an earlier landing.
+export const aegisMedkitStorageState = (item='k47:aegis:field-medkit') => {
   const world=JSON.parse(readFileSync('../content/scenes/meridian.json','utf8'));
   const fought={version:1,resolved:'victory',
     start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],
     journal:[{type:'fire',officer:'dorn',hostile:'veil'},
       {type:'fire',officer:'venn',hostile:'aegis'},{type:'fire',officer:'venn',hostile:'aegis'}]};
   const beside={version:1,origin:{x:11,y:4,heading:'N'},squad:['venn','dorn','mira'],commands:[]};
-  const searched=appendResolvedSalvage(world,fought,beside,'venn','aegis','k47:aegis:field-medkit');
+  const searched=appendResolvedSalvage(world,fought,beside,'venn','aegis',item);
   const cargo=bankGroundSalvage(world,startShipSalvage(),searched).save;
   return {cookies:[],origins:[{origin:'http://127.0.0.1:4173',localStorage:[
     {name:'shadowops.star-adventures.ship-salvage.v1',value:serializeShipSalvage(world,cargo)}]}]};

@@ -80,5 +80,5 @@ test('the Aegis field medkit is recognisable gear and travels without analysis',
   const searched=['field-medkit','energy-cell'].reduce((done,id)=>
     appendResolvedSalvage(world,done,beside,'venn','aegis','k47:aegis:'+id),fought);
   const hold=bankGroundSalvage(world,startShipSalvage(),searched).save;
-  assert.deepEqual(shipFieldGear(replayShipResearch(world,hold,startShipResearch())),['field-medkit']);
+  assert.deepEqual(shipFieldGear(replayShipResearch(world,hold,startShipResearch())),['energy-cell','field-medkit']);
 });

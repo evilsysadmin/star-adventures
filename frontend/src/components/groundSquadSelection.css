@@ -416,3 +416,20 @@
    visibility:hidden;pointer-events:none;
  }
 }
+
+/* The single-use evacuation is a deliberate, two-step order. */
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+.ground-squad-viewbar button.ground-emergency-return{
+  min-height:44px;color:#ffd9c7;background:#3a2424;border-color:#c07a5e;
+}
+.ground-emergency-context,
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context.ground-emergency-context{
+  z-index:9;top:64px;bottom:auto;align-content:start;
+}
+.ground-emergency-context button[data-testid=ground-emergency-confirm]{
+  min-height:44px;background:#e0bd84;color:#1b1a14;border:0;border-radius:4px;font-weight:700;
+}
+@media(max-width:520px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+ .ground-squad-viewbar button.ground-emergency-return{font-size:10px;padding:4px 7px}
+}

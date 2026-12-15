@@ -9,7 +9,8 @@ const officerName=(id?:string)=>OFFICERS.find(officer=>officer.id===id)?.name??'
 
 /** Recovered gear aboard the Meridian. Shown only when there is something to
  * show; unidentified technology reveals the specialty it needs, never itself. */
-export function ShipCargoPanel({lab,onAnalyse}:{
+export function ShipCargoPanel({lab,onAnalyse,spent=[]}:{
+  spent?:readonly string[];
   lab:ShipLab;onAnalyse:(officer:string,item:string)=>'identified'|'rejected'|'not-saved';
 }){
   const [notice,setNotice]=useState('');
@@ -26,7 +27,9 @@ export function ShipCargoPanel({lab,onAnalyse}:{
         <div className="ship-cargo-copy"><strong>{equipmentName(item)}</strong>
           <small>Recuperado por {officerName(item.recoveredBy)}</small>
           {item.analysis&&<p>{item.analysis.report}</p>}
-          {item.identified&&FIELD_GEAR_EFFECTS[item.id]&&
+          {item.identified&&spent.includes(item.instanceId)
+            ?<p className="ship-cargo-effect" data-testid={'ship-cargo-spent-'+item.id}><strong>Gastada:</strong> alimentó un transporte de emergencia.</p>
+            :item.identified&&FIELD_GEAR_EFFECTS[item.id]&&
             <p className="ship-cargo-effect" data-testid={'ship-cargo-effect-'+item.id}><strong>En superficie:</strong> {FIELD_GEAR_EFFECTS[item.id]}</p>}
           {item.analysis&&<small>Análisis de {officerName(item.analysis.officer)}</small>}
           {!item.identified&&discipline&&<small>Requiere {DISCIPLINES[discipline]??discipline} {required}/5</small>}
