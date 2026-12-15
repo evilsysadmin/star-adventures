@@ -9,6 +9,7 @@ import { loadShipSalvage } from './shipSalvageSession.ts';
 
 /** What an identified device does for the next landing, in the player's words. */
 export const FIELD_GEAR_EFFECTS:Record<string,string>={
+  'access-datapad':'Cualquier oficial puede procesar el archivo de sensores, sin especialista técnico.',
   'encrypted-comms':'Un negociador puede pedir el alto el fuego por radio, a cualquier distancia.',
   'sensor-jammer':'Los contactos sólo detectan al equipo si está pegado a ellos.',
 };

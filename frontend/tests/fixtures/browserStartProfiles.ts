@@ -51,17 +51,19 @@ export const completedArrayStorageState = (route:'life-support'|'research') => {
   return state;
 };
 
-// Two devices brought back from a first landing and identified aboard.
-export const identifiedGearStorageState = () => {
+// Devices brought back from a first landing and identified aboard
+// (by default the two that change a fight).
+export const identifiedGearStorageState = (ids:readonly string[]=['encrypted-comms','sensor-jammer']) => {
   const world=JSON.parse(readFileSync('../content/scenes/meridian.json','utf8'));
-  const item=(id:string)=>'k47:veil:'+id,devices=['encrypted-comms','sensor-jammer'].map(item);
+  const item=(id:string)=>'k47:veil:'+id,devices=ids.map(item);
   const cargo=bankGroundSalvage(world,startShipSalvage(),{version:1,resolved:'victory',
     start:[{id:'venn',x:10,y:4},{id:'dorn',x:13,y:8},{id:'mira',x:7,y:4}],
     journal:[{type:'fire',officer:'dorn',hostile:'veil'},
       ...devices.map(device=>({type:'loot',officer:'dorn',hostile:'veil',item:device})),
       {type:'fire',officer:'venn',hostile:'aegis'},{type:'fire',officer:'venn',hostile:'aegis'}]}).save;
-  const research=identifyShipEquipment(world,cargo,
-    identifyShipEquipment(world,cargo,startShipResearch(),'venn',devices[0]),'rhee',devices[1]);
+  // Venn (science) or Rhee (engineering) qualifies for every device.
+  const research=devices.reduce((done,device)=>identifyShipEquipment(world,cargo,done,
+    device.endsWith('sensor-jammer')?'rhee':'venn',device),startShipResearch());
   return {cookies:[],origins:[{origin:'http://127.0.0.1:4173',localStorage:[
     {name:'shadowops.star-adventures.ship-salvage.v1',value:serializeShipSalvage(world,cargo)},
     {name:'shadowops.star-adventures.ship-research.v1',value:serializeShipResearch(world,cargo,research)}]}]};

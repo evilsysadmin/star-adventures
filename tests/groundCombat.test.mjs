@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {
   GROUND_COMBAT_RULES, startGroundCombat, combatMove, combatFire, combatShotPreview,
   combatParley, combatParleyPreview, combatTreat, combatEndTurn, replayGroundCombat,
-  groundLineOfSight,
+  groundLineOfSight, groundCombatGear,
 } from '../src/groundCombat.mjs';
 
 const world=JSON.parse(readFileSync(new URL('../content/scenes/meridian.json',import.meta.url),'utf8'));
@@ -201,4 +201,8 @@ test('identified devices make a fight easier to avoid, and only for the encounte
   assert.throws(()=>replayGroundCombat(world,start,journal),/too-far/);
   for(const bad of [['invented'],['sensor-jammer','sensor-jammer'],'sensor-jammer',['toString'],null])
     assert.throws(()=>startGroundCombat(world,start,bad),/gear/);
+  // Devices with no use in a fight stay out of the encounter record.
+  assert.deepEqual(groundCombatGear(['access-datapad','encrypted-comms','sensor-jammer']),['encrypted-comms','sensor-jammer']);
+  assert.deepEqual(groundCombatGear(['access-datapad']),[]);
+  assert.deepEqual(startGroundCombat(world,start,groundCombatGear(['access-datapad'])),plain);
 });

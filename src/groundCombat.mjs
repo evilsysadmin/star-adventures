@@ -22,6 +22,10 @@ export const GROUND_FIELD_GEAR = Object.freeze({
   'encrypted-comms': Object.freeze({ radioParley: true }),
   'sensor-jammer': Object.freeze({ contactRange: 1 }),
 });
+/** The carried devices that matter in an encounter, in recorded order. */
+export function groundCombatGear(gear) {
+  return Object.freeze(gear.filter(id => Object.hasOwn(GROUND_FIELD_GEAR, id)));
+}
 // Skill thresholds (crew.mjs scale 1-5).
 const HEAVY_FIRE_TACTICAL = 4;
 const PARLEY_DIPLOMACY = 2;

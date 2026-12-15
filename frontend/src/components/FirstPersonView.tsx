@@ -9,7 +9,7 @@ import { BridgeScene } from './BridgeScene';
 import { BridgeInteriorView } from './BridgeInteriorView';
 import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type SurfaceHostile } from './GroundSquadSelection';
 import {
-  groundContacts, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
+  groundContacts, groundCombatGear, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
 } from '../../../src/groundCombat.mjs';
 import {
@@ -601,7 +601,8 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     const live = liveWorldRef.current;
     try {
       const officers = groundOfficers(live, squadIds, snapshot);
-      const gear = [...fieldGearRef.current];
+      // Only devices with a use in a fight enter the encounter record.
+      const gear = [...groundCombatGear(fieldGearRef.current)];
       if (!groundContacts(live, officers, undefined, gear).length) return;
       const record: CombatRecord = {version: 1, journal: [], resolved: null,
         start: officers.map(({id, x, y}) => ({id, x, y})), ...(gear.length ? {gear} : {})};
@@ -985,6 +986,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
                 onRecoverArchive={id=>useGroundStation(id,'sensor-vault')}
+                archiveCredentials={fieldGear.includes('access-datapad')}
                 onReturnTransport={requestGroundReturn}
                 allowWholeMove={!combat && groundSnapshot.commands.length === 0}
                 disabled={paused || !!exploration.pending} />
