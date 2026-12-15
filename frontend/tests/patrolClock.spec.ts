@@ -69,3 +69,33 @@ test('Aegis walks its round and the team slips through the gap at '+width,async(
   await expect(hud).toHaveAttribute('data-phase','squad',{timeout:25_000});
   expect(await pose(page)).toBe('11,2,S');
 });
+
+for(const [width,height] of [[1280,850],[390,844]] as const)
+test('the team holds position while a patrol in sight walks on at '+width,async({page})=>{
+  test.setTimeout(120_000);
+  await land(page,width,height);
+  const wait=page.getByTestId('ground-wait');
+  // No patrol in sight at the landing: no such order.
+  await expect(wait).toHaveCount(0);
+  await order(page,'venn',7,4);
+  await order(page,'venn',10,5);
+  // Aegis in sight: holding position is offered, and it is a real beat.
+  await expect(wait).toBeVisible();
+  // The touch dock keeps every order on one row with the extra button.
+  const rows=await page.getByTestId('ground-select-all').locator('xpath=..').locator('button')
+    .evaluateAll(buttons=>new Set(buttons.map(button=>Math.round(button.getBoundingClientRect().top))).size);
+  expect(rows).toBe(1);
+  await page.screenshot({path:'test-results/patrol-wait-'+width+'.png'});
+  await wait.click();
+  await expect(page.getByTestId('ground-selection-status').or(page.getByTestId('ground-move-status')).first()).toBeVisible();
+  expect(await pose(page)).toBe('11,3,W');
+  await expect(page.getByTestId('ground-hostile-next-aegis')).toHaveAttribute('data-cell','11,2');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','10');
+  expect(await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.patrol-beat.v1')))
+    .toBe(JSON.stringify({version:1,beat:3}));
+  // Once more: Aegis walks off north, and with no patrol in sight the order goes.
+  await wait.click();
+  await expect(page.getByTestId('ground-hostile-aegis')).toHaveCount(0);
+  await expect(wait).toHaveCount(0);
+  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
+});

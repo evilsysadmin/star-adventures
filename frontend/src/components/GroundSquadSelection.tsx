@@ -169,7 +169,7 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, fieldGear=[], truceTerms=null, caches=NO_CACHES, onEmergencyReturn, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, fieldGear=[], truceTerms=null, caches=NO_CACHES, onEmergencyReturn, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onWait, onRealtimeToggle, disabled: externalDisabled = false,
   hostiles=surfaceHostiles, patrolNext=[], fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
@@ -198,6 +198,8 @@ export function GroundSquadSelection({
   realtimeFog?: {visible:ReadonlySet<string>;explored:ReadonlySet<string>}|null;
   realtimeMovingIds?: string[];
   onRealtimeStop?:(ids:string[])=>boolean;
+  /** Hold position for one patrol beat (turn-based exploration only). */
+  onWait?:()=>boolean;
   onRealtimeToggle?:()=>void;
   disabled?: boolean;
   // Contacts still on the map (authored, or none once an encounter ends).
@@ -2097,6 +2099,17 @@ export function GroundSquadSelection({
           setLastNotice('move');
           setMoveNotice(selectedUnit?selectedUnit.name+' se ha detenido.':'Formación de '+selected.length+' oficiales detenida.');
         }}>Detener</button>}
+      {/* Only while a patrol is in sight: the team can let it walk on. */}
+      {onWait && !realtime && patrolHints.length>0 && <button type="button" data-testid="ground-wait"
+        disabled={disabled} aria-label="Esperar un turno sin moverse"
+        title="El equipo se queda quieto mientras las patrullas dan un paso"
+        onClick={()=>{
+          if(!onWait())return;
+          setQueueFor(null);
+          setMoveMode(false);
+          setLastNotice('move');
+          setMoveNotice('El equipo espera en posición.');
+        }}>Esperar</button>}
       <button type="button" data-testid="ground-inspect-probe"
         disabled={disabled || !probeAtHand}
         aria-label={'Investigar sonda ' + (probeAtHand ? 'con ' + selectedUnit?.name : '· requiere proximidad')}

@@ -467,7 +467,9 @@
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
   .ground-squad-toolbar:has([data-testid="ground-stop-officer"]),
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
-  .ground-squad-toolbar:has([data-testid="ground-perimeter-contact"]){
+  .ground-squad-toolbar:has([data-testid="ground-perimeter-contact"]),
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-wait"]){
     grid-template-columns:repeat(6,minmax(0,1fr));
   }
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-toolbar button{
@@ -556,11 +558,20 @@
    toolbar obscuring the ground, even on a 360px screen. */
 @media(max-width:700px){
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
-  .ground-squad-toolbar:has([data-testid="ground-perimeter-contact"]){
+  .ground-squad-toolbar:has([data-testid="ground-perimeter-contact"]),
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-wait"]){
     grid-template-columns:repeat(6,minmax(0,1fr));
   }
+  /* Waiting beside the uplink with a patrol in sight: seven, still one row. */
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
-  .ground-squad-toolbar:has([data-testid="ground-perimeter-contact"]) button{
+  .ground-squad-toolbar:has([data-testid="ground-wait"]):has([data-testid="ground-perimeter-contact"]){
+    grid-template-columns:repeat(7,minmax(0,1fr));
+  }
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-perimeter-contact"]) button,
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-wait"]) button{
     min-width:0;font-size:9px;
   }
 }
