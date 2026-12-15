@@ -43,13 +43,14 @@ for(const width of [390,1280]){
   await page.getByTestId('ground-camera-toggle').click();
   if(width<=520)await page.getByTestId('ground-map-sector').selectOption('all');
   await board.screenshot({path:'test-results/away-colony-initial-'+width+'.png'});
-  await orderCell(page,9,4);
+  // Aegis faces west down this corridor: 10,5 reveals it without entering its view cone.
+  await orderCell(page,10,5);
   const venn=page.getByTestId('ground-unit-venn');
-  await expect(venn).toHaveAttribute('data-grid-x','9');
+  await expect(venn).toHaveAttribute('data-grid-x','10');
   await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:18_000});
   await expect(page.getByTestId('ground-dressing-9,4')).toHaveAttribute('data-fog','visible');
   await expect(page.getByTestId('ground-corridor-deck-9,4-to-9,5')).toHaveAttribute('data-fog','visible');
-  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','4');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','5');
   await expect(page.getByTestId('ground-cargo-10,2')).toHaveCount(1);
   await board.screenshot({path:'test-results/away-colony-discovered-'+width+'.png'});
   await orderCell(page,4,5);

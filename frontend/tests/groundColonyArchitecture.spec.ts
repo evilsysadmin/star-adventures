@@ -136,9 +136,10 @@ for(const width of [390,1280]) {
   await board.screenshot({path:'test-results/away-architecture-initial-'+width+'.png'});
   // The east building doesn't leak through fog; only an accepted real path
   // reveals it. Rendering must never intercept the right-click ground command.
-  await orderCell(page,9,4);
+  // Aegis faces west down this corridor: 10,5 reveals it without entering its view cone.
+  await orderCell(page,10,5);
   const venn=page.getByTestId('ground-unit-venn');
-  await expect(venn).toHaveAttribute('data-grid-x','9');
+  await expect(venn).toHaveAttribute('data-grid-x','10');
   await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:18_000});
   await expect(page.getByTestId('ground-architecture-wall-8,3')).toHaveAttribute('data-fog','visible');
   const gateway=page.getByTestId('ground-gateway-8,4');

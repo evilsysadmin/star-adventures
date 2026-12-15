@@ -38,7 +38,7 @@ export type CombatState = {
 };
 export const COMBAT_RULES = GROUND_COMBAT_RULES as {
   actionsPerRound: number; moveRange: number; fireRange: number; parleyRange: number;
-  officerHp: number; hostileHp: number; hostileMove: number; contactRange: number;
+  officerHp: number; hostileHp: number; hostileMove: number;
 };
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;

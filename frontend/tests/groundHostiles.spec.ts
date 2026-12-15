@@ -27,7 +27,8 @@ test('hostile contact appears in sight, blocks orders and is named at '+width,as
   const board=page.getByTestId('ground-squad-board');
   const venn=page.getByTestId('ground-unit-venn');
   // In short legs: the phone camera follows Venn, so each step is on screen.
-  for(const [x,y] of [[7,4],[9,4]]){
+  // 10,5 is in sight of Aegis but outside its view cone (it faces west).
+  for(const [x,y] of [[7,4],[10,5]]){
     const leg=board.locator('polygon[data-cell-id="'+x+','+y+'"]');
     await leg.click({force:true});
     await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
@@ -38,6 +39,13 @@ test('hostile contact appears in sight, blocks orders and is named at '+width,as
   await expect(aegis).toHaveCount(1);
   await expect(aegis).toHaveAttribute('data-grid-x','11');
   await expect(aegis).toHaveAttribute('data-grid-y','3');
+  // Its view cone is on the map: ahead (west) is watched, where Venn stands is not.
+  const watch=page.getByTestId('ground-hostile-watch-aegis');
+  const watched=((await watch.getAttribute('data-cells'))??'').split(' ');
+  expect(watched).toEqual(expect.arrayContaining(['9,4','8,3','10,3','12,3']));
+  expect(watched).not.toContain('10,5');
+  expect(watched).not.toContain('11,3');
+  await page.screenshot({path:'test-results/ground-hostile-cone-'+width+'.png'});
   // Its cell is never offered as reachable floor.
   const area=page.getByTestId('ground-walkable-area');
   await expect(area).toHaveCount(1);
@@ -53,6 +61,6 @@ test('hostile contact appears in sight, blocks orders and is named at '+width,as
   await page.screenshot({path:'test-results/ground-hostile-aegis-'+width+'.png'});
   await target.click({force:true});
   await expect(page.getByTestId('ground-move-status')).toContainText('Incursor Aegis');
-  await expect(venn).toHaveAttribute('data-grid-x','9');
-  await expect(venn).toHaveAttribute('data-grid-y','4');
+  await expect(venn).toHaveAttribute('data-grid-x','10');
+  await expect(venn).toHaveAttribute('data-grid-y','5');
 });
