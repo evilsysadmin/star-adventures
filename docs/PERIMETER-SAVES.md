@@ -1,5 +1,16 @@
 # Physical perimeter checkpoint v1
 
+> **2026-12-15 — retired entry.** The beacon no longer opens the separate
+> tactical board. Hailing at the beacon starts the in-place landing encounter,
+> and the perimeter outcome is now the resolved landing encounter itself:
+> - stored under `shadowops.star-adventures.perimeter-encounter.v1`;
+> - written by `frontend/src/perimeterOutcomeSession.ts`;
+> - validated by replay in `src/perimeterOutcome.mjs`;
+> - covered by `tests/perimeterOutcome.test.mjs` and `beaconEncounter.spec.ts`.
+>
+> A v1 checkpoint described below is still read so that an old resolved save
+> keeps its result, but it can no longer reopen the board.
+
 The optional encounter at the outpost security uplink belongs to the current
 physical rescue. Laboratory combat, training records and extraction ledgers do
 not establish its outcome.
@@ -60,12 +71,6 @@ protects normal restart/reload journeys, not arbitrary edits to browser storage.
   rejected forged/future payloads, run changes, laboratory isolation, storage
   failures and physical station gating **through the classic camera and a
   replay-validated nearby squad officer**.
-- `groundPerimeterContact.spec.ts`: actual selected-officer interaction at
-  360/390/1280px, context-only Baliza command, single-row mobile orders, F5
-  while in contact, return to the independent ground positions and reuse of
-  the existing optional combat session.
-- `fieldPerimeterEncounter.spec.ts`: real bridge travel, live orders, refresh
-  during contact, pause/resume, negotiated rescue and bridge debrief after F5,
-  fresh replay, plus a real firefight whose damage/victory survives refresh.
+- `groundPerimeterContact.spec.ts` and `fieldPerimeterEncounter.spec.ts` were removed with the separate board (2026-12-15).
 - Inspect real desktop/mobile captures; retain the existing tactical camera,
   picking, keyboard and encounter checks. No camera or art changes are required.
