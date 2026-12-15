@@ -132,15 +132,29 @@ test('the order journal replays to the identical state; bad journals fail closed
   assert.throws(()=>replayGroundCombat(world,corridor,[{type:'move',officer:'venn',x:0,y:0}]));
 });
 
-test('contact needs range and sight; a walk stops at its first contact cell',async()=>{
-  const {groundContacts,firstContactOnPath,GROUND_COMBAT_RULES:R}=await import('../src/groundCombat.mjs');
-  assert.equal(R.contactRange,2);
-  assert.deepEqual(groundContacts(world,[{id:'venn',x:9,y:4}]),[],'distance 3: no contact yet');
-  assert.deepEqual(groundContacts(world,[{id:'venn',x:10,y:4}]),[{officer:'venn',hostile:'aegis'}]);
-  assert.deepEqual(groundContacts(world,[{id:'venn',x:11,y:1}]),[{officer:'venn',hostile:'aegis'}]);
-  const path=[{x:8,y:4},{x:9,y:4},{x:10,y:4},{x:11,y:4},{x:13,y:4}];
-  assert.equal(firstContactOnPath(world,'venn',path),2);
-  assert.equal(firstContactOnPath(world,'venn',path.slice(0,2)),-1);
+test('contacts see ahead in a cone and hear close by; a walk stops at its first contact cell',async()=>{
+  const {groundContacts,groundNotice,groundNoticeCells,firstContactOnPath,GROUND_PERCEPTION:P}=await import('../src/groundCombat.mjs');
+  assert.deepEqual(P,{sight:3,hearing:1});
+  const aegis={id:'aegis',x:11,y:3,heading:'W'};
+  // In front (Aegis faces west): seen up to three cells, inside the 90° cone.
+  assert.equal(groundNotice(world,aegis,{x:9,y:4}),'seen');
+  assert.equal(groundNotice(world,aegis,{x:8,y:3}),'seen');
+  assert.equal(groundNotice(world,aegis,{x:7,y:4}),null,'beyond sight');
+  // Behind or beside, only an adjacent officer is heard.
+  assert.equal(groundNotice(world,aegis,{x:12,y:4}),null,'behind, two cells');
+  assert.equal(groundNotice(world,aegis,{x:11,y:5}),null,'beside, two cells');
+  assert.equal(groundNotice(world,aegis,{x:12,y:3}),'heard');
+  assert.equal(groundNotice(world,aegis,{x:11,y:4}),'heard');
+  // Facing is what matters: the same cell, the other way round.
+  assert.equal(groundNotice(world,{...aegis,heading:'E'},{x:9,y:4}),null);
+  assert.equal(groundNotice(world,{...aegis,heading:'E'},{x:12,y:4}),'seen');
+  assert.ok(groundNoticeCells(world,aegis).some(cell=>cell.x===9&&cell.y===4));
+  assert.ok(!groundNoticeCells(world,aegis).some(cell=>cell.x===11&&cell.y===3),'never its own cell');
+  assert.deepEqual(groundContacts(world,[{id:'venn',x:7,y:4}]),[],'out of sight: no contact yet');
+  assert.deepEqual(groundContacts(world,[{id:'venn',x:9,y:4}]),[{officer:'venn',hostile:'aegis'}]);
+  const path=[{x:6,y:4},{x:7,y:4},{x:8,y:4},{x:9,y:4},{x:10,y:4}];
+  assert.equal(firstContactOnPath(world,'venn',path),3);
+  assert.equal(firstContactOnPath(world,'venn',path.slice(0,3)),-1);
   assert.deepEqual(groundContacts(world,[{id:'venn',x:10,y:4}],[{id:'aegis',x:11,y:3,hp:0}]),[],'downed contacts never engage');
 });
 
@@ -181,7 +195,8 @@ test('after a resolved encounter the exploration area is clear',async()=>{
 
 test('identified devices make a fight easier to avoid, and only for the encounter that carried them',async()=>{
   const {groundContacts,startGroundCombat,combatParley,combatParleyPreview,replayGroundCombat,combatFire}=await import('../src/groundCombat.mjs');
-  // Jammer: passing two cells away goes unnoticed, an adjacent officer does not.
+  // Jammer: sensors see one cell (passing two away goes unnoticed); ears still
+  // hear an adjacent officer.
   const near=[{id:'venn',x:10,y:4}],beside=[{id:'venn',x:11,y:4}];
   assert.equal(groundContacts(world,near).length,1);
   assert.equal(groundContacts(world,near,undefined,['encrypted-comms']).length,1);

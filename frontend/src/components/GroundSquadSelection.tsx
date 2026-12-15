@@ -31,6 +31,7 @@ import { groundFogOfWar, groundVisionCells } from '../../../src/groundFogOfWar.m
 import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.mjs';
 import { groundContextAction } from '../../../src/groundContextAction.mjs';
 import { SHOT_REASONS, type CombatLogEvent } from '../groundCombatSession';
+import { groundCombatGear, groundNoticeCells } from '../../../src/groundCombat.mjs';
 import { playAcceptedTacticalShot } from '../isoTacticalShotAudio';
 import { GroundShotEffects, GroundFirePose, GroundFallenContact, useGroundShotPlayback, useGroundFireAssets } from './GroundShotEffects';
 import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
@@ -406,6 +407,13 @@ export function GroundSquadSelection({
   const knownHostileAt=useMemo(()=>new Map(visibleHostiles.map(item=>
     [item.hostile.x+','+item.hostile.y,item.hostile])),[visibleHostiles]);
   const blocked=useMemo(()=>new Set([...wallCells,...knownHostileAt.keys()]),[knownHostileAt]);
+  // Where each contact in sight would notice the team: its 90° view cone and
+  // the cells it hears. Only for contacts the player can see, and only while
+  // exploring; the carried jammer narrows the cone as the rules do.
+  const watchedCells=useMemo(()=>combat?[]:visibleHostiles.map(({hostile})=>({id:hostile.id,
+    cells:groundNoticeCells(mapWorld,hostile,groundCombatGear(fieldGear)) as {x:number;y:number}[]})),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleHostiles,!!combat,mapWorld,fieldGear.join()]);
   const castShadows=useMemo(()=>groundCastShadows(shadowCasters,displayedFog.explored,southCutaway),
     [displayedFog.explored]);
   const [additiveRoster, setAdditiveRoster] = useState(false);
@@ -1508,6 +1516,15 @@ export function GroundSquadSelection({
           {fallenContacts.filter(contact=>displayedFog.visible.has(contact.x+','+contact.y)&&
             !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id))
             .map(contact=><GroundFallenContact key={contact.id} contact={contact}/>)}
+        </g>
+        {/* Contact view cones: passive floor tint, under every unit and label. */}
+        <g pointerEvents="none" aria-hidden="true" data-testid="ground-hostile-watch">
+          {watchedCells.map(watch=><g key={watch.id} data-testid={'ground-hostile-watch-'+watch.id}
+            data-cells={watch.cells.map(cell=>cell.x+','+cell.y).join(' ')}>
+            {watch.cells.map(cell=><polygon key={cell.x+','+cell.y} points={tileShape(cell.x,cell.y)}
+              className="ground-hostile-watch-cell" fill="#ff4a3d" fillOpacity=".26" stroke="#ff8a7a"
+              strokeOpacity=".85" strokeWidth="1.5" strokeDasharray="6 4"/>)}
+          </g>)}
         </g>
         {/* Detected caches: passive art on walkable floor; picking stays on cells. */}
         <g pointerEvents="none" data-testid="ground-caches">

@@ -14,15 +14,21 @@ export const GROUND_COMBAT_RULES = Object.freeze({
   officerHp: 3,
   hostileHp: 2,
   hostileMove: 3,
-  contactRange: 2,
 });
+// Perception (decided 2026-12-15): a contact sees ahead of itself, in a 90°
+// cone up to `sight` cells with line of sight, and hears anyone within
+// `hearing` cells (Manhattan) in any direction. Approaching from behind or
+// the side is a real stealth route.
+export const GROUND_PERCEPTION = Object.freeze({ sight: 3, hearing: 1 });
+const FACING = Object.freeze({ N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] });
 // Recovered devices the ship has identified. They travel with the team.
 // Comms and jammer make a fight easier to avoid; the Aegis carbine (decided
 // 2026-12-15) lets one officer without heavy-fire training hit as hard.
 export const PULSE_CARBINE = 'pulse-carbine';
 export const GROUND_FIELD_GEAR = Object.freeze({
   'encrypted-comms': Object.freeze({ radioParley: true }),
-  'sensor-jammer': Object.freeze({ contactRange: 1 }),
+  // Blinds the contacts' sensors (sight 3 → 1); it cannot stop them hearing.
+  'sensor-jammer': Object.freeze({ sightPenalty: 2 }),
   [PULSE_CARBINE]: Object.freeze({ heavyFire: true }),
 });
 /** The carried devices that matter in an encounter, in recorded order. */
@@ -121,19 +127,39 @@ function unitBlockers(scene, state, except) {
   return blocked;
 }
 
-/** How close a contact notices the team, with the devices it carries. */
-export function groundContactRange(gear = []) {
-  return Math.min(GROUND_COMBAT_RULES.contactRange,
-    ...gear.map(id => GROUND_FIELD_GEAR[id]?.contactRange ?? Infinity));
+/** How far contacts see and hear the team, with the devices it carries. */
+export function groundPerception(gear = []) {
+  const penalty = Math.max(0, ...gear.map(id => GROUND_FIELD_GEAR[id]?.sightPenalty ?? 0));
+  return { sight: Math.max(0, GROUND_PERCEPTION.sight - penalty), hearing: GROUND_PERCEPTION.hearing };
 }
 
-/** Officer/contact pairs close enough (Manhattan) and in sight to engage. */
+/** How a contact notices this officer — 'heard', 'seen' — or null. */
+export function groundNotice(world, hostile, officer, gear = []) {
+  const { sight, hearing } = groundPerception(gear);
+  if (manhattan(officer, hostile) <= hearing) return 'heard';
+  const [fx, fy] = FACING[hostile.heading] ?? [0, 0];
+  const dx = officer.x - hostile.x, dy = officer.y - hostile.y;
+  const ahead = dx * fx + dy * fy, aside = Math.abs(dx * fy - dy * fx);
+  if (ahead > 0 && aside <= ahead && inRange(officer, hostile, sight) &&
+      groundLineOfSight(world, hostile, officer)) return 'seen';
+  return null;
+}
+
+/** The cells a contact would notice an officer standing on, for the map. */
+export function groundNoticeCells(world, hostile, gear = []) {
+  const scene = surface(world), cells = [];
+  for (let y = 0; y < scene.height; y++) for (let x = 0; x < scene.width; x++)
+    if ((x !== hostile.x || y !== hostile.y) && groundNotice(world, hostile, { x, y }, gear))
+      cells.push({ x, y });
+  return cells;
+}
+
+/** Officer/contact pairs where the contact notices the officer. */
 export function groundContacts(world, officers, hostiles = surface(world).hostiles ?? [], gear = []) {
   const pairs = [];
   for (const officer of officers) for (const hostile of hostiles) {
     if ((hostile.hp ?? 1) <= 0) continue;
-    if (manhattan(officer, hostile) <= groundContactRange(gear) &&
-        groundLineOfSight(world, officer, hostile)) pairs.push({ officer: officer.id, hostile: hostile.id });
+    if (groundNotice(world, hostile, officer, gear)) pairs.push({ officer: officer.id, hostile: hostile.id });
   }
   return pairs;
 }

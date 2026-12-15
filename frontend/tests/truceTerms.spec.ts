@@ -20,7 +20,7 @@ test('the negotiator demands the Veil credentials as the price of a ceasefire at
  await page.getByTestId('transport-confirm').click();
  const hud=page.getByTestId('ground-combat-hud');
  await order(page,'venn',7,4);
- await order(page,'venn',9,4);
+ await order(page,'venn',10,5);
  await order(page,'dorn',8,4);
  await order(page,'venn',10,4);
  await expect(hud).toHaveAttribute('data-phase','squad');

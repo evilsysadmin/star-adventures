@@ -128,7 +128,7 @@ test('discovered offscreen extraction cue is visible and full map removes it wit
  await expect(page.getByTestId('mission-phase')).toHaveText('RESCATE CONFIRMADO');
  await expect(page.getByTestId('ground-active-objective')).toHaveAttribute('data-station','beam-out');
  await move('venn',7,4);
- await move('venn',9,4);
+ await move('venn',10,5);
  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
  const cue=page.getByTestId('ground-objective-edge');
  // If the follow camera still includes the landing pad, use the normal

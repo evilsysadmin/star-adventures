@@ -21,7 +21,7 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   await land(page,width,height);
   const hud=page.getByTestId('ground-combat-hud');
   await order(page,'venn',7,4);
-  await order(page,'venn',9,4);
+  await order(page,'venn',10,5);
   await order(page,'dorn',8,4);
   await expect(hud).toHaveCount(0);
   // Two cells from the raider, in sight: the squad stops and combat begins.
@@ -98,7 +98,7 @@ test('accepted lethal shot shows tracer and falling hostile without changing rep
   test.setTimeout(150_000);
   await land(page,width,height);
   await order(page,'venn',7,4);
-  await order(page,'venn',9,4);
+  await order(page,'venn',10,5);
   await order(page,'venn',10,4);
   const aegis=page.getByTestId('ground-hostile-aegis');
   await expect(aegis).toHaveAttribute('data-hp','2');
@@ -147,7 +147,7 @@ test('nearby officer searches a real body and keeps unique recovered gear at '+w
   await land(page,width,height);
   await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
   await order(page,'venn',7,4);
-  await order(page,'venn',9,4);
+  await order(page,'venn',10,5);
   await order(page,'dorn',8,4);
   await order(page,'venn',10,4);
   // Keep the contact camera on Venn, whose firing journey is already
@@ -213,7 +213,7 @@ test('resolved encounter salvage uses exploration positions without AP and survi
   test.setTimeout(180_000);
   await land(page,width,height);
   await order(page,'venn',7,4);
-  await order(page,'venn',9,4);
+  await order(page,'venn',10,5);
   // Resume a valid nearly-complete encounter. Match the classic position
   // journal to its contact cells, so the real final shot tests the handoff.
   await page.evaluate(()=>{

@@ -20,9 +20,10 @@ test('Venn finds and empties the Veil cache unseen, then banks it at '+width,asy
  const board=page.getByTestId('ground-squad-board');
  await expect(board).toBeVisible();
  const cache=page.getByTestId('ground-cache-veil-cache');
- // Short stops (the phone camera follows Venn), each out of both contacts'
- // reach: contact is only checked where an order leaves the officer.
- for(const [x,y] of [[7,4],[9,4],[10,5],[11,6],[13,5],[13,4],[13,3],[13,2]] as const)
+ // Short stops (the phone camera follows Venn), each outside both contacts'
+ // view cone (Aegis faces west, Velo north) and hearing. Contact is only
+ // checked where an order leaves the officer.
+ for(const [x,y] of [[7,4],[10,5],[11,6],[13,5],[13,4],[13,3],[13,2]] as const)
   await order(page,'venn',x,y);
  await expect(cache).toHaveCount(0);
  // From the doorway the room is in sight: a scientist notices the cache.

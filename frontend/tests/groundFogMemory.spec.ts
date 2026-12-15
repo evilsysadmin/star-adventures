@@ -66,8 +66,8 @@ test('a remembered cell does not tell who stands on it now at '+width,async({pag
   const aegis=page.getByTestId('ground-hostile-aegis');
   await page.getByTestId('ground-select-venn').click();
   await walkRecordingFog(page,7,4);
-  await walkRecordingFog(page,9,4);
-  // Sighted from the corridor (three cells away, no contact yet).
+  await walkRecordingFog(page,10,5);
+  // Sighted from beside it, outside its west-facing view cone: no contact yet.
   await expect(aegis).toHaveCount(1);
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
   // Venn steps back west, out of range: the raider's cell is only remembered.
