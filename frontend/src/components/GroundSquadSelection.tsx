@@ -32,6 +32,7 @@ import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.
 import { groundContextAction } from '../../../src/groundContextAction.mjs';
 import { SHOT_REASONS, type CombatLogEvent } from '../groundCombatSession';
 import { playAcceptedTacticalShot } from '../isoTacticalShotAudio';
+import { playGameCue } from '../gameAudio';
 import { GroundShotEffects, GroundFirePose, GroundFallenContact, useGroundShotPlayback, useGroundFireAssets } from './GroundShotEffects';
 import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
 import type { GroundSnapshot } from '../groundSquadSession';
@@ -808,7 +809,7 @@ export function GroundSquadSelection({
       append?'No se pudo añadir el destino; se conserva la ruta anterior.':
       'No existe una formación segura: casilla ocupada o destino bloqueado.');
     // A confirmed order recentres the camera on the crew that now walks.
-    if(success)setCameraPan({x:0,y:0});
+    if(success){setCameraPan({x:0,y:0});playGameCue('order');}
     return success;
   };
   const onBoardKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {

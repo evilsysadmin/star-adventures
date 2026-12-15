@@ -26,9 +26,12 @@ or submenu. An unconfirmed transporter retains its existing Escape-to-decline.
 - **Opciones** controls the actual navigation guide, selects fullscreen game or
   the optional bridge-and-journal interface, and requests native browser fullscreen
   from a real user click. An unsupported or rejected fullscreen request is reported.
-- **Audio** controls master effects volume and mute, with a preview using the same
-  original synthesized effects as an accepted tactical shot. Muted/zero-volume
-  fire remains a valid domain command and schedules no sound. No music is advertised.
+- **Audio** controls the general volume and mute, the bridge ambience on its own,
+  and a preview using the same original synthesized effects as an accepted tactical
+  shot. Muted/zero-volume commands remain valid and schedule no sound. There is no music.
+  `gameAudio.ts` synthesizes everything: a quiet bridge hum and cues for an accepted
+  order, a completed transport and a new contact. Nothing plays before the first
+  interaction, and a hidden tab is silent.
 - **Salir al menú principal** opens a title menu with **Continuar partida**, and
   leaves native browser fullscreen if active. It does not reset, reload or close
   the game. Continuing retains bridge position, crew and mission state. Gameplay
@@ -41,7 +44,8 @@ or background encounter is introduced.
 ## Preferences
 
 `shadowops.star-adventures.presentation.v1` holds a separate bounded version-1
-record: layout (`game` or `journal`), hints, mute and volume (0–1). Missing,
+record: layout (`game` or `journal`), hints, mute, volume (0–1),
+prototype views and bridge ambience. Missing,
 corrupt, unsupported or oversized preferences fall back to the full game.
 Readback verifies option writes. Denied/discarded writes remain session-only and
 are reported in the menu; preferences never overwrite a campaign save. The audio
