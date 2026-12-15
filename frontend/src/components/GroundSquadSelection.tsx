@@ -2066,7 +2066,7 @@ export function GroundSquadSelection({
       {perimeterAtHand && selectedUnit && <button type="button"
         data-testid="ground-perimeter-contact" disabled={disabled}
         aria-label={'Establecer contacto en la baliza con ' + selectedUnit.name}
-        title="Abrir el encuentro táctico opcional desde este oficial"
+        title="Abrir canal: los contactos responden y el encuentro empieza aquí"
         onClick={() => { runStationOrder('perimeter-contact'); }}>Baliza</button>}
     </div>
     <div className="ground-squad-event-strip" aria-label="Estado del equipo y órdenes">

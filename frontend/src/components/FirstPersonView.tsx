@@ -476,7 +476,7 @@ function regroupWalks(world: unknown, ids: string[], before: GroundSnapshot | nu
 export type LandingSite = 'k47' | 'outer';
 const NO_GEAR: readonly string[] = [];
 
-export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, fieldGear = NO_GEAR, paused = false, captainMode = false, prototypeViews = true, outerArray = null, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness, onSpendEmergencyCell }: { onSpendEmergencyCell?: () => boolean; alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; fieldGear?: readonly string[]; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; outerArray?: { complete: boolean } | null; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: ((site?: LandingSite) => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
+export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onEncounterResolved, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, fieldGear = NO_GEAR, paused = false, captainMode = false, prototypeViews = true, outerArray = null, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness, onSpendEmergencyCell }: { onSpendEmergencyCell?: () => boolean; alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onEncounterResolved?: (record: CombatRecord) => void; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; fieldGear?: readonly string[]; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; outerArray?: { complete: boolean } | null; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: ((site?: LandingSite) => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
   // In-place landing combat (src/groundCombat.mjs). The encounter always
   // replays on the authored world; exploration uses the world it leaves
   // behind (contacts gone once the encounter is resolved).
@@ -629,21 +629,25 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   // Contact: once an accepted order leaves an officer within contact range
   // and sight of a live contact, exploration pauses and the encounter starts
   // in place, from the cells the officers really occupy.
-  const engageIfContact = (snapshot: GroundSnapshot | null) => {
-    if (!snapshot || (combatRef.current && !combatRef.current.resolved)) return;
+  // The beacon hails the contacts instead (decided 2026-12-15): the same
+  // encounter starts on this map, from where the team stands.
+  const engageIfContact = (snapshot: GroundSnapshot | null, hailed = false): boolean => {
+    // Walking keeps its old rule; a hail needs a landing with no encounter yet.
+    if (!snapshot || (combatRef.current && (hailed || !combatRef.current.resolved))) return false;
     const live = liveWorldRef.current;
     try {
       const officers = groundOfficers(live, squadIds, snapshot);
       // Only devices with a use in a fight enter the encounter record.
       const gear = [...groundCombatGear(fieldGearRef.current)];
-      if (!groundContacts(live, officers, undefined, gear).length) return;
+      if (!hailed && !groundContacts(live, officers, undefined, gear).length) return false;
       const record: CombatRecord = {version: 1, journal: [], resolved: null,
         start: officers.map(({id, x, y}) => ({id, x, y})), ...(gear.length ? {gear} : {})};
       combatState(world, record);
       saveGroundCombat(record, localStorageOrNull());
       combatRef.current = record;
       setCombatRecord(record);
-    } catch { /* not a valid encounter: exploration continues */ }
+      return true;
+    } catch { return false; /* not a valid encounter: exploration continues */ }
   };
   const moveWholeSquad = useCallback((destination: { x:number; y:number }) => {
     if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending) return false;
@@ -769,8 +773,16 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
         return onGroundProbe?.(action.pose as ViewState, officerId) ?? 'Investigación no disponible.';
       if (stationId === 'relief-point' && action.event.action === 'assist-evacuees')
         return onGroundMedical?.(action.pose as ViewState, officerId) ?? 'Asistencia médica no disponible.';
-      if (stationId === 'perimeter-uplink' && action.event.action === 'secure-perimeter')
-        return onGroundPerimeter?.(action.pose as ViewState, officerId) ?? 'Contacto táctico no disponible.';
+      if (stationId === 'perimeter-uplink' && action.event.action === 'secure-perimeter') {
+        if (realtime.state) return 'Vuelve a las órdenes por turnos para abrir canal desde la baliza.';
+        if (perimeterResolved) return 'El perímetro ya está resuelto.';
+        if (combatRef.current) return combatRef.current.resolved
+          ? 'Los contactos de este desembarco ya están resueltos.' : 'El encuentro ya está en curso.';
+        const name = squad.find(officer => officer.id === officerId)?.name ?? 'El oficial';
+        return engageIfContact(current, true)
+          ? name + ' abre canal desde la baliza: los contactos responden.'
+          : 'No se ha podido abrir el canal desde la baliza.';
+      }
       if (stationId==='sensor-vault' && action.event.action==='extract-sensor-core')
         return onGroundArchive?.(action.pose as ViewState, officerId) ?? 'Archivo no disponible.';
       return 'Esta estación no admite la acción solicitada.';
@@ -782,8 +794,12 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
           : stationId==='sensor-vault'?'Selecciona un oficial junto al archivo de sensores.'
           : 'Selecciona un oficial junto a la baliza para establecer contacto.';
     }
-  }, [paused, showSquad, onGroundProbe, onGroundMedical, onGroundPerimeter,onGroundArchive,
+  }, [paused, showSquad, onGroundProbe, onGroundMedical, perimeterResolved, onGroundArchive,
     squadKey, realtime.state, realtime.station]);
+  // A resolved encounter settles the optional perimeter, however it began.
+  useEffect(() => {
+    if (combatRecord?.resolved) onEncounterResolved?.(combatRecord);
+  }, [combatRecord?.resolved]);
 
   const requestGroundReturn = useCallback((officerId:string):string=>{
     const anchor=stateRef.current,current=groundRef.current,record=combatRef.current;
@@ -1156,7 +1172,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
               event.action === 'extract-sensor-core' ? 'Archivo de sensores: consulta el resultado de la extracción en el canal reservado.' :
                event.action === 'secure-perimeter' ? perimeterResolved
                  ? 'El perímetro ya está resuelto. Continúa la misión en superficie.'
-                 : 'Contacto detectado: el equipo entra en el encuentro táctico opcional.' :
+                 : 'Baliza: abre el canal desde la vista del equipo para alertar a los contactos.' :
                 `${event.label}: consola seleccionada. Consulta las órdenes de esta estación.` :
               event?.type === 'blocked' ? 'Paso bloqueado.' :
               event?.type === 'nothing-to-use' ? 'No hay nada a tu alcance.' :

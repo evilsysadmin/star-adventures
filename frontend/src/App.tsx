@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import episode from '../../content/episodes/border-signal.json';
 import { currentNode } from '../../src/episode.mjs';
 import { applyCrewAction, campaignFacts, MAX_CREW_ACTIONS } from '../../src/crewSession.mjs';
@@ -26,11 +26,10 @@ import { abandonRescue, returnAfterAbandonedRescue } from '../../src/abandonResc
 import { recoverSensorCore } from '../../src/sensorCoreRecovery.mjs';
 import { MANDATE_DEFINITION, restoreMandateSession, persistMandateSession, type MandateState } from './mandateSession';
 import { restoreSession, persistSession, restoreSpatialSession, persistSpatialSession, restoreAwaySession, persistAwaySession, localStorageOrNull, type SessionState } from './session';
-import { explorationWorld, loadGroundCombat } from './groundCombatSession';
-import { atPerimeterStation, atSquadPerimeterStation, newPerimeterHistory, perimeterResolution, persistPerimeterSession, restorePerimeterSession } from './perimeterSession';
-import type { CombatReplayHistory } from './isoScenarioCombatReplay';
+import { newPerimeterHistory, perimeterResolution, persistPerimeterSession, restorePerimeterSession } from './perimeterSession';
+import { readPerimeterOutcome, settlePerimeter, clearPerimeterOutcome } from './perimeterOutcomeSession';
+import type { CombatRecord } from './groundCombatSession';
 
-const FieldEncounter = lazy(() => import('./components/IsoScenarioLab').then(module => ({ default: module.IsoScenarioLab })));
 type Command = { id: string; label: string; next: string; effects?: Record<string, number> };
 const stationNames: Record<string, string> = { command: 'Mando', science: 'Ciencia', diplomacy: 'Diplomacia', tactical: 'Táctica', engineering: 'Ingeniería', medicine: 'Medicina' };
 
@@ -91,11 +90,13 @@ export function App() {
   const [fieldHistory, setFieldHistory] = useState(initialPerimeter.history);
   const [perimeterNotice, setPerimeterNotice] = useState(initialPerimeter.notice);
   const [perimeterWarning, setPerimeterWarning] = useState(initialPerimeter.status === 'incompatible' || initialPerimeter.status === 'unavailable');
-  const [fieldEncounterOpen, setFieldEncounterOpen] = useState(() =>
-    initialPerimeter.active && (atPerimeterStation(world, initialSpatial.state) ||
-      atSquadPerimeterStation(explorationWorld(world, loadGroundCombat(world, localStorageOrNull())), initialSpatial.state, initialAway.state.squad,
-        localStorageOrNull())));
-  const fieldResolution = useMemo(() => perimeterResolution(fieldHistory), [fieldHistory]);
+  // The perimeter is settled on the landing map (decided 2026-12-15). A save
+  // from the retired separate board still counts if it holds a result.
+  const [mapPerimeter, setMapPerimeter] = useState(() => readPerimeterOutcome(world, localStorageOrNull()));
+  const fieldResolution = useMemo(() => mapPerimeter ?? perimeterResolution(fieldHistory), [mapPerimeter, fieldHistory]);
+  const onEncounterResolved = useCallback((record: CombatRecord) => {
+    setMapPerimeter(settlePerimeter(world, record, localStorageOrNull()));
+  }, []);
   const [activeStation, setActiveStation] = useState<string | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
   const crewRoster = useRef<HTMLDetailsElement>(null);
@@ -180,17 +181,8 @@ export function App() {
     : availableConsoleOrders(world, exploration, episode, state, facts);
   const openedConsole = access.console?.id === activeStation ? access.console : null;
   const choices: Command[] = openedConsole ? access.choices : [];
-  const savePerimeter = useCallback((history: CombatReplayHistory, active: boolean) => {
-    setFieldHistory(history);
-    const saved = persistPerimeterSession(history, rescueRun, active, localStorageOrNull());
-    setPerimeterNotice(saved ? 'Perímetro guardado' : 'Perímetro temporal · no se ha podido guardar');
-    setPerimeterWarning(!saved);
-    return saved;
-  }, [rescueRun]);
   const returnAbandonedTeam = (resolved: MandateState) => {
     const returned = returnAfterAbandonedRescue(world, exploration, MANDATE_DEFINITION, resolved);
-    if (fieldEncounterOpen) savePerimeter(fieldHistory, false);
-    setFieldEncounterOpen(false);
     setActiveStation(null);
     setExploration(returned);
     setExplorationKey(key => key + 1);
@@ -243,18 +235,6 @@ export function App() {
     }
   }, [mandate, session.crew, awayTeam, fieldGear]);
 
-  // A selected deployed officer can contact the real optional perimeter
-  // encounter without moving the independent legacy camera/group anchor.
-  // FirstPersonView validates the officer's saved adjacent pose via
-  // groundStationUse before calling this handler.
-  const onGroundPerimeter = useCallback((_pose: ViewState, _officerId: string): string => {
-    if (exploration.area !== 'surface' || exploration.pending !== null)
-      return 'La baliza no está disponible durante esta operación.';
-    if (fieldResolution !== null) return 'El perímetro ya está resuelto.';
-    savePerimeter(fieldHistory, true);
-    setFieldEncounterOpen(true);
-    return 'Contacto táctico iniciado en la baliza.';
-  }, [exploration.area, exploration.pending, fieldResolution, fieldHistory, savePerimeter]);
 
   // Both views use one mission handler. Tactical callers supply the
   // validated operator pose and ID; classic group interaction omits the ID.
@@ -284,11 +264,6 @@ export function App() {
     setExploration(position);
     setActiveStation(event.type === 'station' && position.area === 'bridge' ? (event.stationId ?? null) : null);
     if (game.immersive && event.type === 'station' && position.area === 'bridge') game.setJournalOpen(true);
-    if (event.type === 'area-entered') setFieldEncounterOpen(false);
-    if (event.type === 'station' && event.action === 'secure-perimeter' && !fieldResolution) {
-      savePerimeter(fieldHistory, true);
-      setFieldEncounterOpen(true);
-    }
     if (event.type === 'station' && event.action === 'inspect-probe') {
       try {
         const outcome = investigateProbe(world, position, session.crew, awayTeam);
@@ -316,7 +291,7 @@ export function App() {
           : 'La intervención no puede completarse en este momento.');
       }
     }
-  }, [session.crew, awayTeam, mandate, fieldResolution, fieldHistory, savePerimeter, game.immersive, game.setJournalOpen,onGroundArchive,fieldGear]);
+  }, [session.crew, awayTeam, mandate, game.immersive, game.setJournalOpen,onGroundArchive,fieldGear]);
   // Starting over also erases the outer array, so ask once when there is
   // something decided there to lose.
   const askRestart = () => {
@@ -337,7 +312,8 @@ export function App() {
     setMedicalNotice(null);
     setConfirmAbandon(false);
     setCoreNotice(null);
-    setFieldEncounterOpen(false);
+    clearPerimeterOutcome(localStorageOrNull());
+    setMapPerimeter(null);
     const freshField = newPerimeterHistory();
     setFieldHistory(freshField);
     const fieldSaved = persistPerimeterSession(freshField, rescueRun + 1, false, localStorageOrNull());
@@ -373,17 +349,6 @@ export function App() {
       target?.focus({ preventScroll: true });
     });
   };
-  const returnFromFieldEncounter = () => {
-    savePerimeter(fieldHistory, false);
-    setFieldEncounterOpen(false);
-    // Return to the actual surface viewport, not the tactical journal.
-    requestAnimationFrame(() => {
-      document.querySelector('[data-testid="mission-transmission"]')
-        ?.scrollIntoView({ block: 'start', behavior: 'auto' });
-      document.querySelector<HTMLElement>('[data-testid="ground-squad-board"]')
-        ?.focus({ preventScroll: true });
-    });
-  };
   const select = (id: string) => setSession(prev => seated
     ? issueCaptainOrder(world, exploration, episode, prev, activeStation, id)
     : issueConsoleOrder(world, exploration, episode, prev, id));
@@ -406,7 +371,7 @@ export function App() {
   }, [choices, terminal, confirmRestart, game.menu, game.atTitle, game.pocOpen]);
 
   // Surface-only objective disclosure; no new mission state.
-  const objectivesAvailable=exploration.area==='surface'&&!fieldEncounterOpen&&!game.paused&&!exploration.pending;
+  const objectivesAvailable=exploration.area==='surface'&&!game.paused&&!exploration.pending;
   useEffect(()=>{
     if(!objectivesAvailable)return;
     const onKey=(event:KeyboardEvent)=>{
@@ -465,7 +430,7 @@ export function App() {
   const medicName = OFFICERS.find(officer => officer.id === medic.officerId)!.name;
   const medicalReady = medic.skill >= MEDICAL_THRESHOLD;
   const missionProgress = { briefing: 0, field: 1, extract: 2, debrief: 3, abandoned: -1 }[missionPhase];
-  const surfaceObjectives=exploration.area==='surface'&&!fieldEncounterOpen;
+  const surfaceObjectives=exploration.area==='surface';
   const primaryObjective=abandoned?'Extraer al equipo':rescued?'Regresar a la Meridian':
     mandate.orders.evacuate==='active'?'Evacuar a los civiles':'Revisar el estado del rescate';
   const primaryDestination=abandoned?'Regreso al puente':rescued?'Punto de llegada · transporte':
@@ -475,7 +440,7 @@ export function App() {
 
   return (
     <GameShell presentation={game} location={exploration.area === 'bridge' ? 'PUENTE · CUBIERTA 01' : 'EQUIPO DE DESEMBARCO'}
-      transportPending={!!exploration.pending} canOpenPoc={!fieldEncounterOpen}>
+      transportPending={!!exploration.pending} canOpenPoc>
     <div className="app-shell">
       <a href="#orders" className="skip-link" onClick={() => { if (game.immersive) game.setJournalOpen(true); }}>Ir a las órdenes</a>
       <header className="masthead">
@@ -597,19 +562,6 @@ export function App() {
               </div>
             )}
           </section>
-          {fieldEncounterOpen && exploration.area === 'surface' ? (
-            <section id="exploration" className="field-encounter-scene" data-testid="field-encounter-scene" aria-label="Encuentro del perímetro">
-              <div className="field-encounter-return">
-                <span>SUPERFICIE · BALIZA DEL PERÍMETRO</span>
-                <button type="button" data-testid="field-encounter-return"
-                  onClick={returnFromFieldEncounter}>Volver a explorar ↩</button>
-              </div>
-              <Suspense fallback={<p role="status">Preparando el encuentro táctico…</p>}>
-                <FieldEncounter fieldEncounter fieldHistory={fieldHistory} fieldNotice={perimeterNotice}
-                  onFieldProgress={history => savePerimeter(history, true)} onReturnToSurface={returnFromFieldEncounter} />
-              </Suspense>
-            </section>
-          ) : (
             <FirstPersonView key={explorationKey} fieldGear={fieldGear}
               onSpendEmergencyCell={fieldGear.includes('energy-cell') ? spendEmergencyCell : undefined} alert={showDamage} terminal={terminal} initialState={exploration}
               paused={game.paused} captainMode={game.immersive} prototypeViews={!game.immersive || game.preferences.prototypes}
@@ -623,12 +575,11 @@ export function App() {
                 : missionPhase === 'field' ? 'relief-point'
                 : missionPhase === 'extract' || (missionPhase === 'abandoned' && exploration.area === 'surface') ? 'beam-out' : null}
               onSpatialEvent={onSpatialEvent} onGroundProbe={onGroundProbe} onGroundMedical={onGroundMedical}
-              onGroundPerimeter={onGroundPerimeter} onGroundArchive={onGroundArchive}
+              onEncounterResolved={onEncounterResolved} onGroundArchive={onGroundArchive}
               squad={awayTeam.squad.map((id: string) => {
                 const officer = OFFICERS.find(candidate => candidate.id === id)!;
                 return { id: officer.id, name: officer.name };
               })} />
-          )}
           {((!game.immersive && exploration.area === 'bridge') || (game.immersive && game.pocOpen)) &&
             <TacticalViewSwitcher gameOverlay={game.immersive} onClose={() => game.setPocOpen(false)} />}
           <div className="stat-band" aria-label="Estado de la expedición">
