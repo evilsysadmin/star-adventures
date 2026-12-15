@@ -96,9 +96,12 @@ for(const width of [390,1280,1757]){
     page.setDefaultTimeout(10_000);
     await page.setViewportSize({width,height:850});
     await page.goto('/');
+    // A cold CI runner may take longer than the 10 s action budget to boot
+    // the bridge; that budget is for the overflow checks below, not startup.
+    await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25_000});
     await page.getByTestId('captain-transport').click();
     await page.getByTestId('transport-confirm').click();
-    await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+    await expect(page.getByTestId('ground-squad-board')).toBeVisible({timeout:25_000});
     // Reproduce exactly a persisted legacy surface save with refused rescue.
     await expect.poll(()=>page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.spatial.v1'))).toContain('surface');
     await page.evaluate(()=>localStorage.setItem('shadowops.star-adventures.outpost-orders.v1',JSON.stringify({
@@ -108,7 +111,7 @@ for(const width of [390,1280,1757]){
       ],
     })));
     await page.reload();
-    await expect(page.getByTestId('mission-phase')).toContainText('RESCATE ABANDONADO');
+    await expect(page.getByTestId('mission-phase')).toContainText('RESCATE ABANDONADO',{timeout:25_000});
     await expect(page.getByTestId('ground-squad-board')).toBeVisible();
     const tx=page.locator('.mission-transmission');
     await expect.poll(()=>tx.evaluate(node=>({
