@@ -65,6 +65,8 @@ test('the bridge hums, transport and accepted orders are audible, and F5 is sile
 });
 
 test('the hum has its own option and mute silences everything',async({page})=>{
+ // A cold start plus a reload exceed the 30 s default on CI.
+ test.setTimeout(90_000);
  await listen(page);
  await page.setViewportSize({width:1280,height:850});
  await page.goto('/');
