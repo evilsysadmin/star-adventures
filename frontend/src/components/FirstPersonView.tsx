@@ -13,6 +13,8 @@ import {
   groundContacts, groundCombatGear, groundCarbineCarrier, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
 } from '../../../src/groundCombat.mjs';
+import { groundPatrolWorld, groundPatrolNext, MAX_PATROL_BEAT } from '../../../src/groundPatrol.mjs';
+import { loadPatrolBeat, savePatrolBeat, clearPatrolBeat } from '../groundPatrolSession';
 import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
   describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
@@ -496,6 +498,23 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   }, [combatRecord]);
   const liveWorldRef = useRef(liveWorld);
   liveWorldRef.current = liveWorld;
+  // Patrol clock (decided 2026-12-15): each accepted order is one beat, and
+  // the contacts stand where their round puts them at that beat.
+  const [patrolBeat, setPatrolBeat] = useState(() => loadPatrolBeat(localStorageOrNull()));
+  const patrolBeatRef = useRef(patrolBeat);
+  patrolBeatRef.current = patrolBeat;
+  const posedWorld = useMemo(() => {
+    try { return groundPatrolWorld(liveWorld, patrolBeat); } catch { return liveWorld; }
+  }, [liveWorld, patrolBeat]);
+  const posedAt = (beat: number) => {
+    try { return groundPatrolWorld(liveWorldRef.current, beat); } catch { return liveWorldRef.current; }
+  };
+  // Cells the contacts stand on now: no order may end on or walk through them.
+  const crossesContact = (paths: ReadonlyArray<ReadonlyArray<{x:number;y:number}>>) => {
+    const held = new Set(((posedAt(patrolBeatRef.current).scenes.surface as {hostiles?: SurfaceHostile[]})
+      .hostiles ?? []).map(hostile => hostile.x + ',' + hostile.y));
+    return paths.some(path => path.some(cell => held.has(cell.x + ',' + cell.y)));
+  };
   const [exploration, setExploration] = useState<ViewState>(() => initialState ?? startExploration(liveWorldRef.current));
   const [event, setEvent] = useState<ExplorationEvent | null>(null);
   const [extractionNotice,setExtractionNotice]=useState('');
@@ -591,6 +610,9 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       combatRef.current = null;
       setCombatRecord(null);
       clearGroundCache(localStorageOrNull());
+      clearPatrolBeat(localStorageOrNull());
+      patrolBeatRef.current = 0;
+      setPatrolBeat(0);
       const fresh = loadGroundCache(world, null);
       cacheRef.current = fresh;
       setCacheJournal(fresh);
@@ -631,23 +653,38 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   // in place, from the cells the officers really occupy.
   // The beacon hails the contacts instead (decided 2026-12-15): the same
   // encounter starts on this map, from where the team stands.
-  const engageIfContact = (snapshot: GroundSnapshot | null, hailed = false): boolean => {
+  const engageIfContact = (snapshot: GroundSnapshot | null, hailed = false,
+    beat = patrolBeatRef.current): boolean => {
     // Walking keeps its old rule; a hail needs a landing with no encounter yet.
     if (!snapshot || (combatRef.current && (hailed || !combatRef.current.resolved))) return false;
-    const live = liveWorldRef.current;
+    const live = posedAt(beat);
     try {
       const officers = groundOfficers(live, squadIds, snapshot);
       // Only devices with a use in a fight enter the encounter record.
       const gear = [...groundCombatGear(fieldGearRef.current)];
       if (!hailed && !groundContacts(live, officers, undefined, gear).length) return false;
+      // The beat is part of the proof: the encounter replays from those poses.
       const record: CombatRecord = {version: 1, journal: [], resolved: null,
-        start: officers.map(({id, x, y}) => ({id, x, y})), ...(gear.length ? {gear} : {})};
+        start: officers.map(({id, x, y}) => ({id, x, y})), ...(gear.length ? {gear} : {}),
+        ...(beat ? {beat} : {})};
       combatState(world, record);
       saveGroundCombat(record, localStorageOrNull());
       combatRef.current = record;
       setCombatRecord(record);
       return true;
     } catch { return false; /* not a valid encounter: exploration continues */ }
+  };
+  // An accepted order: the team arrives where the contacts could already see
+  // it, or the patrols take their next step and may find it there.
+  const orderAccepted = (snapshot: GroundSnapshot | null) => {
+    const before = patrolBeatRef.current;
+    if (engageIfContact(snapshot, false, before)) return;
+    if (combatRef.current && !combatRef.current.resolved) return;
+    const after = Math.min(before + 1, MAX_PATROL_BEAT);
+    patrolBeatRef.current = after;
+    setPatrolBeat(after);
+    savePatrolBeat(after, localStorageOrNull());
+    engageIfContact(snapshot, false, after);
   };
   const moveWholeSquad = useCallback((destination: { x:number; y:number }) => {
     if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending) return false;
@@ -662,22 +699,23 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       next = result.state;
     }
     const before = groundRef.current;
-    stateRef.current = next;
-    setExploration(next);
-    setEvent({type:'moved'});
-    onSpatialEvent?.(next, {type:'moved'});
     // Deliberate regroup: a whole-team order makes one new canonical anchor.
     // Its independent preview begins with fresh, non-overlapping positions.
     const live = liveWorldRef.current;
     const fresh = restoreGroundSnapshot(live, next, squadIds, null);
     // Keep terrain learned on accepted walks, without changing contact logic.
     const walks = regroupWalks(live, squadIds, before, fresh);
+    if (crossesContact(walks.map(walk => walk.path))) return false;
+    stateRef.current = next;
+    setExploration(next);
+    setEvent({type:'moved'});
+    onSpatialEvent?.(next, {type:'moved'});
     const relocated = rememberGroundSnapshot(live, squadIds, before, fresh,
       walks.flatMap(walk => walk.path));
     groundRef.current = relocated;
     setGroundSnapshot(relocated);
     if (relocated) persistGroundSnapshot(live, squadIds, relocated, localStorageOrNull());
-    engageIfContact(relocated);
+    orderAccepted(relocated);
     detectCaches(relocated);
     return {moved: true, walks};
   }, [paused, showSquad, onSpatialEvent, squadKey]);
@@ -696,20 +734,21 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
         ? moveGroundOfficer(liveWorldRef.current, squadIds, current, selection[0], destination)
         : moveGroundFormation(liveWorldRef.current, squadIds, current, selection, destination);
       if (!moved.moved) return false;
-      groundRef.current = moved.snapshot;
-      setGroundSnapshot(moved.snapshot);
-      persistGroundSnapshot(liveWorldRef.current, squadIds, moved.snapshot, localStorageOrNull());
-      engageIfContact(moved.snapshot);
-      detectCaches(moved.snapshot);
       // Only an accepted canonical BFS route can drive sprite animation.
       // Game state and F5 restoration remain immediately authoritative.
       // Formations animate every officer's leg, replayed with the same
       // shortest-route rule as the authoritative journal.
-      try {
-        return {moved: true, walks: groundAppendedWalks(liveWorldRef.current, squadIds, current, moved.snapshot)};
-      } catch {
-        return true;
-      }
+      let walks: GroundWalk[] | null = null;
+      try { walks = groundAppendedWalks(liveWorldRef.current, squadIds, current, moved.snapshot); } catch { /* no animation */ }
+      // Without replayed legs, at least no officer may stop on a contact.
+      if (crossesContact(walks ? walks.map(walk => walk.path)
+        : [groundOfficers(liveWorldRef.current, squadIds, moved.snapshot)])) return false;
+      groundRef.current = moved.snapshot;
+      setGroundSnapshot(moved.snapshot);
+      persistGroundSnapshot(liveWorldRef.current, squadIds, moved.snapshot, localStorageOrNull());
+      orderAccepted(moved.snapshot);
+      detectCaches(moved.snapshot);
+      return walks ? {moved: true, walks} : true;
     } catch {
       // Occupancy, wall, blocked route or corrupt state: no movement event.
       return false;
@@ -734,19 +773,21 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
           next = result.state;
         }
         // Same routes the confirmed order will animate.
-        return {ok:true,paths:regroupWalks(liveWorldRef.current, squadIds, current,
-          restoreGroundSnapshot(liveWorldRef.current, next, squadIds, null)).map(walk => walk.path)};
+        const paths = regroupWalks(liveWorldRef.current, squadIds, current,
+          restoreGroundSnapshot(liveWorldRef.current, next, squadIds, null)).map(walk => walk.path);
+        return crossesContact(paths) ? none : {ok:true,paths};
       }
       if (selection.length === 1) {
         const moved = moveGroundOfficer(liveWorldRef.current, squadIds, current, selection[0], destination);
         const start = groundOfficers(liveWorldRef.current, squadIds, current).find(officer => officer.id === selection[0]);
-        return moved.moved && start
-          ? {ok:true,paths:[[{x:start.x,y:start.y},...moved.route]]} : none;
+        const paths = moved.moved && start ? [[{x:start.x,y:start.y},...moved.route]] : null;
+        return paths && !crossesContact(paths) ? {ok:true,paths} : none;
       }
       const formation = moveGroundFormation(liveWorldRef.current, squadIds, current, selection, destination);
       if (!formation.moved) return none;
-      return {ok:true,paths:groundAppendedWalks(liveWorldRef.current, squadIds, current, formation.snapshot)
-        .map(walk => walk.path)};
+      const paths = groundAppendedWalks(liveWorldRef.current, squadIds, current, formation.snapshot)
+        .map(walk => walk.path);
+      return crossesContact(paths) ? none : {ok:true,paths};
     } catch { return none; }
   }, [paused, showSquad, squadKey]);
   // Bulk reachability for the walkable-floor highlight, when the rules allow
@@ -1069,7 +1110,15 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     }catch{return [];}
   })();
   const surfaceHostiles = (combat ? combat.hostiles
-    : (liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? []) as SurfaceHostile[];
+    : (posedWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? []) as SurfaceHostile[];
+  // Where each patrolling contact steps next, so the team can time a crossing.
+  const patrolNext = combat ? [] : ((liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? [])
+    .flatMap(hostile => {
+      try {
+        const next = groundPatrolNext(hostile, patrolBeat) as {x:number;y:number;heading:string} | null;
+        return next ? [{id: hostile.id, ...next}] : [];
+      } catch { return []; }
+    });
   return (
     <section id="exploration" className={`firstperson firstperson-${exploration.area}${exploration.area === 'surface' && showSquad ? ' firstperson-is-squad' : ''}${exploration.area === 'surface' && showSquad && wideTrial ? ' firstperson-is-wide' : ''}`} aria-label="Exploración del puente y del equipo de desembarco">
       <div className="firstperson-top">
@@ -1100,7 +1149,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onMove={combat?combatMoveOrder:realtime.state?realtime.order:moveSelected}
                 previewMove={combat?combatPreview:realtime.state?realtime.preview:previewSelected}
                 reachableMove={combat?combatReach:realtime.state?undefined:reachableSelected}
-                hostiles={surfaceHostiles} fallenContacts={fallenContacts} combat={combatView} salvage={salvageView} mapWorld={liveWorld}
+                hostiles={surfaceHostiles} patrolNext={patrolNext} fallenContacts={fallenContacts} combat={combatView} salvage={salvageView} mapWorld={liveWorld}
                 realtime={!combat&&!!realtime.state} realtimeFog={combat?null:realtime.vision}
                 realtimeMovingIds={realtime.state?.motion.officers
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}
