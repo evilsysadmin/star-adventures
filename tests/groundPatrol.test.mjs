@@ -11,14 +11,14 @@ const pose=(beat,id)=>{const {x,y,heading}=groundPatrolPose(world.scenes.surface
 const spotted=(beat,x,y)=>groundContacts(groundPatrolWorld(world,beat),[{id:'venn',x,y}]).length>0;
 
 test('K-47 contacts walk deterministic patrol cycles from their authored poses',()=>{
-  // Each holds its post for three beats, then walks a short round.
-  assert.deepEqual([0,1,2,3,4,5,6].map(beat=>pose(beat,'aegis')),
-    ['11,3,W','11,3,W','11,3,W','11,2,N','11,1,W','11,2,S','11,3,W']);
-  assert.deepEqual([0,3,4,5].map(beat=>pose(beat,'veil')),['14,8,N','15,8,E','16,8,N','15,8,W']);
-  assert.equal(pose(6003,'veil'),pose(3,'veil'));
+  // Each holds its post for four beats, then walks a short round.
+  assert.deepEqual([0,1,2,3,4,5,6,7].map(beat=>pose(beat,'aegis')),
+    ['11,3,W','11,3,W','11,3,W','11,3,W','11,2,N','11,1,W','11,2,S','11,3,W']);
+  assert.deepEqual([0,4,5,6].map(beat=>pose(beat,'veil')),['14,8,N','15,8,E','16,8,N','15,8,W']);
+  assert.equal(pose(7004,'veil'),pose(4,'veil'));
   assert.strictEqual(groundPatrolWorld(world,0).scenes.surface.hostiles[0].x,11);
-  assert.deepEqual(groundPatrolNext(world.scenes.surface.hostiles[0],2),{x:11,y:2,heading:'N'});
-  assert.deepEqual(groundPatrolNext(world.scenes.surface.hostiles[0],5),{x:11,y:3,heading:'W'});
+  assert.deepEqual(groundPatrolNext(world.scenes.surface.hostiles[0],3),{x:11,y:2,heading:'N'});
+  assert.deepEqual(groundPatrolNext(world.scenes.surface.hostiles[0],6),{x:11,y:3,heading:'W'});
   for(const beat of [-1,1.5,'2',Number.MAX_SAFE_INTEGER])
     assert.throws(()=>groundPatrolWorld(world,beat),/Invalid patrol beat/);
   // The authored world itself is never changed.
@@ -26,26 +26,26 @@ test('K-47 contacts walk deterministic patrol cycles from their authored poses',
 });
 
 test('Aegis leaves the corridor unwatched for two beats of its round',()=>{
-  // Beats 0-2: at its post it faces the corridor from the landing.
-  for(const beat of [0,1,2])assert.equal(spotted(beat,9,4),true);
-  // Beats 3-4: it walks north, and the corridor and the way east are open.
-  for(const beat of [3,4])for(const [x,y] of [[9,4],[10,4],[12,4]])
+  // Beats 0-3: at its post it faces the corridor from the landing.
+  for(const beat of [0,1,2,3])assert.equal(spotted(beat,9,4),true);
+  // Beats 4-5: it walks north, and the corridor and the way east are open.
+  for(const beat of [4,5])for(const [x,y] of [[9,4],[10,4],[12,4]])
     assert.equal(spotted(beat,x,y),false,x+','+y+' at '+beat);
-  // Beat 5: coming back south it watches the corridor again.
-  assert.equal(spotted(5,10,4),true);
+  // Beat 6: coming back south it watches the corridor again.
+  assert.equal(spotted(6,10,4),true);
 });
 
 test('an encounter replays from the patrol beat where contact was made',()=>{
   const team=[{id:'venn',x:10,y:3},{id:'dorn',x:8,y:4},{id:'mira',x:7,y:4}];
-  const at3=startGroundCombat(groundPatrolWorld(world,3),team);
-  assert.deepEqual(at3.hostiles.map(h=>[h.id,h.x,h.y,h.heading].join()),['aegis,11,2,N','veil,15,8,E']);
+  const atRound=startGroundCombat(groundPatrolWorld(world,4),team);
+  assert.deepEqual(atRound.hostiles.map(h=>[h.id,h.x,h.y,h.heading].join()),['aegis,11,2,N','veil,15,8,E']);
   const journal=[{type:'fire',officer:'venn',hostile:'aegis'}];
-  assert.deepEqual(replayGroundCombat(world,team,journal,[],3),combatFire(world,at3,'venn','aegis'));
+  assert.deepEqual(replayGroundCombat(world,team,journal,[],4),combatFire(world,atRound,'venn','aegis'));
   // Old records have no beat: they replay from the authored poses.
   assert.equal(replayGroundCombat(world,team,[]).hostiles[0].y,3);
   // A resolved proof keeps its beat: Dorn may stand on Aegis's post only
   // because Aegis had walked north when contact was made.
-  const truce={version:1,resolved:'truce',beat:3,start:[{id:'dorn',x:11,y:3},{id:'venn',x:9,y:4}],
+  const truce={version:1,resolved:'truce',beat:4,start:[{id:'dorn',x:11,y:3},{id:'venn',x:9,y:4}],
     journal:[{type:'parley',officer:'dorn'}]};
   assert.equal(perimeterEncounterOutcome(world,truce),'truce');
   assert.throws(()=>perimeterEncounterOutcome(world,{...truce,beat:0}),/placement/);
