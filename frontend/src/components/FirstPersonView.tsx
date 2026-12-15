@@ -686,6 +686,15 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     savePatrolBeat(after, localStorageOrNull());
     engageIfContact(snapshot, false, after);
   };
+  // Holding position is an order too: the patrols take their step.
+  const waitBeat = () => {
+    if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending) return false;
+    if (combatRef.current && !combatRef.current.resolved) return false;
+    const current = groundRef.current;
+    if (!current || !matchesGroundAnchor(current, stateRef.current, squadIds)) return false;
+    orderAccepted(current);
+    return true;
+  };
   const moveWholeSquad = useCallback((destination: { x:number; y:number }) => {
     if (paused || !showSquad || stateRef.current.area !== 'surface' || stateRef.current.pending) return false;
     const commands = planGroundSquadRoute(liveWorldRef.current, stateRef.current, destination);
@@ -1154,6 +1163,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 realtimeMovingIds={realtime.state?.motion.officers
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}
                 onRealtimeStop={realtime.stop}
+                onWait={waitBeat}
                 onRealtimeToggle={combat?undefined:()=>realtime.state?realtime.disable():realtime.enable()}
                 onInspectProbe={id => useGroundStation(id, 'probe')}
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}
