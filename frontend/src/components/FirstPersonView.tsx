@@ -19,6 +19,7 @@ import {
 } from '../groundCombatSession';
 import { SHOT_DURATION_MS } from '../isoFirePlayback';
 import { resolvedLootPreview, appendResolvedSalvage, truceTermsPreview, appendTruceTerms } from '../../../src/groundResolvedSalvage.mjs';
+import { emergencyReturnOffer } from '../../../src/groundSquadInteractions.mjs';
 import { groundCaches, replayGroundCache, groundCacheDetectPreview, groundCacheTakePreview, detectGroundCache, takeFromGroundCache } from '../../../src/groundCache.mjs';
 import { loadGroundCache, saveGroundCache, clearGroundCache, type CacheJournal } from '../groundCacheSession';
 import { GroundWideTrial } from './GroundWideTrial';
@@ -475,7 +476,7 @@ function regroupWalks(world: unknown, ids: string[], before: GroundSnapshot | nu
 export type LandingSite = 'k47' | 'outer';
 const NO_GEAR: readonly string[] = [];
 
-export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, fieldGear = NO_GEAR, paused = false, captainMode = false, prototypeViews = true, outerArray = null, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness }: { alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; fieldGear?: readonly string[]; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; outerArray?: { complete: boolean } | null; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: ((site?: LandingSite) => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
+export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent, onGroundProbe, onGroundMedical, onGroundPerimeter, onGroundArchive, squad = [], missionTargetId = null, perimeterResolved = false, fieldGear = NO_GEAR, paused = false, captainMode = false, prototypeViews = true, outerArray = null, onCaptainStation, bridgeCrew, focusedStation = null, transportRequestRef, medicalReadiness, onSpendEmergencyCell }: { onSpendEmergencyCell?: () => boolean; alert: boolean; terminal: boolean; initialState?: ViewState; onSpatialEvent?: (state: ViewState, event: ExplorationEvent) => void; onGroundProbe?: (pose: ViewState, officerId: string) => string; onGroundMedical?: (pose: ViewState, officerId: string) => string; onGroundPerimeter?: (pose: ViewState, officerId: string) => string; onGroundArchive?: (pose: ViewState, officerId: string) => string; squad?: { id: string; name: string }[]; missionTargetId?: string | null; perimeterResolved?: boolean; fieldGear?: readonly string[]; paused?: boolean; captainMode?: boolean; prototypeViews?: boolean; outerArray?: { complete: boolean } | null; onCaptainStation?: (id: string) => void; bridgeCrew: BridgeCrewRoster; focusedStation?: string | null; transportRequestRef?: { current: ((site?: LandingSite) => void) | null }; medicalReadiness?: { name: string; skill: number; required: number } }) {
   // In-place landing combat (src/groundCombat.mjs). The encounter always
   // replays on the authored world; exploration uses the world it leaves
   // behind (contacts gone once the encounter is resolved).
@@ -802,6 +803,24 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     }catch{return 'El oficial debe detenerse junto al transportador.';}
   },[paused,showSquad,wideTrial,squadKey,realtime.state,realtime.returnOffer,onSpatialEvent]);
 
+  // The Aegis energy cell powers the transport lock from wherever the team
+  // stands, even mid-encounter. It is spent before the return is offered,
+  // so F5 or a failed save cannot hand it back; the return then confirms.
+  const emergencyReturn = useCallback(():string=>{
+    const anchor=stateRef.current;
+    if(paused||!showSquad||wideTrial||anchor.area!=='surface'||anchor.pending||!onSpendEmergencyCell)
+      return 'Evacuación de emergencia no disponible.';
+    let offer:{state:unknown;event:ExplorationEvent};
+    try{offer=emergencyReturnOffer(liveWorldRef.current,anchor) as typeof offer;}
+    catch{return 'Evacuación de emergencia no disponible.';}
+    if(!onSpendEmergencyCell())return 'No se ha podido usar la célula energética.';
+    const next=offer.state as ViewState;
+    stateRef.current=next;setExploration(next);setEvent(offer.event);
+    onSpatialEvent?.(next,offer.event);
+    dispatch('confirm');
+    return 'Evacuación de emergencia en curso.';
+  },[paused,showSquad,wideTrial,onSpendEmergencyCell,onSpatialEvent,dispatch]);
+
   const requestTransport = useCallback((site?: LandingSite) => {
     setLandingChoice(site ?? null);
     const result = requestCaptainTransport(liveWorldRef.current, stateRef.current);
@@ -1075,6 +1094,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                 onPerimeterContact={id => useGroundStation(id, 'perimeter-uplink')}
                 onRecoverArchive={id=>useGroundStation(id,'sensor-vault')}
                 truceTerms={truceTerms} caches={cacheViews}
+                onEmergencyReturn={onSpendEmergencyCell&&!wideTrial?emergencyReturn:undefined}
                 fieldGear={fieldGear}
                 onReturnTransport={requestGroundReturn}
                 allowWholeMove={!combat && groundSnapshot.commands.length === 0}

@@ -11,6 +11,7 @@ import { loadShipSalvage } from './shipSalvageSession.ts';
 export const FIELD_GEAR_EFFECTS:Record<string,string>={
   'access-datapad':'Cualquier oficial puede procesar el archivo de sensores, sin especialista técnico.',
   'encrypted-comms':'Un negociador puede pedir el alto el fuego por radio, a cualquier distancia.',
+  'energy-cell':'Un solo uso: transporte de emergencia desde cualquier punto de K-47, también en combate.',
   'field-medkit':'Suma 1 a Medicina para atender a los civiles: basta con formación médica básica.',
   'sensor-jammer':'Los contactos sólo detectan al equipo si está pegado a ellos.',
 };
