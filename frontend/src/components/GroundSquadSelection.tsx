@@ -157,7 +157,7 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, archiveCredentials=false, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
   hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
@@ -173,6 +173,8 @@ export function GroundSquadSelection({
   onAssistCivilians: (officerId: string) => string;
   onPerimeterContact: (officerId: string) => string;
   onRecoverArchive?: (officerId:string)=>string;
+  // Identified datapad aboard: any officer may operate the archive.
+  archiveCredentials?: boolean;
   onReturnTransport?: (officerId:string)=>string;
   allowWholeMove: boolean;
   realtime?: boolean;
@@ -1740,6 +1742,8 @@ export function GroundSquadSelection({
               <button type="button" key={o.id} data-testid={'ground-transport-select-'+o.id}
                 onClick={()=>{setSelected([o.id]);setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);}}>{o.name}</button>)}
           </div>}
+          {archiveCredentials&&stationDetails.order==='recover-archive'&&
+            <p className="ground-station-credentials" data-testid="ground-station-credentials">Credenciales del datapad: cualquier oficial puede procesarlo.</p>}
           {recommended&&<p><small>Especialista recomendado</small><strong>{recommended.name}</strong>
             <small>{stationDetails.label} base · {contextSkill(recommended.id)}/5</small></p>}
           {!selectedUnit||recommended&&selectedUnit.id!==recommended.id?

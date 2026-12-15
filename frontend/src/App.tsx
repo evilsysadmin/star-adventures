@@ -250,13 +250,13 @@ export function App() {
   const onGroundArchive = useCallback((pose: ViewState, officerId?: string): string => {
     try {
       const outcome = recoverSensorCore(
-        MANDATE_DEFINITION, mandate, world, pose, session.crew, awayTeam, officerId
+        MANDATE_DEFINITION, mandate, world, pose, session.crew, awayTeam, officerId, fieldGear
       );
       setMandate(outcome.state);
       const officer = OFFICERS.find(item => item.id === outcome.report.officerId)?.name;
       const success=outcome.report.result==='core-recovered';
       const notice=success
-        ? `Núcleo asegurado por ${officer}. Registro clasificado actualizado.`
+        ? `Núcleo asegurado por ${officer}${outcome.report.credentials?' con las credenciales del datapad':''}. Registro clasificado actualizado.`
         : `Acceso insuficiente: ${officer}, capacidad técnica ${outcome.report.skill}/5. Prueba con otro especialista.`;
       setCoreNotice(notice);
       return success?'Archivo procesado. Consulta el canal reservado.':notice;
@@ -267,7 +267,7 @@ export function App() {
       setCoreNotice(notice);
       return 'Archivo no disponible. Consulta el canal reservado.';
     }
-  },[mandate,session.crew,awayTeam]);
+  },[mandate,session.crew,awayTeam,fieldGear]);
 
   const onSpatialEvent = useCallback((position: ViewState, event: ExplorationEvent) => {
     setExploration(position);

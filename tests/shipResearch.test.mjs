@@ -63,9 +63,9 @@ test('only identified devices with a use on the surface travel with the team',()
   let research=startShipResearch();
   assert.deepEqual(gear(research),[]);
   research=identifyShipEquipment(world,cargo,research,'venn',pad);
-  assert.deepEqual(gear(research),[]);
+  assert.deepEqual(gear(research),['access-datapad']);
   research=identifyShipEquipment(world,cargo,research,'rhee',jammer);
-  assert.deepEqual(gear(research),['sensor-jammer']);
+  assert.deepEqual(gear(research),['access-datapad','sensor-jammer']);
   research=identifyShipEquipment(world,cargo,research,'venn',comms);
-  assert.deepEqual(gear(research),['encrypted-comms','sensor-jammer']);
+  assert.deepEqual(gear(research),['access-datapad','encrypted-comms','sensor-jammer']);
 });

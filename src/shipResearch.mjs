@@ -5,13 +5,14 @@
 import { OFFICERS } from './crew.mjs';
 import { GROUND_FIELD_GEAR } from './groundCombat.mjs';
 import { replayShipSalvage } from './shipSalvage.mjs';
+import { ARCHIVE_CREDENTIALS } from './sensorCoreRecovery.mjs';
 
 const rule=(discipline,required,label,report)=>Object.freeze({discipline,required,label,report});
 const ANALYSIS=Object.freeze({
   'encrypted-comms':rule('science',4,'Comunicador cifrado',
     'Emisor de ráfagas cifradas. Su memoria de transmisiones ha permitido descifrar el canal de los contactos.'),
   'access-datapad':rule('science',3,'Datapad de acceso',
-    'Terminal portátil con credenciales de acceso. Su ámbito y vigencia todavía deben comprobarse.'),
+    'Terminal portátil con credenciales de acceso. Siguen vigentes en el archivo de sensores de K-47.'),
   'sensor-jammer':rule('engineering',4,'Inhibidor de sensores',
     'Circuito de interferencia direccional, compatible con la energía de los equipos de superficie.'),
 });
@@ -48,9 +49,10 @@ export function replayShipResearch(world,cargoSave,research){
   return Object.freeze([...items.values()]);
 }
 /** Identified devices with a use on the surface; they travel with any team. */
+const surfaceUse=id=>Object.hasOwn(GROUND_FIELD_GEAR,id)||id===ARCHIVE_CREDENTIALS;
 export function shipFieldGear(items){
   return Object.freeze([...new Set(items.filter(item=>item.identified&&
-    Object.hasOwn(GROUND_FIELD_GEAR,item.id)).map(item=>item.id))].sort());
+    surfaceUse(item.id)).map(item=>item.id))].sort());
 }
 /** Preview only exposes the necessary discipline and skill, not the
  * undiscovered report. The UI must mask unidentified catalog labels. */
