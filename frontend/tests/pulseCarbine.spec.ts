@@ -26,6 +26,11 @@ test('Venn carries the Aegis carbine and fires heavy at '+width,async({page})=>{
  await page.getByTestId('ground-select-venn').click();
  await cell(page,11,3).click({force:true});
  await expect(page.getByTestId('ground-move-status')).toContainText('Disparo de Venn a Incursor Aegis: −2 (PV 0) · carabina de pulsos');
+ // The verdict above Aegis stays whole inside the board, also on a phone.
+ const label=(await page.getByTestId('ground-move-preview-label').boundingBox())!,
+  shown=(await page.getByTestId('ground-squad-board').boundingBox())!;
+ expect(label.x).toBeGreaterThanOrEqual(shown.x);
+ expect(label.x+label.width).toBeLessThanOrEqual(Math.min(shown.x+shown.width,width));
  await page.screenshot({path:'test-results/pulse-carbine-aim-'+width+'.png'});
  await cell(page,11,3).click({force:true});
  // One shot: Aegis falls where it stood.
