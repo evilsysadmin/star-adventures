@@ -1596,7 +1596,12 @@ export function GroundSquadSelection({
             // its sprite and name plate instead of drawing under the art.
             const lift=knownHostileAt.has(hoverPreview.anchor)
               ? -GROUND_OFFICER_PLATES.art.plateY+22 : 30;
-            return <g data-testid="ground-move-preview-label" transform={'translate('+p.x+' '+(p.y-lift)+')'}>
+            // Near the camera edge the verdict slides inward to stay legible;
+            // the target outline and the cell itself never move.
+            const [viewX,,viewW]=cameraView.split(' ').map(Number);
+            const labelX=viewW>w+8?Math.min(Math.max(p.x,viewX+w/2+4),viewX+viewW-w/2-4):p.x;
+            return <g data-testid="ground-move-preview-label" data-shifted={labelX!==p.x||undefined}
+              transform={'translate('+labelX+' '+(p.y-lift)+')'}>
               <rect x={-w/2} y="-11" width={w} height="17" rx="4" fill="#0b1e2a" fillOpacity=".92"
                 stroke={hoverPreview.ok?'#9cf5bf':'#ff8a80'} strokeWidth="1.2"/>
               <text y="1" textAnchor="middle" className="ground-move-preview-text"
