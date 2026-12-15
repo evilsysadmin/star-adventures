@@ -23,6 +23,8 @@ export type CombatRecord = {
   start: CombatCell[];
   journal: CombatCommand[];
   resolved: null | 'victory' | 'truce';
+  /** Field devices carried when contact was made; absent without any. */
+  gear?: string[];
   salvage?: Array<{officer:string;hostile:string;item:string;snapshot:GroundSnapshot}>;
 };
 export type CombatOfficer = {id: string; x: number; y: number; hp: number; ap: number};
@@ -43,7 +45,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 export function combatState(world: unknown, record: CombatRecord): CombatState {
   if(record.resolved) return replayResolvedSalvage(world,record) as CombatState;
   if(Object.hasOwn(record,'salvage')) throw new RangeError('Unresolved salvage journal');
-  return replayGroundCombat(world, record.start, record.journal) as CombatState;
+  return replayGroundCombat(world, record.start, record.journal, record.gear) as CombatState;
 }
 
 /** A stored encounter that replays under the current rules, or null. */

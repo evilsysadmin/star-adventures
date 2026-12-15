@@ -89,7 +89,7 @@ export type GroundCombatView = {
   log: readonly string[];
   events: readonly CombatLogEvent[];
   shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string};
-  parley:(officerId:string)=>{ok:boolean;reason?:string};
+  parley:(officerId:string)=>{ok:boolean;radio?:boolean;reason?:string};
   treatTarget:(officerId:string)=>string|null;
   loot:(officerId:string,hostileId:string)=>{ok:boolean;reason?:string;items:readonly GroundLootItem[]};
   recovered:(officerId:string)=>readonly GroundLootItem[];
@@ -1762,7 +1762,7 @@ export function GroundSquadSelection({
         </section>}
       {(combat||salvage)&&!settling&&!animating&&(()=>{
         const actor=selected.length===1?selected[0]:null;
-        const parley=actor&&combat?combat.parley(actor):{ok:false,reason:'select-one'};
+        const parley:{ok:boolean;radio?:boolean;reason?:string}=actor&&combat?combat.parley(actor):{ok:false,reason:'select-one'};
         const treat=actor&&combat?combat.treatTarget(actor):null;
         const lootView=combat?.phase==='squad'?combat:!combat?salvage:null;
         // A visible body can be approached with a real, explicit move order.
@@ -1830,7 +1830,7 @@ export function GroundSquadSelection({
           {combat.phase==='squad'&&<div className="ground-combat-actions">
             <button type="button" data-testid="ground-combat-parley" disabled={disabled||!parley.ok}
               title={parley.ok?'Negociar un alto el fuego':SHOT_REASONS[parley.reason??'']??'Elige un oficial'}
-              onClick={()=>{if(actor)combat.command({type:'parley',officer:actor});}}>Alto el fuego</button>
+              onClick={()=>{if(actor)combat.command({type:'parley',officer:actor});}}>{parley.radio?'Tregua por radio':'Alto el fuego'}</button>
             <button type="button" data-testid="ground-combat-treat" disabled={disabled||!treat}
               title={treat?'Atender a '+officerName(treat):'Solo la médica, junto a un herido'}
               onClick={()=>{if(actor&&treat)combat.command({type:'treat',officer:actor,target:treat});}}>

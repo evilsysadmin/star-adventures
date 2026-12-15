@@ -84,6 +84,7 @@ for(const width of [390,1280]){
   await page.getByTestId('ship-cargo-analyse-'+jammer).click();
   await expect(page.getByTestId('ship-cargo-item-'+jammer)).toContainText('Inhibidor de sensores');
   await expect(page.getByTestId('ship-cargo-count')).toHaveText('TODO IDENTIFICADO');
+  await expect(page.getByTestId('ship-cargo-effect-sensor-jammer')).toContainText('pegado a ellos');
   await page.screenshot({path:'test-results/ship-cargo-identified-'+width+'.png'});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 
@@ -93,5 +94,9 @@ for(const width of [390,1280]){
   await page.getByTestId('game-journal-toggle').click();
   await expect(page.getByTestId('ship-cargo-item-'+comms)).toContainText('Análisis de Nara Venn');
   await expect(page.getByTestId('ship-cargo-item-'+jammer)).toContainText('Análisis de Tao Rhee');
+  // Both devices are offered to the next team, and say what they do.
+  await page.getByTestId('game-journal-close').click();
+  await page.getByTestId('captain-transport').click();
+  await expect(page.getByTestId('transport-gear').locator('li')).toHaveCount(2);
  });
 }

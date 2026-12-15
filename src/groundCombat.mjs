@@ -16,6 +16,12 @@ export const GROUND_COMBAT_RULES = Object.freeze({
   hostileMove: 3,
   contactRange: 2,
 });
+// Recovered devices the ship has identified. They travel with the team and
+// both make a fight easier to avoid; neither adds damage or protection.
+export const GROUND_FIELD_GEAR = Object.freeze({
+  'encrypted-comms': Object.freeze({ radioParley: true }),
+  'sensor-jammer': Object.freeze({ contactRange: 1 }),
+});
 // Skill thresholds (crew.mjs scale 1-5).
 const HEAVY_FIRE_TACTICAL = 4;
 const PARLEY_DIPLOMACY = 2;
@@ -108,12 +114,18 @@ function unitBlockers(scene, state, except) {
   return blocked;
 }
 
+/** How close a contact notices the team, with the devices it carries. */
+export function groundContactRange(gear = []) {
+  return Math.min(GROUND_COMBAT_RULES.contactRange,
+    ...gear.map(id => GROUND_FIELD_GEAR[id]?.contactRange ?? Infinity));
+}
+
 /** Officer/contact pairs close enough (Manhattan) and in sight to engage. */
-export function groundContacts(world, officers, hostiles = surface(world).hostiles ?? []) {
+export function groundContacts(world, officers, hostiles = surface(world).hostiles ?? [], gear = []) {
   const pairs = [];
   for (const officer of officers) for (const hostile of hostiles) {
     if ((hostile.hp ?? 1) <= 0) continue;
-    if (manhattan(officer, hostile) <= GROUND_COMBAT_RULES.contactRange &&
+    if (manhattan(officer, hostile) <= groundContactRange(gear) &&
         groundLineOfSight(world, officer, hostile)) pairs.push({ officer: officer.id, hostile: hostile.id });
   }
   return pairs;
@@ -125,8 +137,10 @@ export function firstContactOnPath(world, officerId, path, hostiles = surface(wo
 }
 
 /** Contact: the squad, where it actually stands, meets the authored hostiles. */
-export function startGroundCombat(world, officers) {
+export function startGroundCombat(world, officers, gear = []) {
   const scene = surface(world, true);
+  if (!Array.isArray(gear) || new Set(gear).size !== gear.length ||
+      gear.some(id => !Object.hasOwn(GROUND_FIELD_GEAR, id))) fail('Invalid field gear');
   if (!Array.isArray(officers) || officers.length < 1 || officers.length > 6) fail('Invalid squad');
   const seen = new Set(), blocked = terrain(scene);
   for (const hostile of scene.hostiles) seen.add(key(hostile.x, hostile.y));
@@ -144,6 +158,7 @@ export function startGroundCombat(world, officers) {
     hostiles: scene.hostiles.map(({ id, label, x, y, heading }) =>
       ({ id, label, x, y, heading, hp: hostileHp })),
     log: [{ type: 'contact', round: 1 }],
+    ...(gear.length ? { gear: Object.freeze([...gear]) } : {}),
   });
 }
 
@@ -243,7 +258,8 @@ export function combatFire(world, state, officerId, hostileId) {
   return freeze(next);
 }
 
-/** Ceasefire: a qualified negotiator, close and in sight of a live contact. */
+/** Ceasefire: a qualified negotiator, close and in sight of a live contact,
+ *  or on the contacts' own channel once their communicator is deciphered. */
 export function combatParleyPreview(world, state, officerId) {
   const officer = state.officers.find(unit => unit.id === officerId);
   if (state.phase !== 'squad') return { ok: false, reason: 'not-squad-phase' };
@@ -254,7 +270,9 @@ export function combatParleyPreview(world, state, officerId) {
     return { ok: false, reason: 'not-a-negotiator' };
   const near = living(state.hostiles).some(hostile => manhattan(officer, hostile) <= GROUND_COMBAT_RULES.parleyRange &&
     groundLineOfSight(world, officer, hostile));
-  return near ? { ok: true } : { ok: false, reason: 'too-far' };
+  if (near) return { ok: true };
+  return state.gear?.some(id => GROUND_FIELD_GEAR[id].radioParley)
+    ? { ok: true, radio: true } : { ok: false, reason: 'too-far' };
 }
 
 export function combatParley(world, state, officerId) {
@@ -371,9 +389,9 @@ const COMMANDS = {
   loot: (world, state, c) => combatLoot(world, state, c.officer, c.hostile, c.item),
 };
 /** Rebuild combat from the contact positions and the order journal. */
-export function replayGroundCombat(world, officers, commands) {
+export function replayGroundCombat(world, officers, commands, gear = []) {
   if (!Array.isArray(commands) || commands.length > 2048) fail('Invalid combat journal');
-  let state = startGroundCombat(world, officers);
+  let state = startGroundCombat(world, officers, gear);
   for (const command of commands) {
     const apply = COMMANDS[command?.type];
     if (!apply) fail('Unknown combat command');

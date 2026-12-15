@@ -1,18 +1,19 @@
 // Shipboard identification is independent of collection. An unidentified
 // device may not be studied until its extraction receipt has been replayed.
 // The first experiment uses canonical base crew skills; progression, station
-// assignments and usable equipment effects are separate future integrations.
+// assignments are separate future integrations.
 import { OFFICERS } from './crew.mjs';
+import { GROUND_FIELD_GEAR } from './groundCombat.mjs';
 import { replayShipSalvage } from './shipSalvage.mjs';
 
 const rule=(discipline,required,label,report)=>Object.freeze({discipline,required,label,report});
 const ANALYSIS=Object.freeze({
   'encrypted-comms':rule('science',4,'Comunicador cifrado',
-    'Emisor de ráfagas cifradas. Conserva una memoria de transmisiones; requiere descifrado para leer su contenido.'),
+    'Emisor de ráfagas cifradas. Su memoria de transmisiones ha permitido descifrar el canal de los contactos.'),
   'access-datapad':rule('science',3,'Datapad de acceso',
     'Terminal portátil con credenciales de acceso. Su ámbito y vigencia todavía deben comprobarse.'),
   'sensor-jammer':rule('engineering',4,'Inhibidor de sensores',
-    'Circuito de interferencia direccional. Antes de desplegarlo se debe comprobar su compatibilidad energética.'),
+    'Circuito de interferencia direccional, compatible con la energía de los equipos de superficie.'),
 });
 const fail=message=>{throw new RangeError(message);};
 const exact=(value,keys)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&
@@ -45,6 +46,11 @@ export function replayShipResearch(world,cargoSave,research){
       analysis:Object.freeze({officer:command.officer,discipline:profile.discipline,report:profile.report})}));
   }
   return Object.freeze([...items.values()]);
+}
+/** Identified devices with a use on the surface; they travel with any team. */
+export function shipFieldGear(items){
+  return Object.freeze([...new Set(items.filter(item=>item.identified&&
+    Object.hasOwn(GROUND_FIELD_GEAR,item.id)).map(item=>item.id))].sort());
 }
 /** Preview only exposes the necessary discipline and skill, not the
  * undiscovered report. The UI must mask unidentified catalog labels. */
