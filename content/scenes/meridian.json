@@ -671,14 +671,88 @@
           "label": "Incursor Aegis",
           "x": 11,
           "y": 3,
-          "heading": "W"
+          "heading": "W",
+          "patrol": [
+            {
+              "x": 11,
+              "y": 3,
+              "heading": "W"
+            },
+            {
+              "x": 11,
+              "y": 3,
+              "heading": "W"
+            },
+            {
+              "x": 11,
+              "y": 3,
+              "heading": "W"
+            },
+            {
+              "x": 11,
+              "y": 3,
+              "heading": "W"
+            },
+            {
+              "x": 11,
+              "y": 2,
+              "heading": "N"
+            },
+            {
+              "x": 11,
+              "y": 1,
+              "heading": "W"
+            },
+            {
+              "x": 11,
+              "y": 2,
+              "heading": "S"
+            }
+          ]
         },
         {
           "id": "veil",
           "label": "Agente Velo",
           "x": 14,
           "y": 8,
-          "heading": "N"
+          "heading": "N",
+          "patrol": [
+            {
+              "x": 14,
+              "y": 8,
+              "heading": "N"
+            },
+            {
+              "x": 14,
+              "y": 8,
+              "heading": "N"
+            },
+            {
+              "x": 14,
+              "y": 8,
+              "heading": "N"
+            },
+            {
+              "x": 14,
+              "y": 8,
+              "heading": "N"
+            },
+            {
+              "x": 15,
+              "y": 8,
+              "heading": "E"
+            },
+            {
+              "x": 16,
+              "y": 8,
+              "heading": "N"
+            },
+            {
+              "x": 15,
+              "y": 8,
+              "heading": "W"
+            }
+          ]
         }
       ],
       "caches": [

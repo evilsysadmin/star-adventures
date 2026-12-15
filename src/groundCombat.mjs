@@ -5,6 +5,7 @@
 // so the same encounter plays differently with different away teams.
 import { OFFICERS } from './crew.mjs';
 import { groundSalvageCatalog } from './groundSalvage.mjs';
+import { groundPatrolWorld } from './groundPatrol.mjs';
 
 export const GROUND_COMBAT_RULES = Object.freeze({
   actionsPerRound: 3,
@@ -431,9 +432,10 @@ const COMMANDS = {
   loot: (world, state, c) => combatLoot(world, state, c.officer, c.hostile, c.item),
 };
 /** Rebuild combat from the contact positions and the order journal. */
-export function replayGroundCombat(world, officers, commands, gear = []) {
+/** Replays an encounter that began at patrol `beat` (0: the authored poses). */
+export function replayGroundCombat(world, officers, commands, gear = [], beat = 0) {
   if (!Array.isArray(commands) || commands.length > 2048) fail('Invalid combat journal');
-  let state = startGroundCombat(world, officers, gear);
+  let state = startGroundCombat(groundPatrolWorld(world, beat), officers, gear);
   for (const command of commands) {
     const apply = COMMANDS[command?.type];
     if (!apply) fail('Unknown combat command');
