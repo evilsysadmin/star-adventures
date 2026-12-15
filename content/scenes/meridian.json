@@ -680,6 +680,14 @@
           "y": 8,
           "heading": "N"
         }
+      ],
+      "caches": [
+        {
+          "id": "veil-cache",
+          "label": "Alijo de Velo",
+          "x": 16,
+          "y": 1
+        }
       ]
     }
   }

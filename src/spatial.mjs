@@ -68,6 +68,17 @@ export function validateWorld(world) {
         ids.add(hostile.id);
       }
     }
+    // Optional hidden caches: unique IDs on real, unoccupied floor. They do
+    // not block movement or sight and stay invisible until detected.
+    if (scene.caches !== undefined) {
+      if (!Array.isArray(scene.caches) || scene.caches.length > 8) fail('Invalid caches');
+      for (const cache of scene.caches) {
+        if (!object(cache) || !/^[a-z][a-z0-9-]{0,31}$/.test(cache.id ?? '') ||
+          !string(cache.label) || !validCoordinate(scene, cache.x, cache.y)) fail('Invalid cache');
+        if (occupied.has(tileId(cache.x, cache.y)) || ids.has(cache.id)) fail('Duplicate cache/tile');
+        ids.add(cache.id);
+      }
+    }
     if (!validCoordinate(scene, scene.spawn.x, scene.spawn.y) ||
       !HEADINGS.includes(scene.spawn.heading) ||
       occupied.has(tileId(scene.spawn.x, scene.spawn.y))) fail('Invalid scene spawn');
