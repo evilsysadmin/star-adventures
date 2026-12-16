@@ -33,6 +33,8 @@ jobs:
     name: React build and browser smoke
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      STAR_CI_PINNED_CHROMIUM: '1'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,8 +46,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend dependencies
         run: npm ci --prefix frontend --no-audit --no-fund
-      - name: Verify runner-installed Chrome
-        run: google-chrome --version
+      - name: Restore lockfile-pinned Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: star-ci-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install lockfile-pinned Chromium and system dependencies
+        working-directory: frontend
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify pinned Chromium WebGL2 availability
+        working-directory: frontend
+        run: node scripts/ci-webgl-preflight.mjs
       - name: Tactical camera, grid and animation contracts
         run: npm run test:grid --prefix frontend
       - name: Typecheck and bundle
@@ -66,6 +77,7 @@ jobs:
           name: star-adventures-react-visual-${{ github.sha }}
           path: |
             frontend/test-results/*.png
+            frontend/test-results/**/error-context.md
             frontend/package-lock.json
           if-no-files-found: warn
           retention-days: 14
@@ -76,6 +88,8 @@ jobs:
     # Measured main shards take 11–14 min on hosted runners; 15 cancelled a
     # healthy main run (2026-12-01) and blocked its staging release.
     timeout-minutes: 25
+    env:
+      STAR_CI_PINNED_CHROMIUM: '1'
     strategy:
       # Report failures on every shard; do not cancel unrelated checks.
       fail-fast: false
@@ -92,8 +106,17 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend dependencies
         run: npm ci --prefix frontend --no-audit --no-fund
-      - name: Verify runner-installed Chrome
-        run: google-chrome --version
+      - name: Restore lockfile-pinned Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: star-ci-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install lockfile-pinned Chromium and system dependencies
+        working-directory: frontend
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify pinned Chromium WebGL2 availability
+        working-directory: frontend
+        run: node scripts/ci-webgl-preflight.mjs
       - name: Browser journey, keyboard and mobile widths (shard ${{ matrix.shard }}/5)
         run: node scripts/run-browser-shard.mjs ${{ matrix.shard }}/5
       # Keep failed-shard diagnostics and PR screenshots, not five green-main archives.
@@ -102,6 +125,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: star-adventures-react-visual-part${{ matrix.shard }}-${{ github.sha }}
-          path: frontend/test-results/*.png
+          path: |
+            frontend/test-results/*.png
+            frontend/test-results/**/error-context.md
           if-no-files-found: warn
           retention-days: 14
