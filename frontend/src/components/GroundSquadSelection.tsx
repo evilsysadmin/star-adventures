@@ -31,7 +31,8 @@ import { groundFogOfWar, groundVisionCells } from '../../../src/groundFogOfWar.m
 import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.mjs';
 import { groundContextAction } from '../../../src/groundContextAction.mjs';
 import { SHOT_REASONS, type CombatLogEvent } from '../groundCombatSession';
-import { groundCombatGear, groundNoticeCells } from '../../../src/groundCombat.mjs';
+import { GROUND_STANCES, groundCombatGear, groundNoticeCells } from '../../../src/groundCombat.mjs';
+import { groundStanceBeats } from '../../../src/groundStance.mjs';
 import { groundScannerReadings } from '../../../src/groundScanner.mjs';
 import { playAcceptedTacticalShot } from '../isoTacticalShotAudio';
 import { GroundShotEffects, GroundFirePose, GroundFallenContact, useGroundShotPlayback, useGroundFireAssets } from './GroundShotEffects';
@@ -73,6 +74,20 @@ const tileShape = (col: number, row: number) => {
 // Authored hostile contacts stand on real floor and block movement exactly
 // like the engine's blockingTiles(); they are drawn only while in sight.
 export type SurfaceHostile = {id:string; label:string; x:number; y:number; heading:string; hp?:number};
+// The team's postures, in the order the dock cycles them.
+const STANCE_TEXT:Record<string,{label:string;name:string}>={
+  walk:{label:'Andar',name:'andando'},
+  crawl:{label:'Sigilo',name:'agachado'},
+  run:{label:'Correr',name:'corriendo'},
+};
+const NEXT_STANCE:Record<string,string>={walk:'crawl',crawl:'run',run:'walk'};
+/** What a posture costs and risks, from the same rules the orders use. */
+function stanceRule(stance:string){
+  const rule=(GROUND_STANCES as Record<string,{cellsPerBeat:number;hearing:number;sight:number}>)[stance];
+  return rule.cellsPerBeat+' casillas por turno; '+
+    (rule.hearing?'lo oyen a '+rule.hearing+(rule.hearing===1?' casilla':' casillas'):'nadie lo oye')+
+    ' y lo ven a '+rule.sight;
+}
 const surfaceHostiles: readonly SurfaceHostile[] = (scene as {hostiles?:SurfaceHostile[]}).hostiles ?? [];
 const NO_CACHES: readonly GroundCacheView[] = [];
 // In-place turn-based combat on this same board (src/groundCombat.mjs).
@@ -171,7 +186,7 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, fieldGear=[], truceTerms=null, caches=NO_CACHES, onEmergencyReturn, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onWait, onRealtimeToggle, disabled: externalDisabled = false,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, fieldGear=[], truceTerms=null, caches=NO_CACHES, onEmergencyReturn, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onWait, stance, onStance, onRealtimeToggle, disabled: externalDisabled = false,
   hostiles=surfaceHostiles, patrolNext=[], fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
@@ -202,6 +217,9 @@ export function GroundSquadSelection({
   onRealtimeStop?:(ids:string[])=>boolean;
   /** Hold position for one patrol beat (turn-based exploration only). */
   onWait?:()=>boolean;
+  /** The team's posture while patrols walk the map; absent when time does not matter. */
+  stance?:string;
+  onStance?:(stance:string)=>boolean;
   onRealtimeToggle?:()=>void;
   disabled?: boolean;
   // Contacts still on the map (authored, or none once an encounter ends).
@@ -423,11 +441,12 @@ export function GroundSquadSelection({
   const blocked=useMemo(()=>new Set([...wallCells,...knownHostileAt.keys()]),[knownHostileAt]);
   // Where each contact in sight would notice the team: its 90° view cone and
   // the cells it hears. Only for contacts the player can see, and only while
-  // exploring; the carried jammer narrows the cone as the rules do.
+  // exploring; the carried jammer and the team's posture shape it as the
+  // rules do (crouched: no hearing, seen at two cells; running: heard at three).
   const watchedCells=useMemo(()=>combat?[]:visibleHostiles.map(({hostile})=>({id:hostile.id,
-    cells:groundNoticeCells(mapWorld,hostile,groundCombatGear(fieldGear)) as {x:number;y:number}[]})),
+    cells:groundNoticeCells(mapWorld,hostile,groundCombatGear(fieldGear),stance??'walk') as {x:number;y:number}[]})),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibleHostiles,!!combat,mapWorld,fieldGear.join()]);
+    [visibleHostiles,!!combat,mapWorld,fieldGear.join(),stance]);
   // A patrol in sight shows its next step: a turn, or the cell it walks to.
   const patrolHints=useMemo(()=>combat?[]:visibleHostiles.flatMap(({hostile})=>{
     const next=patrolNext.find(pose=>pose.id===hostile.id);
@@ -1100,12 +1119,22 @@ export function GroundSquadSelection({
     if((shown.kind==='move'||shown.kind==='approach')&&shown.cell&&previewMove){
       const [x,y]=shown.cell.split(',').map(Number);
       const result=previewMove({x,y},[...selected]);
+      // While patrols walk the map the verdict says how long the order takes
+      // in the team's posture: one beat for every N cells of the longest walk.
+      let beats='';
+      if(result.ok&&stance&&!combat){
+        try{
+          const n=groundStanceBeats(Math.max(0,...result.paths.map(path=>path.length-1)),stance);
+          beats=' · '+n+(n===1?' turno':' turnos');
+        }catch{/* unknown posture: no estimate */}
+      }
       return {mode,ok:result.ok,target:shown.cell,stationCell,paths:result.ok?result.paths:[],
-        label:labelFor(result.ok),anchor:stationCell??shown.cell};
+        label:labelFor(result.ok)+beats,anchor:stationCell??shown.cell,
+        beats:beats?Number(beats.replace(/\D/g,'')):undefined};
     }
     return null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[shown,planned,disabled,selectionKey,unitsKey,previewMove,combat,knownHostileAt]);
+  },[shown,planned,disabled,selectionKey,unitsKey,previewMove,combat,knownHostileAt,stance]);
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (!gesture.current && event.pointerType==='mouse' && !disabled) {
       const onOfficer=!!(event.target as Element).closest('[data-officer-id]');
@@ -1660,6 +1689,7 @@ export function GroundSquadSelection({
             const [viewX,,viewW]=cameraView.split(' ').map(Number);
             const labelX=viewW>w+8?Math.min(Math.max(p.x,viewX+w/2+4),viewX+viewW-w/2-4):p.x;
             return <g data-testid="ground-move-preview-label" data-shifted={labelX!==p.x||undefined}
+              data-beats={(hoverPreview as {beats?:number}).beats}
               transform={'translate('+labelX+' '+(p.y-lift)+')'}>
               <rect x={-w/2} y="-11" width={w} height="17" rx="4" fill="#0b1e2a" fillOpacity=".92"
                 stroke={hoverPreview.ok?'#9cf5bf':'#ff8a80'} strokeWidth="1.2"/>
@@ -2127,6 +2157,19 @@ export function GroundSquadSelection({
           setLastNotice('move');
           setMoveNotice('El equipo espera en posición.');
         }}>Esperar</button>}
+      {/* While patrols walk the map: the team's posture, cycled walk → crouched
+          → run. Free to change; it times and voices every later order. */}
+      {onStance && stance && !realtime && Object.hasOwn(STANCE_TEXT,stance) && <button type="button"
+        data-testid="ground-stance" data-stance={stance} disabled={disabled}
+        aria-label={'Postura: '+STANCE_TEXT[stance].name+' · cambiar a '+STANCE_TEXT[NEXT_STANCE[stance]].name}
+        title={stanceRule(stance)}
+        onClick={()=>{
+          const next=NEXT_STANCE[stance];
+          if(!onStance(next))return;
+          setQueueFor(null);
+          setLastNotice('move');
+          setMoveNotice('El equipo avanza '+STANCE_TEXT[next].name+': '+stanceRule(next)+'.');
+        }}>{STANCE_TEXT[stance].label}</button>}
       <button type="button" data-testid="ground-inspect-probe"
         disabled={disabled || !probeAtHand}
         aria-label={'Investigar sonda ' + (probeAtHand ? 'con ' + selectedUnit?.name : '· requiere proximidad')}
