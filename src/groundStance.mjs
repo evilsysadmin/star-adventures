@@ -8,7 +8,10 @@ import { MAX_PATROL_BEAT, groundPatrolWorld } from './groundPatrol.mjs';
 const fail = message => { throw new GroundCombatError(message); };
 const isCell = cell => cell && Number.isSafeInteger(cell.x) && Number.isSafeInteger(cell.y);
 
-/** Patrol beats an order of this many cells takes; never less than one. */
+/**
+ * Patrol beats an order of this many cells takes; never less than one.
+ * @param {number} cells @param {string} [stance] @returns {number}
+ */
 export function groundStanceBeats(cells, stance = DEFAULT_GROUND_STANCE) {
   if (!Number.isSafeInteger(cells) || cells < 0) fail('Invalid walk length');
   return Math.max(1, Math.ceil(cells / groundStance(stance).cellsPerBeat));
@@ -20,9 +23,13 @@ export function groundStanceBeats(cells, stance = DEFAULT_GROUND_STANCE) {
  * Walkers advance one cell per step together; step s happens while the
  * patrols stand at beat + floor((s - 1) / cellsPerBeat). The first step at
  * which any walker, or any officer standing in `others`, is noticed is where
- * every walker stops: { contact: { step, beat, stops } }. Otherwise
- * { contact: null, beats }, the beats the whole order takes.
- * walks: [{ officerId, path: [start, ..., end] }]; others: [{ id, x, y }].
+ * every walker stops: { contact: { step, beat, stops }, beats } with the beats
+ * the order took until then. Otherwise { contact: null, beats }, the beats the
+ * whole order takes.
+ * @param {any} world
+ * @param {Array<{officerId: string, path: Array<{x: number, y: number}>}>} walks
+ * @param {{beat?: number, stance?: string, gear?: string[], others?: Array<{id: string, x: number, y: number}>}} [options]
+ * @returns {{contact: {step: number, beat: number, stops: Array<{officerId: string, x: number, y: number}>} | null, beats: number}}
  */
 export function groundStanceWalk(world, walks, { beat = 0, stance = DEFAULT_GROUND_STANCE, gear = [], others = [] } = {}) {
   if (!Array.isArray(walks)) fail('Invalid walks');
@@ -43,7 +50,7 @@ export function groundStanceWalk(world, walks, { beat = 0, stance = DEFAULT_GROU
       return { contact: { step, beat: posed, stops: walks.map(walk => {
         const { x, y } = at(walk, step);
         return { officerId: walk.officerId, x, y };
-      }) } };
+      }) }, beats: posed - beat + 1 };
   }
   return { contact: null, beats: groundStanceBeats(longest, stance) };
 }
