@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {waitGroundBeats} from './fixtures/browserStartProfiles';
+import {waitForAegisRound} from './fixtures/browserStartProfiles';
 import {waypointRibbonShift} from '../src/groundWaypointRibbon';
 import {groundObjectiveEdge} from '../src/groundObjectiveEdge';
 
@@ -132,7 +132,7 @@ test('discovered offscreen extraction cue is visible and full map removes it wit
  // Past Aegis during its round: Venn reads it from 8,4 and the team holds
  // until it walks north (a walk stops where a contact sees it).
  await move('venn',8,4);
- await waitGroundBeats(page,1);
+ await waitForAegisRound(page);
  await move('venn',10,5);
  await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
  const cue=page.getByTestId('ground-objective-edge');

@@ -35,9 +35,9 @@ test('Venn scans Aegis from outside its view and the team can wait for its round
   const wait=page.getByTestId('ground-wait');
   await expect(wait).toBeVisible();
   await page.screenshot({path:'test-results/science-scanner-'+width+'.png'});
+  // The walk to 8,4 took three beats; one more and Aegis walks north (beat
+  // 4). The scanner still follows it through the wall.
   await wait.click();
-  await wait.click();
-  // Beat 4: Aegis walked north; the scanner still follows it through the wall.
   await expect(aegis).toHaveAttribute('data-grid-y','2');
   await expect(aegis).toHaveAttribute('data-sensed','true');
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);

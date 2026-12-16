@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 import {readFileSync} from 'node:fs';
 
 // Playwright executes this file in Node ESM (not Vite's JSON loader): read
@@ -17,7 +18,7 @@ const blocked=new Set(world.scenes.surface.walls.map(c=>c.x+','+c.y));
 async function land(page:Page){
  await page.goto('/');
  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
- await page.getByTestId('captain-transport').click();
+ await page.getByTestId('captain-transport').click({timeout:25000});
  await page.getByTestId('transport-confirm').click();
  const board=page.getByTestId('ground-squad-board');
  await expect(board).toBeVisible();
@@ -160,6 +161,8 @@ for(const width of [390,1280]){
 
    // Continue to 5,6 to check that remembered structures remain correct
    // even when the default mobile camera no longer displays their pixels.
+   // Mira steps off 5,5 first, or the route goes round past Aegis's post.
+   await stepMiraAside(page);
    await page.getByTestId('ground-move-mode').click();
    await board.focus();
    for(let i=0;i<2;i++)await page.keyboard.press('ArrowLeft');

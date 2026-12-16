@@ -141,24 +141,61 @@ export async function waitGroundBeats(page:Page,beats:number){
   }
 }
 
+// Each order takes the patrol beats its walk needs, so journeys wait on the
+// pose Aegis must have rather than count beats.
+async function aegisPose(page:Page){
+  const aegis=page.getByTestId('ground-hostile-aegis');
+  if(!await aegis.count())return null;
+  return [await aegis.getAttribute('data-grid-x'),await aegis.getAttribute('data-grid-y'),
+    await aegis.getAttribute('data-heading')].join();
+}
+
+// Hold position until Aegis, in sight or read by the scanner, stands at this
+// cell facing this way.
+export async function waitForAegis(page:Page,x:number,y:number,heading:string){
+  for(let beat=0;beat<7;beat++){
+    const pose=await aegisPose(page);
+    if(pose===null)throw new Error('Aegis is neither in sight nor read by the scanner');
+    if(pose===[x,y,heading].join())return;
+    await waitGroundBeats(page,1);
+  }
+  throw new Error('Aegis did not reach '+x+','+y+' '+heading);
+}
+
+// Hold position until Aegis has left its post and walks north: the corridor
+// east is unwatched for this beat and the next. Seen at its post, a reading
+// that is lost on the next beat also means it walked off north, out of the
+// scanner's four cells.
+export async function waitForAegisRound(page:Page){
+  let atPost=false;
+  for(let beat=0;beat<7;beat++){
+    const pose=await aegisPose(page);
+    if(pose==='11,2,N'||(pose===null&&atPost))return;
+    if(pose===null)throw new Error('Aegis is neither in sight nor read by the scanner');
+    atPost=pose==='11,3,W';
+    await waitGroundBeats(page,1);
+  }
+  throw new Error('Aegis did not start its round');
+}
+
 // The stealthy way past Aegis on K-47: walks stop where a contact first
 // notices the team, and at its post Aegis watches every passage east. Venn
-// reads it with her scanner from 8,4, the team waits for its round (it walks
-// north at beat 4) and Venn crosses to 10,5 unseen. Leaves the patrol clock
-// at beat 5, Aegis at 11,1 facing west.
+// walks to 8,4 in short legs (the phone camera follows her; three beats in
+// all) and reads it with her scanner, the team waits for its round and Venn
+// crosses to 10,5 unseen. Leaves the patrol clock at beat 5, Aegis at 11,1
+// facing west.
 export async function slipPastAegis(page:Page){
   await orderGroundOfficer(page,'venn',7,4);
   await orderGroundOfficer(page,'venn',8,4);
-  await waitGroundBeats(page,2);
+  await waitForAegisRound(page);
   await orderGroundOfficer(page,'venn',10,5);
 }
 
-// After slipPastAegis: Dorn comes up to 8,4 (Aegis is out of reach of the
-// scanner then, so there is nothing to wait on) and the team holds one beat
-// while Aegis, read again, walks back to its post (beat 7, 11,3 facing west).
+// After slipPastAegis: Dorn comes up to 8,4, two beats in which Aegis walks
+// back to its post (beat 7, 11,3 facing west), read by Venn's scanner.
 export async function waitForAegisAtPost(page:Page){
   await orderGroundOfficer(page,'dorn',8,4);
-  await waitGroundBeats(page,1);
+  await waitForAegis(page,11,3,'W');
 }
 
 // Contact at Aegis's post with Venn at 10,4 and Dorn behind her at 8,4: slip
@@ -168,18 +205,6 @@ export async function engageAegisAtPost(page:Page){
   await slipPastAegis(page);
   await waitForAegisAtPost(page);
   await orderGroundOfficer(page,'venn',10,4);
-}
-
-// Hold position until Aegis (in sight or read by the scanner) has left its
-// post and walks north: the corridor east is unwatched for this beat and the
-// next. Independent of how many orders the journey already gave.
-export async function waitForAegisRound(page:Page){
-  const aegis=page.getByTestId('ground-hostile-aegis');
-  for(let beat=0;beat<7;beat++){
-    if(await aegis.getAttribute('data-grid-y')==='2'&&await aegis.getAttribute('data-heading')==='N')return;
-    await waitGroundBeats(page,1);
-  }
-  throw new Error('Aegis did not start its round');
 }
 
 // Mira lands on 5,5, the short way from the pad into the south rooms (5,6).

@@ -16,9 +16,10 @@ test('identified gear avoids the contact and then ends it by radio at '+width,as
  await page.getByTestId('transport-confirm').click();
  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
  const hud=page.getByTestId('ground-combat-hud');
+ // Eight cells to 7,4 take two beats; three more reach 10,4 in the third,
+ // with Aegis still at its post. Without the jammer the walk would stop at
+ // 9,4 and start the encounter.
  await order(page,'venn',7,4);
- await order(page,'venn',9,4);
- // Without the jammer this very cell starts the encounter.
  await order(page,'venn',10,4);
  await expect(page.getByTestId('ground-hostile-aegis')).toBeVisible();
  await expect(hud).toHaveCount(0);
