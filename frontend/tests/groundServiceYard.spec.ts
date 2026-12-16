@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {waitGroundBeats} from './fixtures/browserStartProfiles';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
@@ -47,6 +48,10 @@ for(const width of [390,1280]){
 
     await page.getByTestId('ground-camera-toggle').click();
     if(width<=520)await page.getByTestId('ground-map-sector').selectOption('all');
+    // At its post Aegis watches every way east and a walk stops where it is
+    // seen: Venn reads it from 8,4 and crosses while it walks its round.
+    await walk(page,8,4);
+    await waitGroundBeats(page,3);
     await walk(page,10,4);
     const yardFloor=page.getByTestId('ground-yard-floor-10,4');
     await expect(yardFloor).toHaveAttribute('data-fog','visible');

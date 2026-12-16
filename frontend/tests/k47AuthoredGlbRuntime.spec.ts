@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 import type {Page} from '@playwright/test';
 import {testGLB,publishedManifest} from './fixtures/k47TestGlb';
 
@@ -102,6 +103,7 @@ for(const width of [390,1280]){
   await expect(court).toHaveAttribute('data-renderer-state','ready',{timeout:20000});
   // Actually explore the front of the south shell instead of inventing
   // exploration state or bypassing the normal fog.
+  await stepMiraAside(page);
   await board.locator('[data-cell-id="5,6"]').click({button:'right'});
   await expect(court).toHaveAttribute('data-authored-art-ready',
     'south-industrial-shell',{timeout:35000});
@@ -137,6 +139,7 @@ test('live published K-47 falls back to normal scenery during public R2 outage',
  const board=page.getByTestId('ground-squad-board');
  const court=page.getByTestId('ground-landing-court-3d');
  await expect(court).toHaveAttribute('data-published-art-slots','3');
+ await stepMiraAside(page);
  await board.locator('[data-cell-id="5,6"]').click({button:'right'});
  await expect(page.getByTestId('ground-unit-venn'))
    .toHaveAttribute('data-grid-y','6',{timeout:35000});

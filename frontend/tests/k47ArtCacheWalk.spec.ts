@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 import {testGLB,publishedManifest} from './fixtures/k47TestGlb';
 
 // Walking rebuilds the 3D court scene as walls come into view. A verified
@@ -41,6 +42,7 @@ test('authored art is loaded once and survives walk-driven court rebuilds',async
  });
  // Real exploration: the south shell's front, then along and back.
  const venn=page.getByTestId('ground-unit-venn');
+ await stepMiraAside(page);
  for(const [x,y] of [[5,6],[6,6],[7,6],[3,6],[5,4]]){
   await board.locator('[data-cell-id="'+x+','+y+'"]').click({button:'right'});
   await expect(venn).toHaveAttribute('data-grid-x',String(x),{timeout:30_000});

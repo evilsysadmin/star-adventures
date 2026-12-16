@@ -181,3 +181,17 @@ export async function waitForAegisRound(page:Page){
   }
   throw new Error('Aegis did not start its round');
 }
+
+// Mira lands on 5,5, the short way from the pad into the south rooms (5,6).
+// With her there a walk to 5,6 routes round through the corridor Aegis
+// watches, and stops in its view. Step her aside to 6,5 and hand the
+// selection back to Venn.
+export async function stepMiraAside(page:Page){
+  await focusGroundOfficer(page,'mira');
+  await groundCell(page,6,5).click({button:'right'});
+  const mira=page.getByTestId('ground-unit-mira');
+  await expect(mira).toHaveAttribute('data-grid-x','6',{timeout:30_000});
+  await expect(mira).toHaveAttribute('data-grid-y','5');
+  await expect(mira).toHaveAttribute('data-walk-phase','idle',{timeout:30_000});
+  await focusGroundOfficer(page,'venn');
+}
