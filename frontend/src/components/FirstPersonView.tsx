@@ -10,12 +10,13 @@ import { BridgeInteriorView } from './BridgeInteriorView';
 import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type GroundTruceTermsView, type GroundCacheView, type SurfaceHostile } from './GroundSquadSelection';
 import type { GroundLootItem } from './GroundLootPanel';
 import {
-  groundContacts, groundCombatGear, DEFAULT_GROUND_STANCE, groundCarbineCarrier, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
+  groundContacts, groundCombatGear, groundCarbineCarrier, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
 } from '../../../src/groundCombat.mjs';
 import { groundPatrolWorld, groundPatrolNext, MAX_PATROL_BEAT } from '../../../src/groundPatrol.mjs';
 import { loadPatrolBeat, savePatrolBeat, clearPatrolBeat } from '../groundPatrolSession';
 import { groundStanceWalk } from '../../../src/groundStance.mjs';
+import { loadGroundStance, saveGroundStance, clearGroundStance, isGroundStance, type GroundStance } from '../groundStanceSession';
 import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
   describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
@@ -504,6 +505,11 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   const [patrolBeat, setPatrolBeat] = useState(() => loadPatrolBeat(localStorageOrNull()));
   const patrolBeatRef = useRef(patrolBeat);
   patrolBeatRef.current = patrolBeat;
+  // The team's posture (roadmap step 5): pace, noise and silhouette. Changing
+  // it is free; every later order is timed and noticed by it.
+  const [stance, setStanceState] = useState<GroundStance>(() => loadGroundStance(localStorageOrNull()));
+  const stanceRef = useRef(stance);
+  stanceRef.current = stance;
   const posedWorld = useMemo(() => {
     try { return groundPatrolWorld(liveWorld, patrolBeat); } catch { return liveWorld; }
   }, [liveWorld, patrolBeat]);
@@ -614,6 +620,9 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       clearPatrolBeat(localStorageOrNull());
       patrolBeatRef.current = 0;
       setPatrolBeat(0);
+      clearGroundStance(localStorageOrNull());
+      stanceRef.current = 'walk';
+      setStanceState('walk');
       const fresh = loadGroundCache(world, null);
       cacheRef.current = fresh;
       setCacheJournal(fresh);
@@ -663,7 +672,8 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       const officers = groundOfficers(live, squadIds, snapshot);
       // Only devices with a use in a fight enter the encounter record.
       const gear = [...groundCombatGear(fieldGearRef.current)];
-      if (!hailed && !groundContacts(live, officers, undefined, gear).length) return false;
+      const postured = officers.map(officer => ({...officer, stance: stanceRef.current}));
+      if (!hailed && !groundContacts(live, postured, undefined, gear).length) return false;
       // The beat is part of the proof: the encounter replays from those poses.
       const record: CombatRecord = {version: 1, journal: [], resolved: null,
         start: officers.map(({id, x, y}) => ({id, x, y})), ...(gear.length ? {gear} : {}),
@@ -690,7 +700,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       const others = groundOfficers(liveWorldRef.current, squadIds, current)
         .filter(officer => !moving.has(officer.id)).map(({id, x, y}) => ({id, x, y}));
       const timed = groundStanceWalk(liveWorldRef.current, walks, {beat: before,
-        stance: DEFAULT_GROUND_STANCE, gear: [...groundCombatGear(fieldGearRef.current)], others});
+        stance: stanceRef.current, gear: [...groundCombatGear(fieldGearRef.current)], others});
       halt = timed.contact;
       beats = timed.beats;
     } catch { return {halted: null, beats: 1}; }
@@ -742,6 +752,15 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     const after = Math.min(arrived + 1, MAX_PATROL_BEAT);
     setBeat(after);
     engageIfContact(snapshot, false, after);
+  };
+  // A new posture for the whole team, taken where it stands: no beat passes.
+  const changeStance = (next: string) => {
+    if (paused || !showSquad || stateRef.current.area !== 'surface' || !isGroundStance(next)) return false;
+    if (combatRef.current && !combatRef.current.resolved) return false;
+    stanceRef.current = next;
+    setStanceState(next);
+    saveGroundStance(next, localStorageOrNull());
+    return true;
   };
   // Holding position is an order too: the patrols take their step.
   const waitBeat = () => {
@@ -1239,6 +1258,8 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
                   .filter(officer=>officer.route.length>0).map(officer=>officer.id)??[]}
                 onRealtimeStop={realtime.stop}
                 onWait={waitBeat}
+                stance={combat || realtime.state || !patrolNext.length ? undefined : stance}
+                onStance={changeStance}
                 onRealtimeToggle={combat?undefined:()=>realtime.state?realtime.disable():realtime.enable()}
                 onInspectProbe={id => useGroundStation(id, 'probe')}
                 onAssistCivilians={id => useGroundStation(id, 'relief-point')}

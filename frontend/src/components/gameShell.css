@@ -574,6 +574,26 @@
   .ground-squad-toolbar:has([data-testid="ground-wait"]) button{
     min-width:0;font-size:9px;
   }
+  /* The posture joins the dock wherever patrols walk the map: one row still,
+     up to eight orders beside the uplink with a patrol in sight. */
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-stance"]){
+    grid-template-columns:repeat(6,minmax(0,1fr));
+  }
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-stance"]):has([data-testid="ground-wait"]),
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-stance"]):has([data-testid="ground-perimeter-contact"]){
+    grid-template-columns:repeat(7,minmax(0,1fr));
+  }
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-stance"]):has([data-testid="ground-wait"]):has([data-testid="ground-perimeter-contact"]){
+    grid-template-columns:repeat(8,minmax(0,1fr));
+  }
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+  .ground-squad-toolbar:has([data-testid="ground-stance"]) button{
+    min-width:0;font-size:9px;
+  }
 }
 
 /* The mobile map inspector docks in the empty upper-left margin, under the
@@ -744,6 +764,9 @@
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-toolbar button[data-testid="ground-move-mode"]::before{content:'⌖'}
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-toolbar button[data-testid="ground-inspect-probe"]::before{content:'◈'}
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-toolbar button[data-testid="ground-assist-civilians"]::before{content:'✚'}
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-toolbar button[data-testid="ground-stance"][data-stance=walk]::before{content:'⇢'}
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-toolbar button[data-testid="ground-stance"][data-stance=crawl]::before{content:'⤓'}
+  .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-toolbar button[data-testid="ground-stance"][data-stance=run]::before{content:'⇉'}
   .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad-toolbar button:disabled{
     opacity:.55;
   }
