@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 import {testGLB,publishedManifest} from './fixtures/k47TestGlb';
 
 // Walking rebuilds the 3D court scene as walls come into view. A verified
@@ -41,7 +42,9 @@ test('authored art is loaded once and survives walk-driven court rebuilds',async
  });
  // Real exploration: the south shell's front, then along and back.
  const venn=page.getByTestId('ground-unit-venn');
- for(const [x,y] of [[5,6],[6,6],[7,6],[3,6],[5,4]]){
+ await stepMiraAside(page);
+ // Back north to 5,3: Mira, stepped aside to 6,5, stands in front of 5,4.
+ for(const [x,y] of [[5,6],[6,6],[7,6],[3,6],[5,3]]){
   await board.locator('[data-cell-id="'+x+','+y+'"]').click({button:'right'});
   await expect(venn).toHaveAttribute('data-grid-x',String(x),{timeout:30_000});
   await expect(venn).toHaveAttribute('data-grid-y',String(y),{timeout:30_000});

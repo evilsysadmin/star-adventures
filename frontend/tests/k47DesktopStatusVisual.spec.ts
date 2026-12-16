@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
@@ -59,6 +60,7 @@ for(const {width,height} of [{width:1280,height:850},{width:1757,height:800}]){
   await expect(page.getByTestId('ground-select-all')).toBeInViewport();
   await expect(page.getByTestId('ground-move-mode')).toBeInViewport();
   await expect(board.locator('polygon[data-cell-id]')).toHaveCount(216);
+  await stepMiraAside(page);
   await board.locator('[data-cell-id="5,6"]').click({button:'right'});
   await expect(leader).toHaveAttribute('data-grid-x','5',{timeout:30000});
   await expect(leader).toHaveAttribute('data-grid-y','6');
@@ -91,6 +93,7 @@ test('K-47 mobile command hit targets reach 44px without HUD overlap',async({pag
   expect(hit?.height??0).toBeGreaterThanOrEqual(44);
  }
  await expect(board.locator('polygon[data-cell-id]')).toHaveCount(216);
+ await stepMiraAside(page);
  await board.locator('[data-cell-id="5,6"]').click({button:'right'});
  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','6',{timeout:30000});
  await page.screenshot({path:'test-results/k47-mobile-touch44-command-390.png'});

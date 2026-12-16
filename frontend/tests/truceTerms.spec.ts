@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {orderGroundOfficer as order} from './fixtures/browserStartProfiles';
+import {orderGroundOfficer as order,engageAegisAtPost} from './fixtures/browserStartProfiles';
 
 // A ceasefire is a real alternative to fighting for the Veil agent's gear:
 // its negotiator may demand one device, once, without searching anybody.
@@ -19,10 +19,7 @@ test('the negotiator demands the Veil credentials as the price of a ceasefire at
  await page.getByTestId('captain-transport').click();
  await page.getByTestId('transport-confirm').click();
  const hud=page.getByTestId('ground-combat-hud');
- await order(page,'venn',7,4);
- await order(page,'venn',10,5);
- await order(page,'dorn',8,4);
- await order(page,'venn',10,4);
+ await engageAegisAtPost(page);
  await expect(hud).toHaveAttribute('data-phase','squad');
  // Venn steps out of the doorway; Dorn closes in to negotiate.
  await order(page,'venn',11,6);

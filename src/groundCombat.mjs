@@ -170,6 +170,27 @@ export function firstContactOnPath(world, officerId, path, hostiles = surface(wo
   return path.findIndex(cell => groundContacts(world, [{ id: officerId, ...cell }], hostiles).length > 0);
 }
 
+/**
+ * A walk that meets a contact on the way stops there (Away Team roadmap,
+ * perception step). The walking officers advance one cell per step
+ * together; the first step at which any of them is seen or heard is where
+ * every walker stops. Returns { step, stops } or null if the whole walk
+ * stays unnoticed. walks: [{ officerId, path: [start, ..., end] }].
+ */
+export function groundWalkContact(world, walks, gear = []) {
+  if (!Array.isArray(walks)) fail('Invalid walks');
+  for (const walk of walks)
+    if (!walk || typeof walk.officerId !== 'string' || !Array.isArray(walk.path) || !walk.path.length) fail('Invalid walks');
+  const at = (walk, step) => walk.path[Math.min(step, walk.path.length - 1)];
+  const longest = Math.max(0, ...walks.map(walk => walk.path.length - 1));
+  for (let step = 1; step <= longest; step++) {
+    const officers = walks.map(walk => ({ id: walk.officerId, ...at(walk, step) }));
+    if (groundContacts(world, officers, undefined, gear).length)
+      return { step, stops: walks.map(walk => ({ officerId: walk.officerId, x: at(walk, step).x, y: at(walk, step).y })) };
+  }
+  return null;
+}
+
 /** Contact: the squad, where it actually stands, meets the authored hostiles. */
 export function startGroundCombat(world, officers, gear = []) {
   const scene = surface(world, true);

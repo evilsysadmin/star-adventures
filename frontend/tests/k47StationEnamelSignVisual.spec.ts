@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 
 // Screenshot the actual K-47 scene, never a recreated mock. A single
 // temporary CSS counterfactual restores the prior gold-card materials on
@@ -71,6 +72,7 @@ for(const width of [390,1280]){
   const board=await land(page);
   await compareSameFrame(page,width,'landing');
   // Actual squad order, no injected explored cells or mocked positions.
+  await stepMiraAside(page);
   await board.locator('[data-cell-id="5,6"]').click({button:'right'});
   const venn=page.getByTestId('ground-unit-venn');
   await expect(venn).toHaveAttribute('data-grid-x','5',{timeout:30000});

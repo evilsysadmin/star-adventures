@@ -89,11 +89,10 @@ export const aegisMedkitStorageState = (item='k47:aegis:field-medkit') => {
 export const groundCell=(page:Page,x:number,y:number)=>
   page.getByTestId('ground-squad-board').locator('polygon[data-cell-id="'+x+','+y+'"]');
 
-// Plan and confirm one walk on the landing map, as a player does.
-export async function orderGroundOfficer(page:Page,officer:string,x:number,y:number){
+// Select one officer and let the phone camera re-centre on them.
+export async function focusGroundOfficer(page:Page,officer:string){
   await page.getByTestId('ground-select-'+officer).click();
   await expect(page.getByTestId('ground-select-'+officer)).toHaveAttribute('aria-pressed','true');
-  // The phone camera re-centres on the new selection: let it settle first.
   const board=page.getByTestId('ground-squad-board');
   let pan=await board.getAttribute('data-camera-pan');
   await expect.poll(async()=>{
@@ -101,6 +100,11 @@ export async function orderGroundOfficer(page:Page,officer:string,x:number,y:num
     const now=await board.getAttribute('data-camera-pan');
     const settled=now===pan;pan=now;return settled;
   },{timeout:10_000}).toBe(true);
+}
+
+// Plan and confirm one walk on the landing map, as a player does.
+export async function orderGroundOfficer(page:Page,officer:string,x:number,y:number){
+  await focusGroundOfficer(page,officer);
   const unit=page.getByTestId('ground-unit-'+officer);
   await groundCell(page,x,y).click({force:true});
   await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
@@ -126,3 +130,68 @@ export async function extractOuterArray(page:Page){
 
 // Relative to the frontend working directory, as in playwright.config.ts.
 export const legacyDiagnosticsStorageState = './tests/tactical-existing.storageState.json';
+
+// Hold position for one patrol beat («Esperar», offered while a patrol is
+// in sight or read by the scanner).
+export async function waitGroundBeats(page:Page,beats:number){
+  const wait=page.getByTestId('ground-wait');
+  for(let beat=0;beat<beats;beat++){
+    await expect(wait).toBeEnabled();
+    await wait.click();
+  }
+}
+
+// The stealthy way past Aegis on K-47: walks stop where a contact first
+// notices the team, and at its post Aegis watches every passage east. Venn
+// reads it with her scanner from 8,4, the team waits for its round (it walks
+// north at beat 4) and Venn crosses to 10,5 unseen. Leaves the patrol clock
+// at beat 5, Aegis at 11,1 facing west.
+export async function slipPastAegis(page:Page){
+  await orderGroundOfficer(page,'venn',7,4);
+  await orderGroundOfficer(page,'venn',8,4);
+  await waitGroundBeats(page,2);
+  await orderGroundOfficer(page,'venn',10,5);
+}
+
+// After slipPastAegis: Dorn comes up to 8,4 (Aegis is out of reach of the
+// scanner then, so there is nothing to wait on) and the team holds one beat
+// while Aegis, read again, walks back to its post (beat 7, 11,3 facing west).
+export async function waitForAegisAtPost(page:Page){
+  await orderGroundOfficer(page,'dorn',8,4);
+  await waitGroundBeats(page,1);
+}
+
+// Contact at Aegis's post with Venn at 10,4 and Dorn behind her at 8,4: slip
+// past, wait for Aegis to return, then step into its view. The encounter
+// starts at beat 7, Aegis at 11,3 W.
+export async function engageAegisAtPost(page:Page){
+  await slipPastAegis(page);
+  await waitForAegisAtPost(page);
+  await orderGroundOfficer(page,'venn',10,4);
+}
+
+// Hold position until Aegis (in sight or read by the scanner) has left its
+// post and walks north: the corridor east is unwatched for this beat and the
+// next. Independent of how many orders the journey already gave.
+export async function waitForAegisRound(page:Page){
+  const aegis=page.getByTestId('ground-hostile-aegis');
+  for(let beat=0;beat<7;beat++){
+    if(await aegis.getAttribute('data-grid-y')==='2'&&await aegis.getAttribute('data-heading')==='N')return;
+    await waitGroundBeats(page,1);
+  }
+  throw new Error('Aegis did not start its round');
+}
+
+// Mira lands on 5,5, the short way from the pad into the south rooms (5,6).
+// With her there a walk to 5,6 routes round through the corridor Aegis
+// watches, and stops in its view. Step her aside to 6,5 and hand the
+// selection back to Venn.
+export async function stepMiraAside(page:Page){
+  await focusGroundOfficer(page,'mira');
+  await groundCell(page,6,5).click({button:'right'});
+  const mira=page.getByTestId('ground-unit-mira');
+  await expect(mira).toHaveAttribute('data-grid-x','6',{timeout:30_000});
+  await expect(mira).toHaveAttribute('data-grid-y','5');
+  await expect(mira).toHaveAttribute('data-walk-phase','idle',{timeout:30_000});
+  await focusGroundOfficer(page,'venn');
+}

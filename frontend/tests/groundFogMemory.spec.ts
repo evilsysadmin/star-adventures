@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {focusGroundOfficer,orderGroundOfficer,waitGroundBeats} from './fixtures/browserStartProfiles';
 
 // Discovered terrain is never forgotten when the squad moves: it only turns
 // grey. Grey terrain shows WHAT is there, never WHO is there now.
@@ -65,13 +66,24 @@ test('a remembered cell does not tell who stands on it now at '+width,async({pag
   await land(page,width,height);
   const aegis=page.getByTestId('ground-hostile-aegis');
   await page.getByTestId('ground-select-venn').click();
+  // Past Aegis during its round (a walk stops where it is seen), then the
+  // team holds until it is back at its post, in sight of Venn at 10,5 and
+  // outside its west-facing view cone: no contact.
   await walkRecordingFog(page,7,4);
+  await walkRecordingFog(page,8,4);
+  await waitGroundBeats(page,2);
   await walkRecordingFog(page,10,5);
-  // Sighted from beside it, outside its west-facing view cone: no contact yet.
+  await orderGroundOfficer(page,'mira',5,4);
+  await waitGroundBeats(page,1);
   await expect(aegis).toHaveCount(1);
+  await expect(aegis).toHaveAttribute('data-grid-x','11');
+  await expect(aegis).not.toHaveAttribute('data-sensed','true');
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
-  // Venn steps back west, out of sight and of her scanner's four cells:
-  // the raider's cell is only remembered.
+  // It holds its post for four beats; when it walks north the corridor is
+  // free and Venn steps back west, out of sight and of her scanner's four
+  // cells: the raider's cell is only remembered.
+  await waitGroundBeats(page,4);
+  await focusGroundOfficer(page,'venn');
   await walkRecordingFog(page,7,4);
   const board=page.getByTestId('ground-squad-board');
   await expect(board.locator('[data-fog-cell="11,3"]')).toHaveAttribute('data-fog-state','remembered');

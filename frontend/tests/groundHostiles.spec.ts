@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {focusGroundOfficer,slipPastAegis,waitForAegisAtPost} from './fixtures/browserStartProfiles';
 
 // Authored hostile contacts stand on the real landing map. They are only
 // drawn once in the squad's line of sight, block movement like the engine,
@@ -26,17 +27,14 @@ test('hostile contact appears in sight, blocks orders and is named at '+width,as
   await page.getByTestId('ground-select-venn').click();
   const board=page.getByTestId('ground-squad-board');
   const venn=page.getByTestId('ground-unit-venn');
-  // In short legs: the phone camera follows Venn, so each step is on screen.
-  // 10,5 is in sight of Aegis but outside its view cone (it faces west).
-  for(const [x,y] of [[7,4],[10,5]]){
-    const leg=board.locator('polygon[data-cell-id="'+x+','+y+'"]');
-    await leg.click({force:true});
-    await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
-    await leg.click({force:true});
-    await expect(venn).toHaveAttribute('data-grid-x',String(x),{timeout:20_000});
-    await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
-  }
+  // Past its post during its round, then wait for it to return: from 10,5
+  // Venn has Aegis in sight, outside its view cone (it faces west).
+  await slipPastAegis(page);
+  await waitForAegisAtPost(page);
+  await focusGroundOfficer(page,'venn');
+  await expect(venn).toHaveAttribute('data-grid-x','10');
   await expect(aegis).toHaveCount(1);
+  await expect(aegis).not.toHaveAttribute('data-sensed','true');
   await expect(aegis).toHaveAttribute('data-grid-x','11');
   await expect(aegis).toHaveAttribute('data-grid-y','3');
   // Its view cone is on the map: ahead (west) is watched, where Venn stands is not.

@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
@@ -118,6 +119,7 @@ for(const width of [390,1280]){
   const board=page.getByTestId('ground-squad-board');
   const court=page.getByTestId('ground-landing-court-3d');
   await expect(court).toHaveAttribute('data-renderer-state','ready',{timeout:20000});
+  await stepMiraAside(page);
   await board.locator('[data-cell-id="5,6"]').click({button:'right'});
   await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','6');
   await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-walk-phase','idle',{timeout:26000});
@@ -158,6 +160,7 @@ test('WebGL-denied industrial hangar keeps canonical SVG frontage',async({page})
  await land(page);
  const board=page.getByTestId('ground-squad-board');
  const court=page.getByTestId('ground-landing-court-3d');
+ await stepMiraAside(page);
  await board.locator('[data-cell-id="5,6"]').click({button:'right'});
  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','6');
  await expect(court).toHaveAttribute('data-renderer-state','fallback');

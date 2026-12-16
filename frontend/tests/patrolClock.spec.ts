@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {orderGroundOfficer as order} from './fixtures/browserStartProfiles';
+import {orderGroundOfficer as order,waitGroundBeats} from './fixtures/browserStartProfiles';
 
 // Patrols (decided 2026-12-15): every accepted order is one beat. Aegis holds
 // its post for four beats, then walks north and back; the map shows its next
@@ -27,7 +27,8 @@ test('Aegis walks its round and the team slips through the gap at '+width,async(
   const hud=page.getByTestId('ground-combat-hud');
   const next=page.getByTestId('ground-hostile-next-aegis');
   await order(page,'venn',7,4);
-  await order(page,'venn',10,5);
+  // 8,4: out of its cone and hearing; Venn's scanner reads the sentry.
+  await order(page,'venn',8,4);
   // Beat 2: at its post, watching the corridor; it holds after the next order.
   const aegis=page.getByTestId('ground-hostile-aegis');
   await expect(aegis).toHaveAttribute('data-grid-y','3');
@@ -36,20 +37,16 @@ test('Aegis walks its round and the team slips through the gap at '+width,async(
   const watch=page.getByTestId('ground-hostile-watch-aegis');
   expect(((await watch.getAttribute('data-cells'))??'').split(' ')).toContain('10,4');
   // Beat 3: still at its post, but the map says it walks north next.
-  // (Venn waits beside its post, out of its cone and beyond its hearing.)
-  await order(page,'venn',11,5);
+  await waitGroundBeats(page,1);
   expect(await pose(page)).toBe('11,3,W');
   await expect(next).toHaveAttribute('data-cell','11,2');
   await expect(next).toHaveAttribute('data-heading','N');
-  await expect(next).toBeInViewport();
   await page.screenshot({path:'test-results/patrol-next-step-'+width+'.png'});
-  // Beat 4: it walked north out of the team's sight; Venn's scanner still
-  // reads it through the wall, and its cone now looks north, off the corridor.
-  await order(page,'venn',10,5);
-  await expect(aegis).toHaveAttribute('data-sensed','true');
+  // Beat 4: it walked north; its cone looks north, off the corridor.
+  await waitGroundBeats(page,1);
   expect(await pose(page)).toBe('11,2,N');
   expect(((await watch.getAttribute('data-cells'))??'').split(' ')).not.toContain('10,4');
-  // 10,4 was in its view cone at the post: now Venn slips into the corridor.
+  // 9,4 and 10,4 were in its view cone at the post: now Venn slips through.
   await order(page,'venn',10,4);
   await expect(hud).toHaveCount(0);
   // F5 keeps the patrol clock, not only the team.
@@ -73,6 +70,35 @@ test('Aegis walks its round and the team slips through the gap at '+width,async(
 });
 
 for(const [width,height] of [[1280,850],[390,844]] as const)
+test('a walk stops where Aegis first sees the team at '+width,async({page})=>{
+  test.setTimeout(120_000);
+  await land(page,width,height);
+  await order(page,'venn',7,4);
+  // Ordered to 10,5 while Aegis holds its post: the route crosses its view
+  // at 9,4, and Venn stops there; the encounter starts from that cell.
+  const venn=page.getByTestId('ground-unit-venn');
+  await page.getByTestId('ground-select-venn').click();
+  const target=page.getByTestId('ground-squad-board').locator('polygon[data-cell-id="10,5"]');
+  await target.click({force:true});
+  await expect(page.getByTestId('ground-move-preview')).toHaveAttribute('data-preview-mode','planned');
+  await target.click({force:true});
+  await expect(page.getByTestId('ground-combat-hud')).toHaveAttribute('data-phase','squad',{timeout:20_000});
+  await expect(venn).toHaveAttribute('data-grid-x','9');
+  await expect(venn).toHaveAttribute('data-grid-y','4');
+  // The order notice says where the walk really ended.
+  await expect(page.getByText('Nara Venn se detiene en 9:4: un contacto la ha detectado.').first()).toBeVisible();
+  const record=JSON.parse((await page.evaluate(()=>
+    localStorage.getItem('shadowops.star-adventures.ground-combat.v1')))!);
+  expect(record.start).toContainEqual({id:'venn',x:9,y:4});
+  expect(record.beat).toBe(1);
+  await page.screenshot({path:'test-results/walk-halted-'+width+'.png'});
+  // F5: the squad journal holds the stop, not the ordered destination.
+  await page.reload();
+  await expect(page.getByTestId('ground-combat-hud')).toHaveAttribute('data-phase','squad',{timeout:25_000});
+  await expect(venn).toHaveAttribute('data-grid-x','9');
+});
+
+for(const [width,height] of [[1280,850],[390,844]] as const)
 test('the team holds position while a patrol in sight walks on at '+width,async({page})=>{
   test.setTimeout(120_000);
   await land(page,width,height);
@@ -80,8 +106,9 @@ test('the team holds position while a patrol in sight walks on at '+width,async(
   // No patrol in sight at the landing: no such order.
   await expect(wait).toHaveCount(0);
   await order(page,'venn',7,4);
-  await order(page,'venn',10,5);
-  // Aegis in sight: holding position is offered, and it is a real beat.
+  await expect(wait).toHaveCount(0);
+  await order(page,'venn',8,4);
+  // Aegis read by the scanner: holding position is offered, and it is a real beat.
   await expect(wait).toBeVisible();
   // The touch dock keeps every order on one row with the extra button.
   const rows=await page.getByTestId('ground-select-all').locator('xpath=..').locator('button')
@@ -89,17 +116,15 @@ test('the team holds position while a patrol in sight walks on at '+width,async(
   expect(rows).toBe(1);
   await page.screenshot({path:'test-results/patrol-wait-'+width+'.png'});
   await wait.click();
-  await expect(page.getByTestId('ground-selection-status').or(page.getByTestId('ground-move-status')).first()).toBeVisible();
   expect(await pose(page)).toBe('11,3,W');
   await expect(page.getByTestId('ground-hostile-next-aegis')).toHaveAttribute('data-cell','11,2');
-  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','10');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','8');
   expect(await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.patrol-beat.v1')))
     .toBe(JSON.stringify({version:1,beat:3}));
-  // Once more: Aegis walks off north, out of sight; the scanner keeps the
-  // reading, so the team can keep timing its round.
+  // Once more: Aegis walks off north; the scanner keeps the reading, so the
+  // team can keep timing its round.
   await wait.click();
-  const aegis=page.getByTestId('ground-hostile-aegis');
-  await expect(aegis).toHaveAttribute('data-sensed','true');
+  await expect(page.getByTestId('ground-hostile-aegis')).toHaveAttribute('data-sensed','true');
   expect(await pose(page)).toBe('11,2,N');
   await expect(wait).toBeVisible();
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
