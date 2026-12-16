@@ -31,7 +31,8 @@ jobs:
 
   web:
     name: React build and browser smoke
-    runs-on: ubuntu-latest
+    # Playwright 1.55.1 supports this runner; ubuntu-latest has moved to 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       STAR_CI_PINNED_CHROMIUM: '1'
@@ -84,7 +85,8 @@ jobs:
 
   web-browser-rest:
     name: Remaining Chrome journeys (shard ${{ matrix.shard }}/5)
-    runs-on: ubuntu-latest
+    # Playwright 1.55.1 supports this runner; ubuntu-latest has moved to 26.04.
+    runs-on: ubuntu-24.04
     # Measured main shards take 11–14 min on hosted runners; 15 cancelled a
     # healthy main run (2026-12-01) and blocked its staging release.
     timeout-minutes: 25
