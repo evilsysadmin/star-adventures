@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 import {readFileSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -19,6 +20,10 @@ async function openGame(page:Page){
  await page.getByTestId('transport-confirm').click();
  const court=page.getByTestId('ground-landing-court-3d');
  await expect(court).toHaveAttribute('data-renderer-state','ready',{timeout:25000});
+ // The normal south passage is occupied by Mira at landing. Use the same
+ // real officer order as other K-47 art journeys, on BOTH A/B branches.
+ // Otherwise Venn detours into Aegis's view and the patrol stops the walk.
+ await stepMiraAside(page);
  return page.getByTestId('ground-squad-board');
 }
 async function walk(page:Page,cell:string){
