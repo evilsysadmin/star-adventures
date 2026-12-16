@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {waitGroundBeats} from './fixtures/browserStartProfiles';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
@@ -51,7 +52,10 @@ for(const width of [390,1280]){
   await page.getByTestId('ground-camera-toggle').click();
   if(width<=520)await page.getByTestId('ground-map-sector').selectOption('all');
   await expect(board).toHaveAttribute('viewBox','-72 0 1280 640');
-  // Aegis faces west down this corridor: 10,5 reveals it without entering its view cone.
+  // At its post Aegis watches every way east and a walk stops where it is
+  // seen: Venn reads it from 8,4 and crosses while it walks its round.
+  await walk(page,8,4);
+  await waitGroundBeats(page,3);
   await walk(page,10,5);
   const corridorFloor=page.getByTestId('ground-service-floor-9,4');
   await expect(corridorFloor).toHaveAttribute('data-fog','visible');
@@ -96,6 +100,10 @@ for(const width of [390,1280]){
   await expect(page.getByTestId('ground-camera-toggle'))
     .toHaveAttribute('aria-pressed','false');
 
+  // Aegis is back at its post and the way home crosses its view: Venn
+  // steps back to 9,6, reads it, and returns while it walks its round.
+  await walk(page,9,6);
+  await waitGroundBeats(page,3);
   await walk(page,4,5);
   await expect(wall).toHaveAttribute('data-fog','remembered');
   await page.reload();

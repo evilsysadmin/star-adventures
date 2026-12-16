@@ -51,7 +51,8 @@ import './groundSquadSelection.css';
 
 type Officer = { id: string; name: string };
 type Point = { x: number; y: number };
-type GroundMoveResult = boolean | { moved: boolean; walks: Array<{officerId: string; path: Point[]}> };
+// halted: a contact noticed a walker on the way and every walker stopped there.
+type GroundMoveResult = boolean | { moved: boolean; walks: Array<{officerId: string; path: Point[]}>; halted?: boolean };
 type WalkSession = {officerId:string; path:Point[]; started:number};
 type WalkPose = {officerId:string; x:number; y:number; gridX:number; gridY:number; frame:number; side:IsoSpriteSide|null};
 type Gesture = { startedAt:number; pointerId: number; start: Point; target: string | null; tile: string | null; additive: boolean; dragged: boolean };
@@ -861,7 +862,12 @@ export function GroundSquadSelection({
     const name = selected.length === 1 ? squad.find(officer => officer.id === selected[0])?.name :
       'Formación de ' + selected.length + ' oficiales';
     if(success&&realtime)setOrderedIds([...selected]);
-    setMoveNotice(success ? name + (realtime?' en marcha hacia ':' en torno a ') +
+    // Noticed on the way: say where the walk really ended, not the order.
+    const halted=success&&typeof outcome!=='boolean'&&outcome.halted;
+    const stop=halted&&selected.length===1?outcome.walks.find(walk=>walk.officerId===selected[0])?.path.at(-1):null;
+    setMoveNotice(halted ? (stop ? name+' se detiene en '+stop.x+':'+stop.y+': un contacto la ha detectado.'
+      : name+' se detiene: un contacto ha detectado al equipo.') :
+      success ? name + (realtime?' en marcha hacia ':' en torno a ') +
       (realtime?groundMoveTargetLabel(destination,selected.length):x+':'+y) :
       append?'No se pudo añadir el destino; se conserva la ruta anterior.':
       'No existe una formación segura: casilla ocupada o destino bloqueado.');

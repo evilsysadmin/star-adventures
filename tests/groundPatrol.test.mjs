@@ -76,3 +76,20 @@ test('patrols are validated as content',()=>{
   clash.scenes.surface.hostiles[0].patrol=[start,{x:11,y:4,heading:'S'},{x:11,y:3,heading:'W'},{x:11,y:3,heading:'W'}];
   assert.throws(()=>validateWorld(clash),/collide/);
 });
+
+test('a walk stops at the first step where a walker is noticed',async()=>{
+  const {groundWalkContact}=await import('../src/groundCombat.mjs');
+  const corridor=[{x:7,y:3},{x:7,y:4},{x:8,y:4},{x:9,y:4},{x:10,y:4}];
+  // At its post Aegis watches 9,4: Venn stops there, not at 10,4.
+  assert.deepEqual(groundWalkContact(world,[{officerId:'venn',path:corridor}]),
+    {step:3,stops:[{officerId:'venn',x:9,y:4}]});
+  // On its round the corridor is open, and the whole walk goes through.
+  assert.equal(groundWalkContact(groundPatrolWorld(world,4),[{officerId:'venn',path:corridor}]),null);
+  // Walkers advance together: Dorn, one cell behind, stops where he is then.
+  const behind=[{x:6,y:3},...corridor.slice(0,4)];
+  assert.deepEqual(groundWalkContact(world,[{officerId:'venn',path:corridor},{officerId:'dorn',path:behind}]),
+    {step:3,stops:[{officerId:'venn',x:9,y:4},{officerId:'dorn',x:8,y:4}]});
+  // The jammer blinds the cone: only hearing can stop the walk then.
+  assert.equal(groundWalkContact(world,[{officerId:'venn',path:corridor}],['sensor-jammer']),null);
+  assert.throws(()=>groundWalkContact(world,[{officerId:'venn',path:[]}]),/Invalid walks/);
+});

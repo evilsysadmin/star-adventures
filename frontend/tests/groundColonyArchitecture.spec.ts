@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {waitGroundBeats} from './fixtures/browserStartProfiles';
 
 // Environment is decoration, not a replacement for real landing orders.
 test.use({storageState:{cookies:[],origins:[]}});
@@ -136,9 +137,15 @@ for(const width of [390,1280]) {
   await board.screenshot({path:'test-results/away-architecture-initial-'+width+'.png'});
   // The east building doesn't leak through fog; only an accepted real path
   // reveals it. Rendering must never intercept the right-click ground command.
-  // Aegis faces west down this corridor: 10,5 reveals it without entering its view cone.
-  await orderCell(page,10,5);
+  // At its post Aegis watches every way east, and a walk stops where it is
+  // seen: Venn reads it with her scanner from 8,4, the team holds while it
+  // walks its round (beat 4), and she crosses to 10,5 unseen.
   const venn=page.getByTestId('ground-unit-venn');
+  await orderCell(page,8,4);
+  await expect(venn).toHaveAttribute('data-grid-x','8',{timeout:18_000});
+  await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:18_000});
+  await waitGroundBeats(page,3);
+  await orderCell(page,10,5);
   await expect(venn).toHaveAttribute('data-grid-x','10');
   await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:18_000});
   await expect(page.getByTestId('ground-architecture-wall-8,3')).toHaveAttribute('data-fog','visible');

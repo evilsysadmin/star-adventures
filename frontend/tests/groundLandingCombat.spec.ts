@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {enablePrototypeViews,groundCell as cell,orderGroundOfficer as order} from './fixtures/browserStartProfiles';
+import {enablePrototypeViews,groundCell as cell,orderGroundOfficer as order,slipPastAegis,engageAegisAtPost} from './fixtures/browserStartProfiles';
 
 // In-place combat on the K-47 landing map: walking into contact pauses
 // exploration where the officers really stand; fire, the enemy turn, F5 and
@@ -20,12 +20,9 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   test.setTimeout(180_000);
   await land(page,width,height);
   const hud=page.getByTestId('ground-combat-hud');
-  await order(page,'venn',7,4);
-  await order(page,'venn',10,5);
-  await order(page,'dorn',8,4);
-  await expect(hud).toHaveCount(0);
-  // Two cells from the raider, in sight: the squad stops and combat begins.
-  await order(page,'venn',10,4);
+  // The stealthy approach: past Aegis during its round, Dorn up behind,
+  // then Venn steps into its view once it is back at its post.
+  await engageAegisAtPost(page);
   await expect(hud).toHaveAttribute('data-phase','squad');
   await expect(hud).toHaveAttribute('data-round','1');
   await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','3');
@@ -97,9 +94,7 @@ for(const [width,height] of [[1280,850],[390,844]] as const)
 test('accepted lethal shot shows tracer and falling hostile without changing replay at '+width,async({page})=>{
   test.setTimeout(150_000);
   await land(page,width,height);
-  await order(page,'venn',7,4);
-  await order(page,'venn',10,5);
-  await order(page,'venn',10,4);
+  await engageAegisAtPost(page);
   const aegis=page.getByTestId('ground-hostile-aegis');
   await expect(aegis).toHaveAttribute('data-hp','2');
   await cell(page,11,3).click({force:true});
@@ -146,10 +141,7 @@ test('nearby officer searches a real body and keeps unique recovered gear at '+w
   test.setTimeout(180_000);
   await land(page,width,height);
   await expect(page.getByTestId('ground-loot-open-aegis')).toHaveCount(0);
-  await order(page,'venn',7,4);
-  await order(page,'venn',10,5);
-  await order(page,'dorn',8,4);
-  await order(page,'venn',10,4);
+  await engageAegisAtPost(page);
   // Keep the contact camera on Venn, whose firing journey is already
   // exercised at both viewport sizes. Dorn, not the shooter, gets the loot.
   const aegis=page.getByTestId('ground-hostile-aegis');
@@ -212,8 +204,7 @@ for(const [width,height] of [[1280,850],[390,844]] as const)
 test('resolved encounter salvage uses exploration positions without AP and survives F5 at '+width,async({page})=>{
   test.setTimeout(180_000);
   await land(page,width,height);
-  await order(page,'venn',7,4);
-  await order(page,'venn',10,5);
+  await slipPastAegis(page);
   // Resume a valid nearly-complete encounter. Match the classic position
   // journal to its contact cells, so the real final shot tests the handoff.
   await page.evaluate(()=>{

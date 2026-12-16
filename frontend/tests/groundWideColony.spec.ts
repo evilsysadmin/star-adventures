@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {waitGroundBeats} from './fixtures/browserStartProfiles';
 test.use({storageState:{cookies:[],origins:[]}});
 
 async function orderCell(page:Page,x:number,y:number){
@@ -44,6 +45,10 @@ for(const width of [390,1280]){
   // The wider destination lies beyond the original east edge; Playwright
   // exercises real right-click picking with the SVG's actual CTM, not a
   // fabricated test-only reveal or a teleported officer.
+  // Past Aegis's post during its round: Venn reads it from 8,4 and the team
+  // holds until it walks north (a walk stops where a contact sees it).
+  await orderCell(page,8,4);
+  await waitGroundBeats(page,3);
   await orderCell(page,15,5);
   await expect(page.getByTestId('ground-plaza-floor-15,5'))
     .toHaveAttribute('data-fog','visible');
