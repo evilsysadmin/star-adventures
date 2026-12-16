@@ -1,9 +1,10 @@
 import {expect,test,type Page} from '@playwright/test';
 import {orderGroundOfficer as order,waitGroundBeats} from './fixtures/browserStartProfiles';
 
-// Patrols (decided 2026-12-15): every accepted order is one beat. Aegis holds
-// its post for four beats, then walks north and back; the map shows its next
-// step, and the team can time a crossing of the corridor it watches.
+// Patrols (decided 2026-12-15): Aegis holds its post for four beats, then
+// walks north and back; the map shows its next step, and the team can time a
+// crossing of the corridor it watches. An order takes one beat for every four
+// cells its longest walk covers (roadmap step 5, decided 2026-12-16).
 test.use({storageState:{cookies:[],origins:[]}});
 
 async function land(page:Page,width:number,height:number){
@@ -26,18 +27,18 @@ test('Aegis walks its round and the team slips through the gap at '+width,async(
   await land(page,width,height);
   const hud=page.getByTestId('ground-combat-hud');
   const next=page.getByTestId('ground-hostile-next-aegis');
+  // Eight cells to 7,4: the walk takes two beats.
   await order(page,'venn',7,4);
+  const beat=async()=>JSON.parse((await page.evaluate(()=>
+    localStorage.getItem('shadowops.star-adventures.patrol-beat.v1')))!).beat;
+  expect(await beat()).toBe(2);
   // 8,4: out of its cone and hearing; Venn's scanner reads the sentry.
   await order(page,'venn',8,4);
-  // Beat 2: at its post, watching the corridor; it holds after the next order.
-  const aegis=page.getByTestId('ground-hostile-aegis');
-  await expect(aegis).toHaveAttribute('data-grid-y','3');
-  await expect(next).toHaveAttribute('data-cell','11,3');
-  await expect(next).toHaveAttribute('data-heading','W');
+  expect(await beat()).toBe(3);
+  // Beat 3: at its post, watching the corridor, and the map says it walks
+  // north next.
   const watch=page.getByTestId('ground-hostile-watch-aegis');
   expect(((await watch.getAttribute('data-cells'))??'').split(' ')).toContain('10,4');
-  // Beat 3: still at its post, but the map says it walks north next.
-  await waitGroundBeats(page,1);
   expect(await pose(page)).toBe('11,3,W');
   await expect(next).toHaveAttribute('data-cell','11,2');
   await expect(next).toHaveAttribute('data-heading','N');
@@ -90,7 +91,8 @@ test('a walk stops where Aegis first sees the team at '+width,async({page})=>{
   const record=JSON.parse((await page.evaluate(()=>
     localStorage.getItem('shadowops.star-adventures.ground-combat.v1')))!);
   expect(record.start).toContainEqual({id:'venn',x:9,y:4});
-  expect(record.beat).toBe(1);
+  // Venn reached 7,4 in two beats and 9,4 in the third.
+  expect(record.beat).toBe(2);
   await page.screenshot({path:'test-results/walk-halted-'+width+'.png'});
   // F5: the squad journal holds the stop, not the ordered destination.
   await page.reload();
@@ -115,15 +117,16 @@ test('the team holds position while a patrol in sight walks on at '+width,async(
     .evaluateAll(buttons=>new Set(buttons.map(button=>Math.round(button.getBoundingClientRect().top))).size);
   expect(rows).toBe(1);
   await page.screenshot({path:'test-results/patrol-wait-'+width+'.png'});
-  await wait.click();
   expect(await pose(page)).toBe('11,3,W');
   await expect(page.getByTestId('ground-hostile-next-aegis')).toHaveAttribute('data-cell','11,2');
-  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','8');
   expect(await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.patrol-beat.v1')))
     .toBe(JSON.stringify({version:1,beat:3}));
-  // Once more: Aegis walks off north; the scanner keeps the reading, so the
-  // team can keep timing its round.
+  // Holding is a beat: Aegis walks off north; the scanner keeps the reading,
+  // so the team can keep timing its round.
   await wait.click();
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','8');
+  expect(await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.patrol-beat.v1')))
+    .toBe(JSON.stringify({version:1,beat:4}));
   await expect(page.getByTestId('ground-hostile-aegis')).toHaveAttribute('data-sensed','true');
   expect(await pose(page)).toBe('11,2,N');
   await expect(wait).toBeVisible();

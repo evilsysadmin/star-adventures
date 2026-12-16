@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {focusGroundOfficer,orderGroundOfficer,waitGroundBeats} from './fixtures/browserStartProfiles';
+import {focusGroundOfficer,orderGroundOfficer,waitForAegisRound,waitGroundBeats} from './fixtures/browserStartProfiles';
 
 // Discovered terrain is never forgotten when the squad moves: it only turns
 // grey. Grey terrain shows WHAT is there, never WHO is there now.
@@ -71,7 +71,7 @@ test('a remembered cell does not tell who stands on it now at '+width,async({pag
   // outside its west-facing view cone: no contact.
   await walkRecordingFog(page,7,4);
   await walkRecordingFog(page,8,4);
-  await waitGroundBeats(page,2);
+  await waitForAegisRound(page);
   await walkRecordingFog(page,10,5);
   await orderGroundOfficer(page,'mira',5,4);
   await waitGroundBeats(page,1);
@@ -82,7 +82,7 @@ test('a remembered cell does not tell who stands on it now at '+width,async({pag
   // It holds its post for four beats; when it walks north the corridor is
   // free and Venn steps back west, out of sight and of her scanner's four
   // cells: the raider's cell is only remembered.
-  await waitGroundBeats(page,4);
+  await waitForAegisRound(page);
   await focusGroundOfficer(page,'venn');
   await walkRecordingFog(page,7,4);
   const board=page.getByTestId('ground-squad-board');

@@ -10,11 +10,12 @@ import { BridgeInteriorView } from './BridgeInteriorView';
 import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type GroundTruceTermsView, type GroundCacheView, type SurfaceHostile } from './GroundSquadSelection';
 import type { GroundLootItem } from './GroundLootPanel';
 import {
-  groundContacts, groundWalkContact, groundCombatGear, groundCarbineCarrier, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
+  groundContacts, groundCombatGear, DEFAULT_GROUND_STANCE, groundCarbineCarrier, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
 } from '../../../src/groundCombat.mjs';
 import { groundPatrolWorld, groundPatrolNext, MAX_PATROL_BEAT } from '../../../src/groundPatrol.mjs';
 import { loadPatrolBeat, savePatrolBeat, clearPatrolBeat } from '../groundPatrolSession';
+import { groundStanceWalk } from '../../../src/groundStance.mjs';
 import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
   describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
@@ -674,26 +675,36 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       return true;
     } catch { return false; /* not a valid encounter: exploration continues */ }
   };
-  // A walk stops where the contacts first notice a walker (roadmap step 6):
-  // each walker's order is cut to its cell at that step, and the encounter
-  // starts there. Null when nobody is noticed before the end of the walk.
-  const haltAtContact = (current: GroundSnapshot, walks: GroundWalk[]):
-    {snapshot: GroundSnapshot; walks: GroundWalk[]} | null => {
-    let halt: {step: number; stops: Array<{officerId: string; x: number; y: number}>} | null;
+  // Each order takes the patrol beats its longest walk needs (roadmap step
+  // 5, decided 2026-12-16): the patrols keep walking their rounds while the
+  // team crosses the map. A walk stops where the contacts first notice a
+  // walker or an officer left standing (step 6): each walker's order is cut
+  // to its cell at that step, and the encounter starts there, in that beat.
+  type TimedWalk = {halted: {snapshot: GroundSnapshot; walks: GroundWalk[]} | null; beats: number};
+  const timeWalk = (current: GroundSnapshot, walks: GroundWalk[]): TimedWalk => {
+    const before = patrolBeatRef.current;
+    let halt: {step: number; beat: number; stops: Array<{officerId: string; x: number; y: number}>} | null;
+    let beats = 1;
     try {
-      halt = groundWalkContact(posedAt(patrolBeatRef.current), walks,
-        [...groundCombatGear(fieldGearRef.current)]);
-    } catch { return null; }
+      const moving = new Set(walks.map(walk => walk.officerId));
+      const others = groundOfficers(liveWorldRef.current, squadIds, current)
+        .filter(officer => !moving.has(officer.id)).map(({id, x, y}) => ({id, x, y}));
+      const timed = groundStanceWalk(liveWorldRef.current, walks, {beat: before,
+        stance: DEFAULT_GROUND_STANCE, gear: [...groundCombatGear(fieldGearRef.current)], others});
+      halt = timed.contact;
+      beats = timed.beats;
+    } catch { return {halted: null, beats: 1}; }
+    if (!halt) return {halted: null, beats};
     const ends = new Map(walks.map(walk => [walk.officerId, walk.path]));
-    const moves = (halt?.stops ?? []).filter(stop => {
+    const moves = halt.stops.filter(stop => {
       const path = ends.get(stop.officerId)!;
       return path[0].x !== stop.x || path[0].y !== stop.y;
     });
     // Noticed only where the walk ends: the order stands as given.
-    if (!halt || halt.stops.every(stop => {
+    if (halt.stops.every(stop => {
       const end = ends.get(stop.officerId)!.at(-1)!;
       return end.x === stop.x && end.y === stop.y;
-    })) return null;
+    })) return {halted: null, beats};
     const live = liveWorldRef.current;
     let snapshot = current, pending = moves;
     // A walker may stop where another still stands: settle them in passes.
@@ -707,21 +718,29 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
         } catch { return true; }
       });
     }
-    if (pending.length) return null;
+    if (pending.length) return {halted: null, beats};
     let walked: GroundWalk[] = [];
     try { walked = groundAppendedWalks(live, squadIds, current, snapshot); } catch { /* no animation */ }
-    return {snapshot, walks: walked};
+    return {halted: {snapshot, walks: walked}, beats};
   };
-  // An accepted order: the team arrives where the contacts could already see
-  // it, or the patrols take their next step and may find it there.
-  const orderAccepted = (snapshot: GroundSnapshot | null) => {
+  // An accepted order of `beats` beats: the team arrives, in the order's
+  // last beat, where the contacts could already see it, or the patrols take
+  // their next step and may find it there.
+  const setBeat = (beat: number) => {
+    patrolBeatRef.current = beat;
+    setPatrolBeat(beat);
+    savePatrolBeat(beat, localStorageOrNull());
+  };
+  const orderAccepted = (snapshot: GroundSnapshot | null, beats = 1) => {
     const before = patrolBeatRef.current;
-    if (engageIfContact(snapshot, false, before)) return;
+    const arrived = Math.min(before + Math.max(1, beats) - 1, MAX_PATROL_BEAT);
+    if (engageIfContact(snapshot, false, arrived)) {
+      if (arrived !== before) setBeat(arrived);
+      return;
+    }
     if (combatRef.current && !combatRef.current.resolved) return;
-    const after = Math.min(before + 1, MAX_PATROL_BEAT);
-    patrolBeatRef.current = after;
-    setPatrolBeat(after);
-    savePatrolBeat(after, localStorageOrNull());
+    const after = Math.min(arrived + 1, MAX_PATROL_BEAT);
+    setBeat(after);
     engageIfContact(snapshot, false, after);
   };
   // Holding position is an order too: the patrols take their step.
@@ -755,13 +774,14 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     if (crossesContact(walks.map(walk => walk.path))) return false;
     // Noticed on the way: the team stops there as individual orders, and the
     // group anchor stays where it was.
-    const halted = before && matchesGroundAnchor(before, stateRef.current, squadIds)
-      ? haltAtContact(before, walks) : null;
+    const timed: TimedWalk = before && matchesGroundAnchor(before, stateRef.current, squadIds)
+      ? timeWalk(before, walks) : {halted: null, beats: 1};
+    const halted = timed.halted;
     if (halted) {
       groundRef.current = halted.snapshot;
       setGroundSnapshot(halted.snapshot);
       persistGroundSnapshot(live, squadIds, halted.snapshot, localStorageOrNull());
-      orderAccepted(halted.snapshot);
+      orderAccepted(halted.snapshot, timed.beats);
       detectCaches(halted.snapshot);
       return {moved: true, walks: halted.walks, halted: true};
     }
@@ -774,7 +794,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     groundRef.current = relocated;
     setGroundSnapshot(relocated);
     if (relocated) persistGroundSnapshot(live, squadIds, relocated, localStorageOrNull());
-    orderAccepted(relocated);
+    orderAccepted(relocated, timed.beats);
     detectCaches(relocated);
     return {moved: true, walks};
   }, [paused, showSquad, onSpatialEvent, squadKey]);
@@ -802,14 +822,15 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       // Without replayed legs, at least no officer may stop on a contact.
       if (crossesContact(walks ? walks.map(walk => walk.path)
         : [groundOfficers(liveWorldRef.current, squadIds, moved.snapshot)])) return false;
-      const halted = walks ? haltAtContact(current, walks) : null;
+      const timed: TimedWalk = walks ? timeWalk(current, walks) : {halted: null, beats: 1};
+      const halted = timed.halted;
       const snapshot = halted?.snapshot ?? moved.snapshot;
       if (halted) walks = halted.walks;
       const stopped = !!halted;
       groundRef.current = snapshot;
       setGroundSnapshot(snapshot);
       persistGroundSnapshot(liveWorldRef.current, squadIds, snapshot, localStorageOrNull());
-      orderAccepted(snapshot);
+      orderAccepted(snapshot, timed.beats);
       detectCaches(snapshot);
       return walks ? {moved: true, walks, ...(stopped ? {halted: true} : {})} : true;
     } catch {

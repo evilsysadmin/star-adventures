@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {orderGroundOfficer as order,waitGroundBeats} from './fixtures/browserStartProfiles';
+import {orderGroundOfficer as order,waitForAegisRound} from './fixtures/browserStartProfiles';
 
 // A stealth run: Venn slips along the north side to the far room, detects
 // the Veil cache by sight, opens it without any contact and brings its
@@ -27,7 +27,7 @@ test('Venn finds and empties the Veil cache unseen, then banks it at '+width,asy
  // sees the north side.
  await order(page,'venn',7,4);
  await order(page,'venn',8,4);
- await waitGroundBeats(page,2);
+ await waitForAegisRound(page);
  for(const [x,y] of [[11,4],[13,4],[13,3],[13,2]] as const)
   await order(page,'venn',x,y);
  await expect(cache).toHaveCount(0);
