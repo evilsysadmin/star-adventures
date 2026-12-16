@@ -43,10 +43,12 @@ test('Aegis walks its round and the team slips through the gap at '+width,async(
   await expect(next).toHaveAttribute('data-heading','N');
   await expect(next).toBeInViewport();
   await page.screenshot({path:'test-results/patrol-next-step-'+width+'.png'});
-  // Beat 4: it walked north out of the team's sight; no cone is drawn for it.
+  // Beat 4: it walked north out of the team's sight; Venn's scanner still
+  // reads it through the wall, and its cone now looks north, off the corridor.
   await order(page,'venn',10,5);
-  await expect(aegis).toHaveCount(0);
-  await expect(watch).toHaveCount(0);
+  await expect(aegis).toHaveAttribute('data-sensed','true');
+  expect(await pose(page)).toBe('11,2,N');
+  expect(((await watch.getAttribute('data-cells'))??'').split(' ')).not.toContain('10,4');
   // 10,4 was in its view cone at the post: now Venn slips into the corridor.
   await order(page,'venn',10,4);
   await expect(hud).toHaveCount(0);
@@ -93,9 +95,12 @@ test('the team holds position while a patrol in sight walks on at '+width,async(
   await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','10');
   expect(await page.evaluate(()=>localStorage.getItem('shadowops.star-adventures.patrol-beat.v1')))
     .toBe(JSON.stringify({version:1,beat:3}));
-  // Once more: Aegis walks off north, and with no patrol in sight the order goes.
+  // Once more: Aegis walks off north, out of sight; the scanner keeps the
+  // reading, so the team can keep timing its round.
   await wait.click();
-  await expect(page.getByTestId('ground-hostile-aegis')).toHaveCount(0);
-  await expect(wait).toHaveCount(0);
+  const aegis=page.getByTestId('ground-hostile-aegis');
+  await expect(aegis).toHaveAttribute('data-sensed','true');
+  expect(await pose(page)).toBe('11,2,N');
+  await expect(wait).toBeVisible();
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
 });

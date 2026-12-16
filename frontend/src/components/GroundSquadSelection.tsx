@@ -32,6 +32,7 @@ import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.
 import { groundContextAction } from '../../../src/groundContextAction.mjs';
 import { SHOT_REASONS, type CombatLogEvent } from '../groundCombatSession';
 import { groundCombatGear, groundNoticeCells } from '../../../src/groundCombat.mjs';
+import { groundScannerReadings } from '../../../src/groundScanner.mjs';
 import { playAcceptedTacticalShot } from '../isoTacticalShotAudio';
 import { GroundShotEffects, GroundFirePose, GroundFallenContact, useGroundShotPlayback, useGroundFireAssets } from './GroundShotEffects';
 import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.mjs';
@@ -400,11 +401,19 @@ export function GroundSquadSelection({
   // Only contacts in the squad's current line of sight are shown: the player
   // never learns a hostile position through fog.
   // Engaged contacts stay tracked for the whole encounter.
-  const visibleHostiles=useMemo(()=>[...hostileAt.values()]
-    .filter(hostile=>combat||displayedFog.visible.has(hostile.x+','+hostile.y))
-    .map(hostile=>({id:'hostile:'+hostile.id,hostile,...tile(hostile.x,hostile.y)})),
+  // The science officer's scanner reads contacts through fog and walls
+  // (decided 2026-12-16): shown as sensor readings, never during combat.
+  const scanKey=officers.map(unit=>unit.id+':'+unit.x+':'+unit.y).join('|');
+  const sensedIds=useMemo(()=>combat?new Set<string>():new Set(
+    groundScannerReadings(officers,liveHostiles).map(reading=>reading.hostile)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayedFog.visible,hostileAt,!!combat]);
+    [scanKey,hostilesKey,!!combat]);
+  const visibleHostiles=useMemo(()=>[...hostileAt.values()]
+    .filter(hostile=>combat||displayedFog.visible.has(hostile.x+','+hostile.y)||sensedIds.has(hostile.id))
+    .map(hostile=>({id:'hostile:'+hostile.id,hostile,...tile(hostile.x,hostile.y),
+      sensed:!combat&&!displayedFog.visible.has(hostile.x+','+hostile.y)})),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayedFog.visible,hostileAt,!!combat,sensedIds]);
   // Remembered (grey) terrain shows WHAT is there, never WHO: only a contact
   // in sight (or engaged) blocks a pick, gets named or can be targeted. An
   // unseen contact's cell answers like any other floor the crew cannot reach.
@@ -1672,13 +1681,15 @@ export function GroundSquadSelection({
         {orderGroundOfficersByDepth([...units,...visibleHostiles], realtime?null:[...walkPoses.values()]).map(unit => {
           if('hostile' in unit){
             const {hostile}=unit, step=HOSTILE_STEP[hostile.heading];
+            const sensed='sensed' in unit&&unit.sensed;
             const side=step?isoSpriteSideFromPoints(hostile,{x:hostile.x+step.x,y:hostile.y+step.y}):null;
-            const name=hostile.label.split(' ').at(-1)!, width=Math.max(34,name.length*6.4+14);
+            const name=hostile.label.split(' ').at(-1)!+(sensed?' · sensor':''), width=Math.max(34,name.length*6.4+14);
             return <g key={unit.id} data-testid={'ground-hostile-'+hostile.id}
               data-hostile-id={hostile.id} data-grid-x={hostile.x} data-grid-y={hostile.y}
-              data-heading={hostile.heading} data-hp={hostile.hp} className="ground-hostile"
+              data-heading={hostile.heading} data-hp={hostile.hp} data-sensed={sensed?'true':undefined}
+              className={'ground-hostile'+(sensed?' ground-hostile-sensed':'')} opacity={sensed?.72:undefined}
               transform={'translate('+unit.x+' '+unit.y+')'} pointerEvents="none">
-              <title>{hostile.label}</title>
+              <title>{hostile.label+(sensed?' · lectura del escáner científico':'')}</title>
               <ellipse cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
                 transform={'rotate('+OFFICER_SHADOW.rotate+' '+OFFICER_SHADOW.cx+' '+OFFICER_SHADOW.cy+')'}
                 fill="#02080c" opacity=".42"/>
