@@ -21,6 +21,20 @@ export const GROUND_COMBAT_RULES = Object.freeze({
 // `hearing` cells (Manhattan) in any direction. Approaching from behind or
 // the side is a real stealth route.
 export const GROUND_PERCEPTION = Object.freeze({ sight: 3, hearing: 1 });
+// The team's posture (Away Team roadmap step 5, decided 2026-12-16): how far
+// it moves in one beat of the patrols, how far its noise carries and how far
+// a contact can make it out. Walking is the original rule, unchanged.
+export const DEFAULT_GROUND_STANCE = 'walk';
+export const GROUND_STANCES = Object.freeze({
+  walk: Object.freeze({ cellsPerBeat: 4, hearing: 1, sight: 3 }),
+  run: Object.freeze({ cellsPerBeat: 8, hearing: 3, sight: 3 }),
+  crawl: Object.freeze({ cellsPerBeat: 2, hearing: 0, sight: 2 }),
+});
+/** The posture's rules; throws on an unknown posture. */
+export function groundStance(stance = DEFAULT_GROUND_STANCE) {
+  if (!Object.hasOwn(GROUND_STANCES, stance)) fail('Invalid stance');
+  return GROUND_STANCES[stance];
+}
 const FACING = Object.freeze({ N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] });
 // Recovered devices the ship has identified. They travel with the team.
 // Comms and jammer make a fight easier to avoid; the Aegis carbine (decided
@@ -134,9 +148,15 @@ export function groundPerception(gear = []) {
   return { sight: Math.max(0, GROUND_PERCEPTION.sight - penalty), hearing: GROUND_PERCEPTION.hearing };
 }
 
-/** How a contact notices this officer — 'heard', 'seen' — or null. */
+/**
+ * How a contact notices this officer — 'heard', 'seen' — or null. The
+ * officer's posture (officer.stance, walking when absent) sets how far it is
+ * heard and caps how far it is seen; devices only ever blind sight.
+ */
 export function groundNotice(world, hostile, officer, gear = []) {
-  const { sight, hearing } = groundPerception(gear);
+  const posture = groundStance(officer.stance ?? DEFAULT_GROUND_STANCE);
+  const hearing = posture.hearing;
+  const sight = Math.min(groundPerception(gear).sight, posture.sight);
   if (manhattan(officer, hostile) <= hearing) return 'heard';
   const [fx, fy] = FACING[hostile.heading] ?? [0, 0];
   const dx = officer.x - hostile.x, dy = officer.y - hostile.y;
@@ -146,11 +166,12 @@ export function groundNotice(world, hostile, officer, gear = []) {
   return null;
 }
 
-/** The cells a contact would notice an officer standing on, for the map. */
-export function groundNoticeCells(world, hostile, gear = []) {
+/** The cells a contact would notice an officer in this posture on, for the map. */
+export function groundNoticeCells(world, hostile, gear = [], stance = DEFAULT_GROUND_STANCE) {
+  groundStance(stance);
   const scene = surface(world), cells = [];
   for (let y = 0; y < scene.height; y++) for (let x = 0; x < scene.width; x++)
-    if ((x !== hostile.x || y !== hostile.y) && groundNotice(world, hostile, { x, y }, gear))
+    if ((x !== hostile.x || y !== hostile.y) && groundNotice(world, hostile, { x, y, stance }, gear))
       cells.push({ x, y });
   return cells;
 }
