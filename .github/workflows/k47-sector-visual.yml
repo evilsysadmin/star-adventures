@@ -7,6 +7,7 @@ on:
       - "scripts/author_k47_east.py"
       - "scripts/author_k47_south.py"
       - "frontend/tests/k47SectorBundleVisual.spec.ts"
+      - "frontend/tests/fixtures/browserStartProfiles.ts"
       - "scripts/k47_publication_candidate.py"
       - "tests/test_k47_publication_candidate.py"
       - "frontend/src/components/groundSquadSelection.css"
