@@ -13,7 +13,7 @@ const exact=(value,keys)=>value!==null&&typeof value==='object'&&!Array.isArray(
 function resolvedEncounter(world,record){
   if(record?.version!==1||!['victory','truce'].includes(record.resolved))
     fail('Salvage requires a resolved encounter');
-  const state=replayGroundCombat(world,record.start,record.journal,record.gear,record.beat??0);
+  const state=replayGroundCombat(world,record.start,record.journal,record.gear,record.beat??0,record.alerts??[]);
   if(state.phase!==record.resolved)fail('Invalid resolved encounter');
   return {state,live:groundWorldAfterCombat(world,state)};
 }
