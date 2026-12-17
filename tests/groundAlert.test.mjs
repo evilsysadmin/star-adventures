@@ -100,3 +100,13 @@ test('malformed alerts are refused',()=>{
   // A later alert, once it has walked on, is fine.
   assert.doesNotThrow(()=>groundPatrolWorld(world,9,[...heardAt104,{hostile:'aegis',beat:7,x:10,y:2}]));
 });
+
+test('a perimeter proof carries the alerts that posed its encounter',async()=>{
+  const {perimeterEncounterOutcome}=await import('../src/perimeterOutcome.mjs');
+  const start=[{id:'venn',x:11,y:4},{id:'dorn',x:4,y:4},{id:'mira',x:5,y:5}];
+  const record={version:1,start,journal:[],resolved:'truce',beat:6,alerts:[{hostile:'aegis',beat:5,x:11,y:4}]};
+  // Accepted as a record, replayed with the alert: an open fight is no truce.
+  assert.throws(()=>perimeterEncounterOutcome(world,record),/does not match/);
+  assert.throws(()=>perimeterEncounterOutcome(world,{...record,alerts:{}}),/Invalid perimeter record/);
+  assert.throws(()=>perimeterEncounterOutcome(world,{...record,alerts:[{hostile:'aegis'}]}),/Invalid alerts/);
+});

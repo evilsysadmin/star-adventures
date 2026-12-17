@@ -10,11 +10,11 @@ import { BridgeInteriorView } from './BridgeInteriorView';
 import { GroundSquadSelection, type GroundCombatView, type GroundCombatCommand, type GroundSalvageView, type GroundTruceTermsView, type GroundCacheView, type SurfaceHostile } from './GroundSquadSelection';
 import type { GroundLootItem } from './GroundLootPanel';
 import {
-  groundContacts, groundCombatGear, groundCarbineCarrier, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
+  groundAlarm, groundCombatGear, groundCarbineCarrier, combatMovePreview, combatReachable, combatShotPreview, combatParleyPreview, combatTreat,
   groundLootPreview, groundRecoveredEquipment,
 } from '../../../src/groundCombat.mjs';
 import { groundPatrolWorld, groundPatrolNext, MAX_PATROL_BEAT } from '../../../src/groundPatrol.mjs';
-import { loadPatrolBeat, savePatrolBeat, clearPatrolBeat } from '../groundPatrolSession';
+import { loadPatrolBeat, loadPatrolAlerts, savePatrolBeat, clearPatrolBeat, type PatrolAlert } from '../groundPatrolSession';
 import { groundStanceWalk } from '../../../src/groundStance.mjs';
 import { loadGroundStance, saveGroundStance, clearGroundStance, isGroundStance, type GroundStance } from '../groundStanceSession';
 import {
@@ -505,16 +505,21 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   const [patrolBeat, setPatrolBeat] = useState(() => loadPatrolBeat(localStorageOrNull()));
   const patrolBeatRef = useRef(patrolBeat);
   patrolBeatRef.current = patrolBeat;
+  // Contacts that heard the team (roadmap step 6, decided 2026-12-17) turn
+  // to the noise and watch; the alerts pose them, and travel with the clock.
+  const [patrolAlerts, setPatrolAlerts] = useState<PatrolAlert[]>(() => loadPatrolAlerts(localStorageOrNull()));
+  const alertsRef = useRef(patrolAlerts);
+  alertsRef.current = patrolAlerts;
   // The team's posture (roadmap step 5): pace, noise and silhouette. Changing
   // it is free; every later order is timed and noticed by it.
   const [stance, setStanceState] = useState<GroundStance>(() => loadGroundStance(localStorageOrNull()));
   const stanceRef = useRef(stance);
   stanceRef.current = stance;
   const posedWorld = useMemo(() => {
-    try { return groundPatrolWorld(liveWorld, patrolBeat); } catch { return liveWorld; }
-  }, [liveWorld, patrolBeat]);
+    try { return groundPatrolWorld(liveWorld, patrolBeat, patrolAlerts); } catch { return liveWorld; }
+  }, [liveWorld, patrolBeat, patrolAlerts]);
   const posedAt = (beat: number) => {
-    try { return groundPatrolWorld(liveWorldRef.current, beat); } catch { return liveWorldRef.current; }
+    try { return groundPatrolWorld(liveWorldRef.current, beat, alertsRef.current); } catch { return liveWorldRef.current; }
   };
   // Cells the contacts stand on now: no order may end on or walk through them.
   const crossesContact = (paths: ReadonlyArray<ReadonlyArray<{x:number;y:number}>>) => {
@@ -620,6 +625,8 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       clearPatrolBeat(localStorageOrNull());
       patrolBeatRef.current = 0;
       setPatrolBeat(0);
+      alertsRef.current = [];
+      setPatrolAlerts([]);
       clearGroundStance(localStorageOrNull());
       stanceRef.current = 'walk';
       setStanceState('walk');
@@ -673,11 +680,14 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       // Only devices with a use in a fight enter the encounter record.
       const gear = [...groundCombatGear(fieldGearRef.current)];
       const postured = officers.map(officer => ({...officer, stance: stanceRef.current}));
-      if (!hailed && !groundContacts(live, postured, undefined, gear).length) return false;
-      // The beat is part of the proof: the encounter replays from those poses.
+      // Seen, or heard by a contact already alerted: only that is a fight.
+      if (!hailed && !groundAlarm(live, postured, gear).combat) return false;
+      // The beat and alerts are part of the proof: the encounter replays
+      // from those poses.
+      const alerts = alertsRef.current;
       const record: CombatRecord = {version: 1, journal: [], resolved: null,
         start: officers.map(({id, x, y}) => ({id, x, y})), ...(gear.length ? {gear} : {}),
-        ...(beat ? {beat} : {})};
+        ...(beat ? {beat} : {}), ...(alerts.length ? {alerts} : {})};
       combatState(world, record);
       saveGroundCombat(record, localStorageOrNull());
       combatRef.current = record;
@@ -700,7 +710,8 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       const others = groundOfficers(liveWorldRef.current, squadIds, current)
         .filter(officer => !moving.has(officer.id)).map(({id, x, y}) => ({id, x, y}));
       const timed = groundStanceWalk(liveWorldRef.current, walks, {beat: before,
-        stance: stanceRef.current, gear: [...groundCombatGear(fieldGearRef.current)], others});
+        stance: stanceRef.current, gear: [...groundCombatGear(fieldGearRef.current)], others,
+        alerts: alertsRef.current});
       halt = timed.contact;
       beats = timed.beats;
     } catch { return {halted: null, beats: 1}; }
@@ -736,22 +747,51 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   // An accepted order of `beats` beats: the team arrives, in the order's
   // last beat, where the contacts could already see it, or the patrols take
   // their next step and may find it there.
+  // A contact that only heard the team is alerted, not fighting: the team
+  // stays in this beat, with one order to get out of its sight.
   const setBeat = (beat: number) => {
     patrolBeatRef.current = beat;
     setPatrolBeat(beat);
-    savePatrolBeat(beat, localStorageOrNull());
+    savePatrolBeat(beat, localStorageOrNull(), alertsRef.current);
   };
-  const orderAccepted = (snapshot: GroundSnapshot | null, beats = 1) => {
+  // The contacts that hear the team at this beat, alerted; their names.
+  const alertIfHeard = (snapshot: GroundSnapshot | null, beat: number): string[] => {
+    if (!snapshot || (combatRef.current && !combatRef.current.resolved)) return [];
+    const live = posedAt(beat);
+    try {
+      const officers = groundOfficers(live, squadIds, snapshot)
+        .map(officer => ({...officer, stance: stanceRef.current}));
+      const alarm = groundAlarm(live, officers, [...groundCombatGear(fieldGearRef.current)]);
+      if (alarm.combat || !alarm.heard.length) return [];
+      const next = [...alertsRef.current, ...alarm.heard.map(({hostile, x, y}) => ({hostile, beat, x, y}))];
+      groundPatrolWorld(liveWorldRef.current, beat, next);
+      alertsRef.current = next;
+      setPatrolAlerts(next);
+      const hostiles = (live.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? [];
+      return alarm.heard.map(({hostile}) =>
+        hostiles.find(item => item.id === hostile)?.label.split(' ').at(-1) ?? hostile);
+    } catch { return []; }
+  };
+  /** Combat, the names of the contacts that heard the team, or nothing. */
+  const noticedAt = (snapshot: GroundSnapshot | null, beat: number): 'combat' | string[] | null => {
+    if (engageIfContact(snapshot, false, beat)) return 'combat';
+    const heard = alertIfHeard(snapshot, beat);
+    return heard.length ? heard : null;
+  };
+  const orderAccepted = (snapshot: GroundSnapshot | null, beats = 1): string[] => {
     const before = patrolBeatRef.current;
     const arrived = Math.min(before + Math.max(1, beats) - 1, MAX_PATROL_BEAT);
-    if (engageIfContact(snapshot, false, arrived)) {
-      if (arrived !== before) setBeat(arrived);
-      return;
+    const noticed = noticedAt(snapshot, arrived);
+    if (noticed) {
+      if (arrived !== before || noticed !== 'combat') setBeat(arrived);
+      return noticed === 'combat' ? [] : noticed;
     }
-    if (combatRef.current && !combatRef.current.resolved) return;
+    if (combatRef.current && !combatRef.current.resolved) return [];
     const after = Math.min(arrived + 1, MAX_PATROL_BEAT);
     setBeat(after);
-    engageIfContact(snapshot, false, after);
+    const later = noticedAt(snapshot, after);
+    if (Array.isArray(later)) setBeat(after);
+    return Array.isArray(later) ? later : [];
   };
   // A new posture for the whole team, taken where it stands: no beat passes.
   const changeStance = (next: string) => {
@@ -800,9 +840,9 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       groundRef.current = halted.snapshot;
       setGroundSnapshot(halted.snapshot);
       persistGroundSnapshot(live, squadIds, halted.snapshot, localStorageOrNull());
-      orderAccepted(halted.snapshot, timed.beats);
+      const heard = orderAccepted(halted.snapshot, timed.beats);
       detectCaches(halted.snapshot);
-      return {moved: true, walks: halted.walks, halted: true};
+      return {moved: true, walks: halted.walks, halted: true, ...(heard.length ? {heard} : {})};
     }
     stateRef.current = next;
     setExploration(next);
@@ -813,9 +853,9 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     groundRef.current = relocated;
     setGroundSnapshot(relocated);
     if (relocated) persistGroundSnapshot(live, squadIds, relocated, localStorageOrNull());
-    orderAccepted(relocated, timed.beats);
+    const heard = orderAccepted(relocated, timed.beats);
     detectCaches(relocated);
-    return {moved: true, walks};
+    return {moved: true, walks, ...(heard.length ? {heard} : {})};
   }, [paused, showSquad, onSpatialEvent, squadKey]);
 
   const moveSelected = useCallback((destination: {x:number;y:number}, selection: string[]) => {
@@ -849,9 +889,9 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       groundRef.current = snapshot;
       setGroundSnapshot(snapshot);
       persistGroundSnapshot(liveWorldRef.current, squadIds, snapshot, localStorageOrNull());
-      orderAccepted(snapshot, timed.beats);
+      const heard = orderAccepted(snapshot, timed.beats);
       detectCaches(snapshot);
-      return walks ? {moved: true, walks, ...(stopped ? {halted: true} : {})} : true;
+      return walks ? {moved: true, walks, ...(stopped ? {halted: true} : {}), ...(heard.length ? {heard} : {})} : true;
     } catch {
       // Occupancy, wall, blocked route or corrupt state: no movement event.
       return false;
@@ -1218,7 +1258,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   const patrolNext = combat ? [] : ((liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? [])
     .flatMap(hostile => {
       try {
-        const next = groundPatrolNext(hostile, patrolBeat) as {x:number;y:number;heading:string} | null;
+        const next = groundPatrolNext(hostile, patrolBeat, patrolAlerts) as {x:number;y:number;heading:string} | null;
         return next ? [{id: hostile.id, ...next}] : [];
       } catch { return []; }
     });

@@ -326,6 +326,9 @@
 @media (prefers-reduced-motion:reduce){.ground-classic-route-goal{animation:none}}
 /* Hostile contacts on the landing map: red, never mistaken for crew. */
 .ground-hostile-name{fill:#ffd6cf}
+/* Alerted (roadmap step 6): an amber plate, watching where the noise came from. */
+.ground-hostile-alerted .ground-hostile-plate rect{stroke:#ffc04d;fill:#2e1d08}
+.ground-hostile-alerted .ground-hostile-name{fill:#ffe2a6}
 
 /* In-place turn-based combat on the landing map. */
 .ground-combat-hud{position:absolute;left:8px;top:8px;z-index:4;display:grid;gap:6px;

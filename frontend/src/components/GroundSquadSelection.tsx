@@ -53,7 +53,8 @@ import './groundSquadSelection.css';
 type Officer = { id: string; name: string };
 type Point = { x: number; y: number };
 // halted: a contact noticed a walker on the way and every walker stopped there.
-type GroundMoveResult = boolean | { moved: boolean; walks: Array<{officerId: string; path: Point[]}>; halted?: boolean };
+// heard: the contacts that only heard the team, and now watch (roadmap step 6).
+type GroundMoveResult = boolean | { moved: boolean; walks: Array<{officerId: string; path: Point[]}>; halted?: boolean; heard?: string[] };
 type WalkSession = {officerId:string; path:Point[]; started:number};
 type WalkPose = {officerId:string; x:number; y:number; gridX:number; gridY:number; frame:number; side:IsoSpriteSide|null};
 type Gesture = { startedAt:number; pointerId: number; start: Point; target: string | null; tile: string | null; additive: boolean; dragged: boolean };
@@ -73,7 +74,7 @@ const tileShape = (col: number, row: number) => {
 };
 // Authored hostile contacts stand on real floor and block movement exactly
 // like the engine's blockingTiles(); they are drawn only while in sight.
-export type SurfaceHostile = {id:string; label:string; x:number; y:number; heading:string; hp?:number};
+export type SurfaceHostile = {id:string; label:string; x:number; y:number; heading:string; hp?:number; alerted?:boolean};
 // The team's postures, in the order the dock cycles them.
 const STANCE_TEXT:Record<string,{label:string;name:string}>={
   walk:{label:'Andar',name:'andando'},
@@ -237,7 +238,7 @@ export function GroundSquadSelection({
   const disabled=externalDisabled||settling;
   // During combat the encounter's live contacts are authoritative.
   const liveHostiles=combat?hostiles.filter(hostile=>(hostile.hp??1)>0):hostiles;
-  const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+h.heading+':'+(h.hp??'')).join('|');
+  const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+h.heading+':'+(h.hp??'')+(h.alerted?':alerted':'')).join('|');
   const shotPlayback=useGroundShotPlayback(combat?.events,officers,hostiles);
   const fireAssets=useGroundFireAssets();
   const hostileAt=useMemo(()=>new Map(liveHostiles.map(hostile=>[hostile.x+','+hostile.y,hostile])),
@@ -884,7 +885,13 @@ export function GroundSquadSelection({
     // Noticed on the way: say where the walk really ended, not the order.
     const halted=success&&typeof outcome!=='boolean'&&outcome.halted;
     const stop=halted&&selected.length===1?outcome.walks.find(walk=>walk.officerId===selected[0])?.path.at(-1):null;
-    setMoveNotice(halted ? (stop ? name+' se detiene en '+stop.x+':'+stop.y+': un contacto la ha detectado.'
+    // Only heard: the contact turns to the noise and watches; no fight yet.
+    const heard=success&&typeof outcome!=='boolean'&&outcome.heard?.length?outcome.heard:null;
+    const watching=heard?(heard.join(' y ')+(heard.length>1?' han':' ha')+' oído algo y se gira'+
+      (heard.length>1?'n':'')+' a vigilar.'):'';
+    setMoveNotice(heard ? (halted ? name+' se detiene'+(stop?' en '+stop.x+':'+stop.y:'')+': '+watching
+      : name+' en torno a '+x+':'+y+'. '+watching) :
+      halted ? (stop ? name+' se detiene en '+stop.x+':'+stop.y+': un contacto la ha detectado.'
       : name+' se detiene: un contacto ha detectado al equipo.') :
       success ? name + (realtime?' en marcha hacia ':' en torno a ') +
       (realtime?groundMoveTargetLabel(destination,selected.length):x+':'+y) :
@@ -1719,13 +1726,17 @@ export function GroundSquadSelection({
             const {hostile}=unit, step=HOSTILE_STEP[hostile.heading];
             const sensed='sensed' in unit&&unit.sensed;
             const side=step?isoSpriteSideFromPoints(hostile,{x:hostile.x+step.x,y:hostile.y+step.y}):null;
-            const name=hostile.label.split(' ').at(-1)!+(sensed?' · sensor':''), width=Math.max(34,name.length*6.4+14);
+            // An alerted contact says so on its plate: it is watching, not fighting.
+            const alerted=!combat&&!!hostile.alerted;
+            const name=hostile.label.split(' ').at(-1)!+(sensed?' · sensor':'')+(alerted?' · alerta':''),
+              width=Math.max(34,name.length*6.4+14);
             return <g key={unit.id} data-testid={'ground-hostile-'+hostile.id}
               data-hostile-id={hostile.id} data-grid-x={hostile.x} data-grid-y={hostile.y}
               data-heading={hostile.heading} data-hp={hostile.hp} data-sensed={sensed?'true':undefined}
-              className={'ground-hostile'+(sensed?' ground-hostile-sensed':'')} opacity={sensed?.72:undefined}
+              data-alerted={alerted?'true':undefined}
+              className={'ground-hostile'+(sensed?' ground-hostile-sensed':'')+(alerted?' ground-hostile-alerted':'')} opacity={sensed?.72:undefined}
               transform={'translate('+unit.x+' '+unit.y+')'} pointerEvents="none">
-              <title>{hostile.label+(sensed?' · lectura del escáner científico':'')}</title>
+              <title>{hostile.label+(sensed?' · lectura del escáner científico':'')+(alerted?' · alerta: vigila de dónde vino el ruido':'')}</title>
               <ellipse cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
                 transform={'rotate('+OFFICER_SHADOW.rotate+' '+OFFICER_SHADOW.cx+' '+OFFICER_SHADOW.cy+')'}
                 fill="#02080c" opacity=".42"/>

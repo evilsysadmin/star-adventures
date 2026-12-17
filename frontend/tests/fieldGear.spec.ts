@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {identifiedGearStorageState,orderGroundOfficer as order} from './fixtures/browserStartProfiles';
+import {identifiedGearStorageState,orderGroundOfficer as order,waitGroundBeats} from './fixtures/browserStartProfiles';
 
 // Gear recovered and identified on an earlier landing changes the next one:
 // the team can pass closer unnoticed, and settle a contact from a distance.
@@ -25,7 +25,12 @@ test('identified gear avoids the contact and then ends it by radio at '+width,as
  await expect(hud).toHaveCount(0);
  await page.reload();
  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-x','10',{timeout:25_000});
+ // Beside Aegis, it hears her: alerted, not fighting yet. Holding there,
+ // it hears her again and the encounter starts.
  await order(page,'venn',11,4);
+ await expect(page.getByTestId('ground-hostile-aegis')).toHaveAttribute('data-alerted','true');
+ await expect(hud).toHaveCount(0);
+ await waitGroundBeats(page,1);
  await expect(hud).toHaveAttribute('data-phase','squad');
  // Venn cannot negotiate; Dorn can, from the landing area, without moving.
  const parley=page.getByTestId('ground-combat-parley');
