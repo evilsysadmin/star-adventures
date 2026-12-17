@@ -2,7 +2,7 @@
 // 2026-12-16). An order takes as many patrol beats as its longest walk needs
 // at the team's posture, so distance matters: the patrols keep walking their
 // rounds while the team crosses the map. Pure rules, no UI or clock.
-import { DEFAULT_GROUND_STANCE, GroundCombatError, groundContacts, groundStance } from './groundCombat.mjs';
+import { DEFAULT_GROUND_STANCE, GroundCombatError, groundAlarm, groundStance } from './groundCombat.mjs';
 import { MAX_PATROL_BEAT, groundPatrolWorld } from './groundPatrol.mjs';
 
 const fail = message => { throw new GroundCombatError(message); };
@@ -21,17 +21,20 @@ export function groundStanceBeats(cells, stance = DEFAULT_GROUND_STANCE) {
  * Walks the team in this posture from patrol beat `beat`.
  *
  * Walkers advance one cell per step together; step s happens while the
- * patrols stand at beat + floor((s - 1) / cellsPerBeat). The first step at
- * which any walker, or any officer standing in `others`, is noticed is where
- * every walker stops: { contact: { step, beat, stops }, beats } with the beats
- * the order took until then. Otherwise { contact: null, beats }, the beats the
- * whole order takes.
+ * patrols stand at beat + floor((s - 1) / cellsPerBeat), posed with the
+ * landing's `alerts`. The first step at which any walker, or any officer
+ * standing in `others`, is noticed is where every walker stops:
+ * { contact: { step, beat, stops, combat, alerts }, beats } with the beats
+ * the order took until then. combat is true when a contact sees the team or
+ * hears it while alerted; otherwise the contacts only heard it, and `alerts`
+ * holds the new alerts to add to the landing's. Unnoticed: { contact: null,
+ * beats }, the beats the whole order takes.
  * @param {any} world
  * @param {Array<{officerId: string, path: Array<{x: number, y: number}>}>} walks
- * @param {{beat?: number, stance?: string, gear?: string[], others?: Array<{id: string, x: number, y: number}>}} [options]
- * @returns {{contact: {step: number, beat: number, stops: Array<{officerId: string, x: number, y: number}>} | null, beats: number}}
+ * @param {{beat?: number, stance?: string, gear?: string[], others?: Array<{id: string, x: number, y: number}>, alerts?: Array<{hostile: string, beat: number, x: number, y: number}>}} [options]
+ * @returns {{contact: {step: number, beat: number, stops: Array<{officerId: string, x: number, y: number}>, combat: boolean, alerts: Array<{hostile: string, beat: number, x: number, y: number}>} | null, beats: number}}
  */
-export function groundStanceWalk(world, walks, { beat = 0, stance = DEFAULT_GROUND_STANCE, gear = [], others = [] } = {}) {
+export function groundStanceWalk(world, walks, { beat = 0, stance = DEFAULT_GROUND_STANCE, gear = [], others = [], alerts = [] } = {}) {
   if (!Array.isArray(walks)) fail('Invalid walks');
   for (const walk of walks)
     if (!walk || typeof walk.officerId !== 'string' || !Array.isArray(walk.path) ||
@@ -39,6 +42,7 @@ export function groundStanceWalk(world, walks, { beat = 0, stance = DEFAULT_GROU
   if (!Array.isArray(others) || !others.every(officer => typeof officer?.id === 'string' && isCell(officer)))
     fail('Invalid standing officers');
   if (!Number.isSafeInteger(beat) || beat < 0 || beat > MAX_PATROL_BEAT) fail('Invalid patrol beat');
+  groundPatrolWorld(world, beat, alerts); // refuses malformed alerts before any beat passes
   const { cellsPerBeat } = groundStance(stance);
   const at = (walk, step) => walk.path[Math.min(step, walk.path.length - 1)];
   const longest = Math.max(0, ...walks.map(walk => walk.path.length - 1));
@@ -46,11 +50,13 @@ export function groundStanceWalk(world, walks, { beat = 0, stance = DEFAULT_GROU
   for (let step = 1; step <= longest; step++) {
     const posed = Math.min(beat + Math.floor((step - 1) / cellsPerBeat), MAX_PATROL_BEAT);
     const officers = [...walks.map(walk => ({ id: walk.officerId, ...at(walk, step), stance })), ...standing];
-    if (groundContacts(groundPatrolWorld(world, posed), officers, undefined, gear).length)
+    const alarm = groundAlarm(groundPatrolWorld(world, posed, alerts), officers, gear);
+    if (alarm.combat || alarm.heard.length)
       return { contact: { step, beat: posed, stops: walks.map(walk => {
         const { x, y } = at(walk, step);
         return { officerId: walk.officerId, x, y };
-      }) }, beats: posed - beat + 1 };
+      }), combat: alarm.combat,
+      alerts: alarm.heard.map(({ hostile, x, y }) => ({ hostile, beat: posed, x, y })) }, beats: posed - beat + 1 };
   }
   return { contact: null, beats: groundStanceBeats(longest, stance) };
 }
