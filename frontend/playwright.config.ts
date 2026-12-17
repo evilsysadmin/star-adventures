@@ -18,7 +18,7 @@ export default defineConfig({
     // General CI uses the Chromium revision resolved by the existing Playwright lockfile.
     // Local Chrome and the independent K-47 Chrome visual gate remain unchanged.
     channel: pinnedCi ? 'chromium' : 'chrome',
-    launchOptions: pinnedCi ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }
+    launchOptions: pinnedCi ? { args: ['--enable-unsafe-swiftshader'] }
       : process.env.PLAYWRIGHT_CHROME_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } : undefined,
   },
   webServer: {

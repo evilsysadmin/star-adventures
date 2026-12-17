@@ -2,7 +2,7 @@
 import {chromium} from 'playwright';
 const browser = await chromium.launch({
   channel: 'chromium',
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: ['--enable-unsafe-swiftshader'],
 });
 try {
   const page = await browser.newPage();
@@ -14,7 +14,9 @@ try {
     gl.clear(gl.COLOR_BUFFER_BIT);
     const pixel = new Uint8Array(4);
     gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
-    return {available:true, pixel:Array.from(pixel), error:gl.getError()};
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    return {available:true, pixel:Array.from(pixel), error:gl.getError(), renderer};
   });
   console.log('Pinned Chromium',browser.version(),JSON.stringify(result));
   if (!result.available || result.error !== 0 || result.pixel?.join(',') !== '255,0,0,255') {
