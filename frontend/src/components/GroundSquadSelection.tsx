@@ -885,10 +885,10 @@ export function GroundSquadSelection({
     // Noticed on the way: say where the walk really ended, not the order.
     const halted=success&&typeof outcome!=='boolean'&&outcome.halted;
     const stop=halted&&selected.length===1?outcome.walks.find(walk=>walk.officerId===selected[0])?.path.at(-1):null;
-    // Only heard: the contact turns to the noise and watches; no fight yet.
+    // Only heard: the contact comes to look where the noise was; no fight yet.
     const heard=success&&typeof outcome!=='boolean'&&outcome.heard?.length?outcome.heard:null;
-    const watching=heard?(heard.join(' y ')+(heard.length>1?' han':' ha')+' oído algo y se gira'+
-      (heard.length>1?'n':'')+' a vigilar.'):'';
+    const watching=heard?(heard.join(' y ')+(heard.length>1?' han':' ha')+' oído algo y va'+
+      (heard.length>1?'n':'')+' a investigar.'):'';
     setMoveNotice(heard ? (halted ? name+' se detiene'+(stop?' en '+stop.x+':'+stop.y:'')+': '+watching
       : name+' en torno a '+x+':'+y+'. '+watching) :
       halted ? (stop ? name+' se detiene en '+stop.x+':'+stop.y+': un contacto la ha detectado.'
@@ -1726,7 +1726,7 @@ export function GroundSquadSelection({
             const {hostile}=unit, step=HOSTILE_STEP[hostile.heading];
             const sensed='sensed' in unit&&unit.sensed;
             const side=step?isoSpriteSideFromPoints(hostile,{x:hostile.x+step.x,y:hostile.y+step.y}):null;
-            // An alerted contact says so on its plate: it is watching, not fighting.
+            // An alerted contact says so on its plate: it investigates, not fighting.
             const alerted=!combat&&!!hostile.alerted;
             const name=hostile.label.split(' ').at(-1)!+(sensed?' · sensor':'')+(alerted?' · alerta':''),
               width=Math.max(34,name.length*6.4+14);
@@ -1736,7 +1736,7 @@ export function GroundSquadSelection({
               data-alerted={alerted?'true':undefined}
               className={'ground-hostile'+(sensed?' ground-hostile-sensed':'')+(alerted?' ground-hostile-alerted':'')} opacity={sensed?.72:undefined}
               transform={'translate('+unit.x+' '+unit.y+')'} pointerEvents="none">
-              <title>{hostile.label+(sensed?' · lectura del escáner científico':'')+(alerted?' · alerta: vigila de dónde vino el ruido':'')}</title>
+              <title>{hostile.label+(sensed?' · lectura del escáner científico':'')+(alerted?' · alerta: investiga de dónde vino el ruido':'')}</title>
               <ellipse cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
                 transform={'rotate('+OFFICER_SHADOW.rotate+' '+OFFICER_SHADOW.cx+' '+OFFICER_SHADOW.cy+')'}
                 fill="#02080c" opacity=".42"/>
