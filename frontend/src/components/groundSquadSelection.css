@@ -326,7 +326,7 @@
 @media (prefers-reduced-motion:reduce){.ground-classic-route-goal{animation:none}}
 /* Hostile contacts on the landing map: red, never mistaken for crew. */
 .ground-hostile-name{fill:#ffd6cf}
-/* Alerted (roadmap step 6): an amber plate, watching where the noise came from. */
+/* Alerted (roadmap step 6): an amber plate while it investigates the noise. */
 .ground-hostile-alerted .ground-hostile-plate rect{stroke:#ffc04d;fill:#2e1d08}
 .ground-hostile-alerted .ground-hostile-name{fill:#ffe2a6}
 

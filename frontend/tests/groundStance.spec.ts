@@ -6,8 +6,8 @@ import {focusGroundOfficer,groundCell,orderGroundOfficer as order,waitGroundBeat
 // seen at two cells, running eight but it is heard at three. On K-47 a
 // crouched officer slips past Aegis at its post, where a walking one stops at
 // 9,4; a running one is heard from its round. Heard, a contact is alerted
-// (roadmap step 6, decided 2026-12-17): it turns to the noise and watches
-// for two beats, and only seeing the team, or hearing it again, is a fight.
+// (roadmap step 6, decided 2026-12-17): it walks to the noise, looks and
+// walks back, and only seeing the team, or hearing it again, is a fight.
 test.use({storageState:{cookies:[],origins:[]}});
 
 async function land(page:Page,width:number,height:number){
@@ -95,33 +95,35 @@ test('crouched, Venn slips past Aegis at its post; running, it hears her at '+wi
   await expect(hud).toHaveCount(0);
   await expect(aegis).toHaveAttribute('data-alerted','true');
   await expect(aegis).toContainText('Aegis · alerta');
-  await expect(notice).toContainText('Venn se detiene en 11:4: Aegis ha oído algo y se gira a vigilar.');
+  await expect(notice).toContainText('Venn se detiene en 11:4: Aegis ha oído algo y va a investigar.');
   expect(await clock(page)).toEqual({version:1,beat:5,alerts:[{hostile:'aegis',beat:5,x:11,y:4}]});
   await page.screenshot({path:'test-results/stance-run-heard-'+width+'.png'});
   // F5 keeps the alert with the clock.
   await page.reload();
   await expect(aegis).toHaveAttribute('data-alerted','true',{timeout:25_000});
-  // Crouched, Venn is seen at two cells only: Aegis turns south to watch
-  // 11,4 from 11,1 and does not make her out.
+  // Aegis comes to look where it heard her: Venn crouches and slips east to
+  // 13,4 in this same beat, out of its way.
   await stance.click();
   await stance.click();
   await expect(stance).toHaveAttribute('data-stance','crawl');
-  await waitGroundBeats(page,1);
+  await order(page,'venn',13,4);
+  await expect(aegis).toHaveAttribute('data-grid-y','2');
   await expect(aegis).toHaveAttribute('data-heading','S');
-  await expect(aegis).toHaveAttribute('data-grid-y','1');
-  await expect(hud).toHaveCount(0);
-  await page.screenshot({path:'test-results/stance-alert-watch-'+width+'.png'});
-  // Back at 11,2 on its round it would make her out at two cells: Venn
-  // edges east to 12,4 while it still watches, out of its next cone.
-  await order(page,'venn',12,4);
   await expect(aegis).toHaveAttribute('data-alerted','true');
-  expect(await beat(page)).toBe(7);
-  // Two beats on, it gives up and walks on with its round.
+  await expect(hud).toHaveCount(0);
+  expect(await beat(page)).toBe(6);
+  await page.screenshot({path:'test-results/stance-alert-watch-'+width+'.png'});
+  // It walks on to 11,3, beside where it heard her, and looks south.
   await waitGroundBeats(page,1);
+  await expect(aegis).toHaveAttribute('data-grid-y','3');
+  await expect(aegis).toHaveAttribute('data-heading','S');
+  await expect(hud).toHaveCount(0);
+  // Finding nobody, it walks back and takes up its round again.
+  await waitGroundBeats(page,5);
   await expect(aegis).toHaveAttribute('data-grid-y','2');
   await expect(aegis).not.toHaveAttribute('data-alerted','true');
   await expect(hud).toHaveCount(0);
-  expect(await beat(page)).toBe(8);
+  expect(await beat(page)).toBe(12);
 });
 
 test('alerted, Aegis sees whoever stays where it heard the noise',async({page})=>{
@@ -138,7 +140,7 @@ test('alerted, Aegis sees whoever stays where it heard the noise',async({page})=
   await runPastAegis(page);
   await expect(page.getByTestId('ground-hostile-aegis')).toHaveAttribute('data-alerted','true');
   // Venn holds at 11,4 on her feet (still running, Aegis would hear her
-  // again at once): it turns to the noise and sees her.
+  // again at once): coming to look, it sees her.
   await stance.click();
   await expect(stance).toHaveAttribute('data-stance','walk');
   await waitGroundBeats(page,1);
@@ -148,9 +150,9 @@ test('alerted, Aegis sees whoever stays where it heard the noise',async({page})=
   expect(record.start).toContainEqual({id:'venn',x:11,y:4});
   expect(record.beat).toBe(6);
   expect(record.alerts).toEqual([{hostile:'aegis',beat:5,x:11,y:4}]);
-  // The encounter starts where it watched from, facing her.
+  // The encounter starts where it had come to, facing her.
   const aegis=page.getByTestId('ground-hostile-aegis');
-  await expect(aegis).toHaveAttribute('data-grid-y','1');
+  await expect(aegis).toHaveAttribute('data-grid-y','2');
   await expect(aegis).toHaveAttribute('data-heading','S');
   await expect(aegis).not.toHaveAttribute('data-alerted','true');
   // In an encounter the posture is no order.

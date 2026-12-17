@@ -505,8 +505,9 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   const [patrolBeat, setPatrolBeat] = useState(() => loadPatrolBeat(localStorageOrNull()));
   const patrolBeatRef = useRef(patrolBeat);
   patrolBeatRef.current = patrolBeat;
-  // Contacts that heard the team (roadmap step 6, decided 2026-12-17) turn
-  // to the noise and watch; the alerts pose them, and travel with the clock.
+  // Contacts that heard the team (roadmap step 6, decided 2026-12-17) walk
+  // to the noise, look and walk back; the alerts pose them, and travel with
+  // the clock.
   const [patrolAlerts, setPatrolAlerts] = useState<PatrolAlert[]>(() => loadPatrolAlerts(localStorageOrNull()));
   const alertsRef = useRef(patrolAlerts);
   alertsRef.current = patrolAlerts;
@@ -1258,7 +1259,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
   const patrolNext = combat ? [] : ((liveWorld.scenes.surface as {hostiles?: SurfaceHostile[]}).hostiles ?? [])
     .flatMap(hostile => {
       try {
-        const next = groundPatrolNext(hostile, patrolBeat, patrolAlerts) as {x:number;y:number;heading:string} | null;
+        const next = groundPatrolNext(hostile, patrolBeat, patrolAlerts, liveWorld.scenes.surface) as {x:number;y:number;heading:string} | null;
         return next ? [{id: hostile.id, ...next}] : [];
       } catch { return []; }
     });
