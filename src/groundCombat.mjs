@@ -186,6 +186,29 @@ export function groundContacts(world, officers, hostiles = surface(world).hostil
   return pairs;
 }
 
+/**
+ * What the contacts do about these officers, in a world posed for the beat
+ * (Away Team roadmap step 6, decided 2026-12-17). Seen by any contact, or
+ * heard by one already alerted, is combat. Heard alone alerts that contact:
+ * { combat: false, heard: [{ hostile, officer, x, y }] }, one entry per
+ * contact, at the first officer it heard. Nobody noticed: heard is empty.
+ * @param {any} world @param {any[]} officers @param {string[]} [gear]
+ * @returns {{combat: boolean, heard: Array<{hostile: string, officer: string, x: number, y: number}>}}
+ */
+export function groundAlarm(world, officers, gear = []) {
+  const heard = [];
+  for (const hostile of surface(world).hostiles ?? []) {
+    if ((hostile.hp ?? 1) <= 0) continue;
+    for (const officer of officers) {
+      const how = groundNotice(world, hostile, officer, gear);
+      if (how === 'seen' || (how && hostile.alerted)) return { combat: true, heard: [] };
+      if (how && !heard.some(entry => entry.hostile === hostile.id))
+        heard.push({ hostile: hostile.id, officer: officer.id, x: officer.x, y: officer.y });
+    }
+  }
+  return { combat: false, heard };
+}
+
 /** Index of the first cell of a walk where that officer would make contact, or -1. */
 export function firstContactOnPath(world, officerId, path, hostiles = surface(world).hostiles ?? []) {
   return path.findIndex(cell => groundContacts(world, [{ id: officerId, ...cell }], hostiles).length > 0);
@@ -474,10 +497,16 @@ const COMMANDS = {
   loot: (world, state, c) => combatLoot(world, state, c.officer, c.hostile, c.item),
 };
 /** Rebuild combat from the contact positions and the order journal. */
-/** Replays an encounter that began at patrol `beat` (0: the authored poses). */
-export function replayGroundCombat(world, officers, commands, gear = [], beat = 0) {
+/**
+ * Replays an encounter that began at patrol `beat` (0: the authored poses),
+ * with the contacts posed by the landing's alerts up to then.
+ * @param {any} world @param {any[]} officers @param {any[]} commands
+ * @param {string[]} [gear] @param {number} [beat]
+ * @param {Array<{hostile: string, beat: number, x: number, y: number}>} [alerts]
+ */
+export function replayGroundCombat(world, officers, commands, gear = [], beat = 0, alerts = []) {
   if (!Array.isArray(commands) || commands.length > 2048) fail('Invalid combat journal');
-  let state = startGroundCombat(groundPatrolWorld(world, beat), officers, gear);
+  let state = startGroundCombat(groundPatrolWorld(world, beat, alerts), officers, gear);
   for (const command of commands) {
     const apply = COMMANDS[command?.type];
     if (!apply) fail('Unknown combat command');

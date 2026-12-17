@@ -50,18 +50,20 @@ test('an order takes the beats its longest walk needs in that posture',()=>{
 test('the patrols keep walking while the team crosses the map',()=>{
   // Walking, the corridor is reached in the second beat: from beats 0-2 Aegis
   // is still at its post then, and the walk stops at 9,4 in that later beat.
-  assert.deepEqual(cross(0,'walk'),{contact:{step:7,beat:1,stops:[{officerId:'venn',x:9,y:4}]},beats:2});
+  assert.deepEqual(cross(0,'walk'),{contact:{step:7,beat:1,stops:[{officerId:'venn',x:9,y:4}],combat:true,alerts:[]},beats:2});
   assert.deepEqual(cross(2,'walk').contact.beat,3);
   // Set out in beat 3 or 4 and the team is through while it walks its round.
   assert.deepEqual(cross(3,'walk'),{contact:null,beats:3});
   assert.deepEqual(cross(4,'walk'),{contact:null,beats:3});
   assert.equal(cross(5,'walk').contact.beat,6);
-  // Running is fast but loud: on its round Aegis hears the team at 10,4.
-  assert.deepEqual(cross(4,'run'),{contact:{step:8,beat:4,stops:[{officerId:'venn',x:10,y:4}]},beats:1});
+  // Running is fast but loud: on its round Aegis hears the team at 10,4,
+  // which alerts it rather than starting a fight.
+  assert.deepEqual(cross(4,'run'),{contact:{step:8,beat:4,stops:[{officerId:'venn',x:10,y:4}],combat:false,
+    alerts:[{hostile:'aegis',beat:4,x:10,y:4}]},beats:1});
   assert.deepEqual(cross(5,'run'),{contact:null,beats:2});
   // Crouched, the team slips under its cone at the post, slowly.
   assert.deepEqual(cross(1,'crawl'),{contact:null,beats:5});
-  assert.deepEqual(cross(0,'crawl'),{contact:{step:8,beat:3,stops:[{officerId:'venn',x:10,y:4}]},beats:4});
+  assert.deepEqual(cross(0,'crawl'),{contact:{step:8,beat:3,stops:[{officerId:'venn',x:10,y:4}],combat:true,alerts:[]},beats:4});
   // The same input always gives the same answer.
   assert.deepEqual(cross(3,'walk'),cross(3,'walk'));
 });
@@ -75,7 +77,8 @@ test('walkers stop together, and the officers left standing are watched too',()=
   const short=[{officerId:'venn',path:[{x:4,y:5},{x:4,y:4}]}];
   const mira=[{id:'mira',x:11,y:4}];
   assert.deepEqual(groundStanceWalk(world,short,{beat:0,others:mira}),
-    {contact:{step:1,beat:0,stops:[{officerId:'venn',x:4,y:4}]},beats:1});
+    {contact:{step:1,beat:0,stops:[{officerId:'venn',x:4,y:4}],combat:false,
+      alerts:[{hostile:'aegis',beat:0,x:11,y:4}]},beats:1});
   assert.deepEqual(groundStanceWalk(world,short,{beat:0,others:mira,stance:'crawl'}),{contact:null,beats:1});
   // The jammer keeps the corridor unseen; hearing still reaches one cell.
   assert.equal(cross(0,'walk',{gear:['sensor-jammer']}).contact,null);
