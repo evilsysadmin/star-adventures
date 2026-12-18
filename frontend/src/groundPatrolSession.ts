@@ -1,3 +1,4 @@
+import { writeVerifiedCheckpoint } from './verifiedCheckpoint.ts';
 // Patrol clock of the current landing: the beat, and the alerts of contacts
 // that heard the team (roadmap step 6). Cleared with the landing, like the
 // encounter and the caches; F5 keeps it. Alerts are an optional field of the
@@ -34,12 +35,7 @@ export function loadPatrolAlerts(storage: Store): PatrolAlert[] {
   return readRecord(storage).alerts;
 }
 export function savePatrolBeat(beat: number, storage: Store, alerts: readonly PatrolAlert[] = []): boolean {
-  if (!storage) return false;
-  try {
-    const raw = JSON.stringify({ version: 1, beat, ...(alerts.length ? { alerts } : {}) });
-    storage.setItem(PATROL_BEAT_KEY, raw);
-    return storage.getItem(PATROL_BEAT_KEY) === raw;
-  } catch { return false; }
+  return writeVerifiedCheckpoint(storage, PATROL_BEAT_KEY, () => JSON.stringify({ version: 1, beat, ...(alerts.length ? { alerts } : {}) }));
 }
 export function clearPatrolBeat(storage: Store): void {
   try { storage?.removeItem(PATROL_BEAT_KEY); } catch { /* storage blocked */ }

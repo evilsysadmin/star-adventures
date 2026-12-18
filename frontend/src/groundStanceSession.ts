@@ -1,3 +1,4 @@
+import { writeVerifiedCheckpoint } from './verifiedCheckpoint.ts';
 // The team's posture on the current landing (Away Team roadmap step 5,
 // decided 2026-12-16). Cleared with the landing, like the patrol clock; F5
 // keeps it. Walking is the default and needs no record.
@@ -22,11 +23,7 @@ export function loadGroundStance(storage: Store): GroundStance {
 }
 export function saveGroundStance(stance: GroundStance, storage: Store): boolean {
   if (!storage || !isGroundStance(stance)) return false;
-  try {
-    const raw = JSON.stringify({ version: 1, stance });
-    storage.setItem(STANCE_KEY, raw);
-    return storage.getItem(STANCE_KEY) === raw;
-  } catch { return false; }
+  return writeVerifiedCheckpoint(storage, STANCE_KEY, () => JSON.stringify({ version: 1, stance }));
 }
 export function clearGroundStance(storage: Store): void {
   try { storage?.removeItem(STANCE_KEY); } catch { /* storage blocked */ }
