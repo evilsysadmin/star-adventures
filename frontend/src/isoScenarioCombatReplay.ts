@@ -5,7 +5,7 @@ import {
   SCENARIOS, applyMissionAction,
   type MissionAction, type ScenarioId, type SquadId,
 } from './isoScenarioCampaign.ts';
-import { readAction, MAX_SCENARIO_COMMANDS, MAX_SCENARIO_CHECKPOINT_BYTES } from './isoScenarioCheckpoint.ts';
+import { readAction, MAX_SCENARIO_COMMANDS, readScenarioEnvelope, writeScenarioEnvelope } from './isoScenarioCheckpoint.ts';
 import { planHostileTurn, type HostileId } from './isoScenarioHostileTurn.ts';
 import { replayCombatEncounter, type CombatEncounter, type CombatHit } from './isoScenarioCombatEncounter.ts';
 import { startCombatFire, fireCombatShot, type CombatFireState } from './isoScenarioCombatFire.ts';
@@ -143,29 +143,10 @@ export function serializeCombatReplay(
   scenarioId: ScenarioId, commands: readonly CombatReplayAction[],
 ): string {
   const history = replayCombatCommands(scenarioId, commands);
-  const raw = JSON.stringify({
-    version: COMBAT_REPLAY_VERSION, scenarioId: history.scenarioId, actions: history.actions,
-  });
-  if (raw.length > MAX_SCENARIO_CHECKPOINT_BYTES)
-    throw new RangeError('Combat replay checkpoint too large');
-  return raw;
+  return writeScenarioEnvelope(COMBAT_REPLAY_VERSION, history, 'Combat replay');
 }
 
 export function deserializeCombatReplay(raw: string): CombatReplayHistory {
-  if (typeof raw !== 'string' || raw.length > MAX_SCENARIO_CHECKPOINT_BYTES)
-    throw new TypeError('Invalid combat replay checkpoint size');
-  let data: unknown;
-  try { data = JSON.parse(raw); }
-  catch { throw new TypeError('Malformed combat replay checkpoint'); }
-  if (!data || typeof data !== 'object' || Array.isArray(data))
-    throw new TypeError('Incompatible combat replay checkpoint');
-  const record = data as Record<string, unknown>;
-  if (Object.keys(record).length !== 3 ||
-      !['version', 'scenarioId', 'actions'].every(key => Object.hasOwn(record, key)) ||
-      record.version !== COMBAT_REPLAY_VERSION ||
-      typeof record.scenarioId !== 'string' ||
-      !Object.hasOwn(SCENARIOS, record.scenarioId) ||
-      !Array.isArray(record.actions))
-    throw new TypeError('Incompatible combat replay checkpoint');
-  return replayCombatCommands(record.scenarioId as ScenarioId, record.actions as CombatReplayAction[]);
+  const { scenarioId, actions } = readScenarioEnvelope(raw, COMBAT_REPLAY_VERSION, 'combat replay');
+  return replayCombatCommands(scenarioId, actions as CombatReplayAction[]);
 }
