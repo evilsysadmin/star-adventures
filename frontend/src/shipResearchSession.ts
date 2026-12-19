@@ -1,3 +1,4 @@
+import { writeVerifiedCheckpoint } from './verifiedCheckpoint.ts';
 // Browser session for the ship's equipment lab. Cargo and identifications are
 // always rebuilt by replay from src/shipSalvage.mjs and src/shipResearch.mjs;
 // nothing here grants an item, a skill or a report on its own.
@@ -66,8 +67,5 @@ export function analyseShipCargo(world:unknown,storage:Store,officer:string,item
     raw=serializeShipResearch(world,cargo,
       identifyShipEquipment(world,cargo,loadResearch(world,cargo,storage),officer,item));
   }catch{return 'rejected';}
-  try{
-    storage.setItem(SHIP_RESEARCH_KEY,raw);
-    return storage.getItem(SHIP_RESEARCH_KEY)===raw?'identified':'not-saved';
-  }catch{return 'not-saved';}
+  return writeVerifiedCheckpoint(storage,SHIP_RESEARCH_KEY,()=>raw)?'identified':'not-saved';
 }

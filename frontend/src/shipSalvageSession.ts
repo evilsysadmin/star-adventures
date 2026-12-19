@@ -1,3 +1,4 @@
+import { writeVerifiedCheckpoint } from './verifiedCheckpoint.ts';
 import { startShipSalvage, replayShipSalvage, bankGroundSalvage,
   serializeShipSalvage, deserializeShipSalvage } from '../../src/shipSalvage.mjs';
 import { replayResolvedSalvage } from '../../src/groundResolvedSalvage.mjs';
@@ -34,9 +35,7 @@ export function bankOnReturn(world:unknown,record:CombatRecord|CacheJournal|null
     const result=bankGroundSalvage(world,save,record);
     if(!result.added.length)return {ok:true,added:0};
     const raw=serializeShipSalvage(world,result.save);
-    if(!storage)return {ok:false,added:0};
-    storage.setItem(SHIP_SALVAGE_KEY,raw);
-    if(storage.getItem(SHIP_SALVAGE_KEY)!==raw)return {ok:false,added:0};
+    if(!writeVerifiedCheckpoint(storage,SHIP_SALVAGE_KEY,()=>raw))return {ok:false,added:0};
     return {ok:true,added:result.added.length};
   }catch{return {ok:false,added:0};}
 }

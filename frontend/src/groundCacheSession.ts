@@ -1,3 +1,4 @@
+import { writeVerifiedCheckpoint } from './verifiedCheckpoint.ts';
 // Per-landing journal of hidden caches found and opened. Cleared with the
 // landing; banked into the hold before a return transport is published.
 import { startGroundCache, replayGroundCache } from '../../src/groundCache.mjs';
@@ -21,12 +22,7 @@ export function loadGroundCache(world: unknown, storage: Store): CacheJournal {
   } catch { return startGroundCache() as CacheJournal; }
 }
 export function saveGroundCache(journal: CacheJournal, storage: Store): boolean {
-  if (!storage) return false;
-  try {
-    const raw = JSON.stringify(journal);
-    storage.setItem(GROUND_CACHE_KEY, raw);
-    return storage.getItem(GROUND_CACHE_KEY) === raw;
-  } catch { return false; }
+  return writeVerifiedCheckpoint(storage, GROUND_CACHE_KEY, () => JSON.stringify(journal));
 }
 export function clearGroundCache(storage: Store): void {
   try { storage?.removeItem(GROUND_CACHE_KEY); } catch { /* storage blocked */ }
