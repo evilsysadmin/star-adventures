@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {waitForAegisRound} from './fixtures/browserStartProfiles';
 
 // This is the real immersive bridge -> surface UI. No diagnostic journal mode.
 test.use({storageState:{cookies:[],origins:[]}});
@@ -179,10 +180,17 @@ for(const width of [390,1280]){
 
   // A long move is an exploration order: the new area is learned from the
   // real route, not from a map legend or pre-revealed mission marker.
-  await orderCell(page,9,4);
+  // At its post Aegis watches every way east, and a walk stops where it is
+  // seen: Venn reads it with her scanner from 8,4, the team holds until it
+  // walks its round, and she crosses to 10,5 unseen.
   const venn=page.getByTestId('ground-unit-venn');
-  await expect(venn).toHaveAttribute('data-grid-x','9');
-  await expect(venn).toHaveAttribute('data-grid-y','4');
+  await orderCell(page,8,4);
+  await expect(venn).toHaveAttribute('data-grid-x','8',{timeout:18_000});
+  await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:18_000});
+  await waitForAegisRound(page);
+  await orderCell(page,10,5);
+  await expect(venn).toHaveAttribute('data-grid-x','10');
+  await expect(venn).toHaveAttribute('data-grid-y','5');
   await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:18_000});
   await expect(board.locator('[data-fog-cell="10,4"]')).toHaveCount(0);
   await board.screenshot({path:'test-results/away-fog-visible-'+width+'.png'});
@@ -232,10 +240,10 @@ for(const width of [390,1280]){
    for(const id of ['venn','dorn','mira'])
     await expect(page.getByTestId('ground-unit-'+id)).toHaveAttribute('data-walk-phase','idle',{timeout:20_000});
   };
-  // At anchor 9,4 a follower reaches contact range and triggers combat.
-  // Anchor 8,4 still reveals 10,4 from the eastern follower at 9,4,
-  // while all officers remain outside automatic contact range.
-  await arrive(8,4);
+  // Aegis faces west down this corridor: from anchor 8,4 a follower would
+  // stand in its view cone. Anchor 7,4 still reveals 10,4 from the eastern
+  // follower, while every officer stays outside the cone.
+  await arrive(7,4);
   await expect(page.getByTestId('ground-combat-hud')).toHaveCount(0);
   await expect(cell).toHaveCount(0);
   await arrive(4,5);

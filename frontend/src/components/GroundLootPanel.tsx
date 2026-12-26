@@ -5,7 +5,7 @@ import './groundLootPanel.css';
 export type GroundLootItem={id:string;instanceId:string;label:string;slot:string;identified:boolean};
 type Source={id:string;label:string;items:readonly GroundLootItem[]};
 type Approach={id:string;label:string;cell:string};
-const slots:Record<string,string>={hands:'Arma / suelo',belt:'Cinturón',pocket:'Bolsillo',backpack:'Mochila'};
+const slots:Record<string,string>={hands:'Arma / suelo',belt:'Cinturón',pocket:'Bolsillo',backpack:'Mochila',case:'Maletín'};
 export const equipmentName=(item:Pick<GroundLootItem,'identified'|'label'>)=>item.identified?item.label:'Equipo sin identificar';
 
 // Small original vector equipment pictograms. Unidentified technology
@@ -48,8 +48,10 @@ export function EquipmentGlyph({item}:{item:Pick<GroundLootItem,'id'|'identified
     </g>
   </svg>;
 }
-export function GroundLootPanel({officer,officerName,sources,approaches,recovered,disabled,onTake,onApproach,onTakeAll,inCombat=true,requestedSource=null,onCloseRequest}:{
+export function GroundLootPanel({officer,officerName,sources,approaches,recovered,disabled,onTake,onApproach,onTakeAll,inCombat=true,requestedSource=null,onCloseRequest,status='Neutralizado'}:{
   officer:string;officerName:string;sources:readonly Source[];recovered:readonly GroundLootItem[];
+  // What the source is: a fallen contact by default, or e.g. a detected cache.
+  status?:string;
   approaches:readonly Approach[];
   inCombat?:boolean;
   requestedSource?:string|null;onCloseRequest?:()=>void;
@@ -81,7 +83,7 @@ export function GroundLootPanel({officer,officerName,sources,approaches,recovere
       className="ground-loot-panel" data-testid="ground-loot-panel" data-mode={inCombat?'combat':'exploration'}>
       <header className="ground-loot-header">
         <span><small className="ground-loot-kicker">REGISTRO DE CAMPO / K-47</small><strong>{source.label}</strong>
-          <small>Neutralizado · {officerName}</small></span>
+          <small>{status} · {officerName}</small></span>
         <button type="button" aria-label="Cerrar registro" data-testid="ground-loot-close" onClick={close}>Cerrar <kbd>Esc</kbd></button>
       </header>
       <div className="ground-loot-items-label"><span>OBJETOS LOCALIZADOS</span><strong>{source.items.length}</strong></div>

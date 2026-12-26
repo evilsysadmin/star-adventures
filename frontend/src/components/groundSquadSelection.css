@@ -326,6 +326,9 @@
 @media (prefers-reduced-motion:reduce){.ground-classic-route-goal{animation:none}}
 /* Hostile contacts on the landing map: red, never mistaken for crew. */
 .ground-hostile-name{fill:#ffd6cf}
+/* Alerted (roadmap step 6): an amber plate while it investigates the noise. */
+.ground-hostile-alerted .ground-hostile-plate rect{stroke:#ffc04d;fill:#2e1d08}
+.ground-hostile-alerted .ground-hostile-name{fill:#ffe2a6}
 
 /* In-place turn-based combat on the landing map. */
 .ground-combat-hud{position:absolute;left:8px;top:8px;z-index:4;display:grid;gap:6px;
@@ -386,6 +389,7 @@
 .ground-station-context header strong{font-size:15px}
 .ground-station-context button{min-height:44px;background:#1a3842;color:#e1eee8;border:1px solid #749b98;border-radius:4px;padding:5px 8px;font:700 12px 'DM Sans',sans-serif;cursor:pointer}
 .ground-station-context button:disabled{opacity:.55;cursor:default}
+.ground-station-context .ground-station-credentials{padding:5px 7px;border-left:3px solid #e4c990;background:#e4c99014;color:#f3e3bd}
 .ground-station-context button.ground-station-primary{background:#d6bf8c;color:#182a2b;border-color:#e6d3a6}
 .ground-station-context header button{min-width:44px}
 .ground-station-context button:focus-visible{outline:2px solid #efd29a;outline-offset:2px}
@@ -415,3 +419,22 @@
    visibility:hidden;pointer-events:none;
  }
 }
+
+/* The single-use evacuation is a deliberate, two-step order. */
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+.ground-squad-viewbar button.ground-emergency-return{
+  min-height:44px;color:#ffd9c7;background:#3a2424;border-color:#c07a5e;
+}
+.ground-emergency-context,
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context.ground-emergency-context{
+  z-index:9;top:64px;bottom:auto;align-content:start;
+}
+.ground-emergency-context button[data-testid=ground-emergency-confirm]{
+  min-height:44px;background:#e0bd84;color:#1b1a14;border:0;border-radius:4px;font-weight:700;
+}
+@media(max-width:520px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+ .ground-squad-viewbar button.ground-emergency-return{font-size:10px;padding:4px 7px}
+}
+
+.ground-combat-gear{margin:0;font-size:11px;color:#f3d697}

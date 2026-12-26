@@ -1,31 +1,5 @@
-import { validateExploration, blockingTiles } from './spatial.mjs';
-
-const HEADINGS = ['N', 'E', 'S', 'W'];
-const ADJACENT = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const id = (x, y) => x + ',' + y;
-
-function surfaceObstacles(scene) {
-  return new Set(blockingTiles(scene).map(tile => id(tile.x, tile.y)));
-}
-
-// Breadth-first search from the squad anchor; stops early once `finish`
-// is reached (null = explore everything reachable).
-function searchSurface(scene, state, finish = null) {
-  const obstacles = surfaceObstacles(scene);
-  const queue = [{x:state.x, y:state.y}];
-  const previous = new Map([[id(state.x, state.y), null]]);
-  for (let cursor = 0; cursor < queue.length && !(finish && previous.has(finish)); cursor++) {
-    const from = queue[cursor];
-    for (const [dx,dy] of ADJACENT) {
-      const x = from.x + dx, y = from.y + dy, next = id(x,y);
-      if (x < 0 || y < 0 || x >= scene.width || y >= scene.height ||
-          obstacles.has(next) || previous.has(next)) continue;
-      previous.set(next, id(from.x,from.y));
-      queue.push({x,y});
-    }
-  }
-  return previous;
-}
+import { validateExploration, HEADINGS } from './spatial.mjs';
+import { GROUND_OFFSETS as ADJACENT, groundCellKey as id, groundBlockedCells as surfaceObstacles, searchGroundCells, groundPathTo } from './groundPathSearch.mjs';
 
 /** Every surface cell the whole squad can be ordered to (excluding where it
  * stands): exactly the destinations for which planGroundSquadRoute returns a
@@ -36,7 +10,7 @@ export function reachableGroundSquadCells(world, state) {
   if (state.area !== 'surface' || state.pending !== null)
     throw new RangeError('Surface navigation is unavailable');
   const scene = world.scenes.surface;
-  const cells = [...searchSurface(scene, state).keys()];
+  const cells = [...searchGroundCells(scene, state, surfaceObstacles(scene)).previous.keys()];
   return cells.filter(cell => cell !== id(state.x, state.y));
 }
 
@@ -55,14 +29,7 @@ export function groundSurfaceCellPath(world, from, to) {
   if (obstacles.has(id(from.x, from.y))) return null;
   const finish = id(to.x, to.y);
   if (obstacles.has(finish)) return null;
-  const previous = searchSurface(scene, from, finish);
-  if (!previous.has(finish)) return null;
-  const path = [];
-  for (let current = finish; current !== null; current = previous.get(current)) {
-    const [x,y] = current.split(',').map(Number);
-    path.push({x,y});
-  }
-  return path.reverse();
+  return groundPathTo(searchGroundCells(scene, from, obstacles, finish).previous, finish);
 }
 
 /** Shortest deterministic route over the authoritative surface grid.
@@ -79,16 +46,12 @@ export function planGroundSquadRoute(world, state, destination) {
       destination.x >= scene.width || destination.y >= scene.height)
     throw new TypeError('Invalid destination');
   const start = id(state.x, state.y), finish = id(destination.x, destination.y);
-  if (surfaceObstacles(scene).has(finish)) return null;
+  const obstacles = surfaceObstacles(scene);
+  if (obstacles.has(finish)) return null;
   if (start === finish) return [];
-  const previous = searchSurface(scene, state, finish);
-  if (!previous.has(finish)) return null;
-  const route = [];
-  for (let current = finish; current !== start; current = previous.get(current)) {
-    const [x,y] = current.split(',').map(Number);
-    route.push({x,y});
-  }
-  route.reverse();
+  const path = groundPathTo(searchGroundCells(scene, state, obstacles, finish).previous, finish);
+  if (!path) return null;
+  const route = path.slice(1);
   const commands = [];
   let position = {x:state.x,y:state.y};
   let facing = HEADINGS.indexOf(state.heading);

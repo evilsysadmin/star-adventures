@@ -1,3 +1,4 @@
+import { writeVerifiedCheckpoint } from './verifiedCheckpoint.ts';
 // Browser session for the ship's equipment lab. Cargo and identifications are
 // always rebuilt by replay from src/shipSalvage.mjs and src/shipResearch.mjs;
 // nothing here grants an item, a skill or a report on its own.
@@ -9,7 +10,11 @@ import { loadShipSalvage } from './shipSalvageSession.ts';
 
 /** What an identified device does for the next landing, in the player's words. */
 export const FIELD_GEAR_EFFECTS:Record<string,string>={
+  'access-datapad':'Cualquier oficial puede procesar el archivo de sensores, sin especialista técnico.',
   'encrypted-comms':'Un negociador puede pedir el alto el fuego por radio, a cualquier distancia.',
+  'pulse-carbine':'Disparo pesado (−2) para el primer oficial del equipo sin entrenamiento táctico.',
+  'energy-cell':'Un solo uso: transporte de emergencia desde cualquier punto de K-47, también en combate.',
+  'field-medkit':'Suma 1 a Medicina para atender a los civiles: basta con formación médica básica.',
   'sensor-jammer':'Los contactos sólo detectan al equipo si está pegado a ellos.',
 };
 export const SHIP_RESEARCH_KEY='shadowops.star-adventures.ship-research.v1';
@@ -62,8 +67,5 @@ export function analyseShipCargo(world:unknown,storage:Store,officer:string,item
     raw=serializeShipResearch(world,cargo,
       identifyShipEquipment(world,cargo,loadResearch(world,cargo,storage),officer,item));
   }catch{return 'rejected';}
-  try{
-    storage.setItem(SHIP_RESEARCH_KEY,raw);
-    return storage.getItem(SHIP_RESEARCH_KEY)===raw?'identified':'not-saved';
-  }catch{return 'not-saved';}
+  return writeVerifiedCheckpoint(storage,SHIP_RESEARCH_KEY,()=>raw)?'identified':'not-saved';
 }

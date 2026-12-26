@@ -8,7 +8,7 @@ import {
   MandateError, startMandate, applyMandateAction, publicMandateReport,
   classifiedMandateReport, serializeMandateCheckpoint, deserializeMandateCheckpoint,
 } from '../src/dualMandate.mjs';
-import { recoverSensorCore, CORE_STATION_ACTION, CORE_INCIDENT } from '../src/sensorCoreRecovery.mjs';
+import { recoverSensorCore, CORE_STATION_ACTION, CORE_INCIDENT, ARCHIVE_CREDENTIALS } from '../src/sensorCoreRecovery.mjs';
 
 const definition = JSON.parse(readFileSync(new URL('../content/mandates/outpost-orders.json', import.meta.url)));
 const originalWorld = JSON.parse(readFileSync(new URL('../content/scenes/meridian.json', import.meta.url)));
@@ -46,6 +46,31 @@ test('retrieval genuinely requires a technically skilled deployed officer', () =
   const expert = selectAwayOfficer(away, 2, 'rhee', bridge);
   const restored = perform(startMandate(definition), expert);
   assert.deepEqual(restored.report, { result: 'core-recovered', officerId: 'rhee', skill: 4 });
+});
+
+test('identified datapad credentials let any deployed officer process the archive, and only that', () => {
+  let away = startAwayTeam();
+  away = selectAwayOfficer(away, 0, 'varela', bridge);
+  away = selectAwayOfficer(away, 2, 'solan', bridge);
+  const gear = [ARCHIVE_CREDENTIALS];
+  const run = (officerId, carried, mandate = startMandate(definition), position = atCore) =>
+    recoverSensorCore(definition, mandate, world, position, startCrew(), away, officerId, carried);
+  // Combat gear does not open the archive.
+  const jammer = run('dorn', ['sensor-jammer', 'encrypted-comms']);
+  assert.equal(jammer.report.result, 'insufficient-technical');
+  // The credentials do: the operator is the witness who knows.
+  const opened = run('varela', gear);
+  assert.deepEqual(opened.report, { result: 'core-recovered', officerId: 'varela', skill: 1, credentials: true });
+  assert.equal(opened.state.orders['recover-core'], 'completed');
+  assert.deepEqual(opened.state.incidents[0].witnesses, ['varela']);
+  // A real specialist does not need them, and the report does not claim it.
+  const expert = recoverSensorCore(definition, startMandate(definition), world, atCore, startCrew(), startAwayTeam(), 'venn', gear);
+  assert.deepEqual(expert.report, { result: 'core-recovered', officerId: 'venn', skill: 4 });
+  // Credentials are not a remote key, nor a second extraction, nor for absent officers.
+  assert.throws(() => run('dorn', gear, startMandate(definition), bridge));
+  assert.throws(() => run('dorn', gear, opened.state));
+  assert.throws(() => run('venn', gear));
+  assert.throws(() => run('dorn', 'access-datapad'));
 });
 
 test('remote retrieval, wrong heading, wrong station and pending transport cannot mint evidence', () => {

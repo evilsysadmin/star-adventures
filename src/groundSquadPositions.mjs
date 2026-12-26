@@ -1,34 +1,21 @@
 // Independent away-officer positions for future isometric exploration.
 // Pure deterministic rules: never read browser storage or silently mutate campaign state.
-import { validateWorld, validateExploration, blockingTiles } from './spatial.mjs';
+import { validateWorld, validateExploration, HEADINGS } from './spatial.mjs';
+import { GROUND_OFFSETS as OFFSETS, groundCellKey as coord, groundBlockedCells as obstacles, searchGroundCells, groundPathTo } from './groundPathSearch.mjs';
 import { validateAwayTeam } from './awayTeam.mjs';
 
-const OFFSETS = [[0,-1],[1,0],[0,1],[-1,0]];
-const HEADINGS = ['N','E','S','W'];
 const MAX_COMMANDS = 256;
-const coord = (x,y) => x + ',' + y;
 const fail = message => { throw new RangeError(message); };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const hasKeys = (value,keys) => isObject(value) &&
   Object.keys(value).sort().join('|') === keys.slice().sort().join('|');
 const safeCell = (scene,x,y) => Number.isSafeInteger(x) && Number.isSafeInteger(y) &&
   x >= 0 && y >= 0 && x < scene.width && y < scene.height;
-const obstacles = scene => new Set(blockingTiles(scene).map(cell => coord(cell.x,cell.y)));
 
 function freeCells(scene,start) {
   const blocked = obstacles(scene);
-  const queue=[{x:start.x,y:start.y}], visited=new Set([coord(start.x,start.y)]), result=[];
-  for(let index=0;index<queue.length;index++){
-    const tile=queue[index];
-    if (!blocked.has(coord(tile.x,tile.y))) result.push(tile);
-    for(const [dx,dy] of OFFSETS){
-      const x=tile.x+dx,y=tile.y+dy,key=coord(x,y);
-      if(safeCell(scene,x,y) && !blocked.has(key) && !visited.has(key)){
-        visited.add(key);queue.push({x,y});
-      }
-    }
-  }
-  return result;
+  return searchGroundCells(scene,start,blocked).cells
+    .filter(cell => !blocked.has(coord(cell.x,cell.y)));
 }
 
 export function startGroundSquadPositions(world, spatial, away) {
@@ -91,23 +78,9 @@ function shortestRoute(scene,officers,id,target){
   for(const other of officers) if(other.id!==id) blocked.add(coord(other.x,other.y));
   if(blocked.has(end)) fail('Destination occupied or blocked');
   if(start===end) return [];
-  const queue=[{x:unit.x,y:unit.y}],previous=new Map([[start,null]]);
-  for(let index=0;index<queue.length && !previous.has(end);index++){
-    const current=queue[index];
-    for(const [dx,dy] of OFFSETS){
-      const x=current.x+dx,y=current.y+dy,key=coord(x,y);
-      if(!safeCell(scene,x,y) || blocked.has(key) || previous.has(key))continue;
-      previous.set(key,coord(current.x,current.y));
-      queue.push({x,y});
-    }
-  }
-  if(!previous.has(end)) fail('Unreachable officer destination');
-  const route=[];
-  for(let current=end;current!==start;current=previous.get(current)){
-    const [x,y]=current.split(',').map(Number);
-    route.push({x,y});
-  }
-  return route.reverse();
+  const path=groundPathTo(searchGroundCells(scene,unit,blocked,end).previous,end);
+  if(!path) fail('Unreachable officer destination');
+  return path.slice(1);
 }
 
 function advanceOfficers(world,snapshot,onVisitedCell=null) {

@@ -3,17 +3,24 @@
 // retain the actual validated encounter, not arbitrary item/owner fields.
 // Local replay integrity, not a server-side authority.
 import { replayResolvedSalvage } from './groundResolvedSalvage.mjs';
-import { groundSalvageCatalog } from './groundSalvage.mjs';
+import { groundSalvageCatalog, groundCacheCatalog } from './groundSalvage.mjs';
+import { replayGroundCache, groundCaches } from './groundCache.mjs';
 
 export const SHIP_SALVAGE_VERSION=1;
 const fail=message=>{throw new RangeError(message);};
 const exact=(value,keys)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&
   Object.keys(value).sort().join('|')===keys.slice().sort().join('|');
 const copy=value=>JSON.parse(JSON.stringify(value));
-const maxItems=world=>world.scenes.surface.hostiles.reduce((n,h)=>n+groundSalvageCatalog(h.id).length,0);
+const maxItems=world=>world.scenes.surface.hostiles.reduce((n,h)=>n+groundSalvageCatalog(h.id).length,0)+
+  groundCaches(world).reduce((n,c)=>n+groundCacheCatalog(c.id).length,0);
 export const startShipSalvage=()=>({version:SHIP_SALVAGE_VERSION,receipts:[]});
 
+// A receipt is either a resolved encounter or a landing's cache journal.
+const isCacheJournal=record=>exact(record,['version','entries']);
 function extractedItems(world,record){
+  if(isCacheJournal(record))
+    return replayGroundCache(world,record).taken.map(({recoveredBy,source,...item})=>
+      ({...item,recoveredBy,source,location:'ship'}));
   const state=replayResolvedSalvage(world,record);
   return state.log.filter(event=>event.type==='loot')
     .map(event=>{

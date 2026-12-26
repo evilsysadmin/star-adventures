@@ -27,6 +27,31 @@ def tiny_glb(*, external=False):
             + struct.pack("<II", len(bin_chunk), 0x004e4942) + bin_chunk)
 
 
+class ArtDependencyCacheTest(unittest.TestCase):
+    def test_only_downloads_cached_and_all_original_candidates_regenerated(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/k47-sector-visual.yml").read_text()
+        requirements = (root / "scripts/requirements-k47-art.txt").read_text().splitlines()
+        self.assertEqual(len(requirements), 3)
+        for requirement in requirements:
+            self.assertRegex(requirement, r"^[A-Za-z0-9_-]+==[0-9]+\.[0-9]+\.[0-9]+$")
+        self.assertEqual({r.split("==")[0].lower() for r in requirements},
+                         {"numpy", "pillow", "trimesh"})
+        self.assertIn('      - "scripts/requirements-k47-art.txt"', workflow)
+        self.assertIn("cache: pip", workflow)
+        self.assertIn("cache-dependency-path: scripts/requirements-k47-art.txt", workflow)
+        self.assertIn("pip install --disable-pip-version-check -r scripts/requirements-k47-art.txt", workflow)
+        self.assertNotIn("uses: actions/cache", workflow)
+        self.assertNotIn("--no-cache-dir", workflow)
+        install = workflow.index("pip install")
+        for stem in ("south", "archive", "east"):
+            generate = workflow.index("python scripts/author_k47_" + stem + ".py")
+            self.assertLess(install, generate)
+            self.assertLess(generate, workflow.index("Verify SHA-256"))
+        self.assertIn("branches: [main]", workflow)
+        self.assertNotIn("paths-ignore:", workflow)
+
+
 class OriginalHandoffTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

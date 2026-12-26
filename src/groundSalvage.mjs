@@ -20,3 +20,24 @@ export function groundSalvageCatalog(hostileId){
     ...entry,instanceId:'k47:'+hostileId+':'+entry.id,
   })));
 }
+// What a contact will give up as the price of a ceasefire: one device of
+// the negotiator's choice. Aegis keeps its weapons and supplies.
+const TRUCE_TERMS=Object.freeze({veil:1});
+export function groundTruceTerms(hostileId){
+  return Object.hasOwn(TRUCE_TERMS,hostileId)?groundSalvageCatalog(hostileId):Object.freeze([]);
+}
+export const groundTruceTermsLimit=hostileId=>Object.hasOwn(TRUCE_TERMS,hostileId)?TRUCE_TERMS[hostileId]:0;
+// Hidden caches on the surface hold their own devices, distinct from the
+// ones carried by a contact: finding one never duplicates a body's loot.
+const CACHES=Object.freeze({
+  'veil-cache':Object.freeze([
+    item('sensor-jammer','Inhibidor de sensores','case',false),
+    item('access-datapad','Datapad de acceso','case',false),
+  ]),
+});
+export function groundCacheCatalog(cacheId){
+  if(!Object.hasOwn(CACHES,cacheId))return Object.freeze([]);
+  return Object.freeze(CACHES[cacheId].map(entry=>Object.freeze({
+    ...entry,instanceId:'k47:'+cacheId+':'+entry.id,
+  })));
+}

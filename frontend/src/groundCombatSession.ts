@@ -25,7 +25,12 @@ export type CombatRecord = {
   resolved: null | 'victory' | 'truce';
   /** Field devices carried when contact was made; absent without any. */
   gear?: string[];
-  salvage?: Array<{officer:string;hostile:string;item:string;snapshot:GroundSnapshot}>;
+  /** Patrol beat at contact (where the contacts stood); absent means 0. */
+  beat?: number;
+  /** Alerts of the landing up to contact (they pose the contacts); absent without any. */
+  alerts?: Array<{hostile: string; beat: number; x: number; y: number}>;
+  salvage?: Array<{officer:string;hostile:string;item:string;snapshot:GroundSnapshot}|
+    {officer:string;hostile:string;item:string;terms:true}>;
 };
 export type CombatOfficer = {id: string; x: number; y: number; hp: number; ap: number};
 export type CombatHostile = {id: string; label: string; x: number; y: number; heading: string; hp: number};
@@ -37,7 +42,7 @@ export type CombatState = {
 };
 export const COMBAT_RULES = GROUND_COMBAT_RULES as {
   actionsPerRound: number; moveRange: number; fireRange: number; parleyRange: number;
-  officerHp: number; hostileHp: number; hostileMove: number; contactRange: number;
+  officerHp: number; hostileHp: number; hostileMove: number;
 };
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
@@ -45,7 +50,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 export function combatState(world: unknown, record: CombatRecord): CombatState {
   if(record.resolved) return replayResolvedSalvage(world,record) as CombatState;
   if(Object.hasOwn(record,'salvage')) throw new RangeError('Unresolved salvage journal');
-  return replayGroundCombat(world, record.start, record.journal, record.gear) as CombatState;
+  return replayGroundCombat(world, record.start, record.journal, record.gear, record.beat ?? 0, record.alerts ?? []) as CombatState;
 }
 
 /** A stored encounter that replays under the current rules, or null. */

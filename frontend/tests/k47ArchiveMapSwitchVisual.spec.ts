@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
@@ -59,6 +60,7 @@ test('desktop follow retains ARCHIVO plaque below real toolbar without moving it
  const board=await land(page);
  // Real click-to-walk into the route where the old plaque crossed the
  // camera/bridge top controls. No fabricated fog reveal or altered camera.
+ await stepMiraAside(page);
  await move(page,'5,6');
  const objective=page.getByTestId('ground-waypoint-label-sensor-vault');
  const station=page.getByTestId('ground-landmark-sensor-vault');
@@ -105,6 +107,7 @@ test('actual 1280px K-47 archive plaque is not covered by compact map switch',as
    labelBox:{x:number;y:number;width:number;height:number}}>=[];
  // The real exploration route from the full-sector art acceptance, without
  // fabricated fog reveals, teleports or changes to canonical picking.
+ await stepMiraAside(page);
  for(const dest of ['1,4','5,6','7,3','7,2','7,1','7,3']){
   await move(page,dest);
   if(await archived.isVisible()){

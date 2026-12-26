@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
@@ -16,6 +17,7 @@ async function land(page:Page){
 }
 async function approach(page:Page){
  const board=page.getByTestId('ground-squad-board');
+ await stepMiraAside(page);
  await board.locator('[data-cell-id="5,6"]').click({button:'right'});
  const venn=page.getByTestId('ground-unit-venn');
  await expect(venn).toHaveAttribute('data-grid-x','5');

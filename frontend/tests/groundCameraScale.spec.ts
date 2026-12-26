@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {waitForAegisRound} from './fixtures/browserStartProfiles';
 
 // The camera is presentation only: resizing it must not change the pure
 // 18×12 landing grid, route planning, squad state, fog or F5 continuity.
@@ -188,6 +189,12 @@ for(const width of [390,430]){
   await expect(board).toHaveAttribute('viewBox','-72 0 1280 640');
   // Actually explore the east service yard before offering a close-up;
   // no direct state mutation or test-only fog override is permitted.
+  // At its post Aegis watches every way east and a walk stops where it is
+  // seen: Venn reads it from 8,4 and the team holds until its round.
+  await board.locator('[data-cell-id="8,4"]').click({button:'right'});
+  await expect(squad).toHaveAttribute('data-grid-x','8');
+  await expect(squad).toHaveAttribute('data-walk-phase','idle',{timeout:25000});
+  await waitForAegisRound(page);
   await board.locator('[data-cell-id="15,5"]').click({button:'right'});
   await expect(squad).toHaveAttribute('data-grid-x','15');
   await expect(squad).toHaveAttribute('data-grid-y','5');

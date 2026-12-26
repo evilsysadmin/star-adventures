@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 
 // Isolate one authentic K-47 rendered layer at a time in the ACTUAL game.
 // This is QA instrumentation only: it never invents terrain, mutates
@@ -14,6 +15,7 @@ async function followRealSquad(page:Page){
  await expect(board).toBeVisible();
  await expect(page.getByTestId('ground-landing-court-3d'))
    .toHaveAttribute('data-renderer-state','ready',{timeout:25000});
+ await stepMiraAside(page);
  await board.locator('[data-cell-id="5,6"]').click({button:'right'});
  const officer=page.getByTestId('ground-unit-venn');
  await expect(officer).toHaveAttribute('data-grid-x','5',{timeout:30000});

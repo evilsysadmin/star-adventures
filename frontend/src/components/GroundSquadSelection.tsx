@@ -31,6 +31,9 @@ import { groundFogOfWar, groundVisionCells } from '../../../src/groundFogOfWar.m
 import { groundRealtimeStationApproach } from '../../../src/groundRealtimeWorld.mjs';
 import { groundContextAction } from '../../../src/groundContextAction.mjs';
 import { SHOT_REASONS, type CombatLogEvent } from '../groundCombatSession';
+import { GROUND_STANCES, groundCombatGear, groundNoticeCells } from '../../../src/groundCombat.mjs';
+import { groundStanceBeats } from '../../../src/groundStance.mjs';
+import { groundScannerReadings } from '../../../src/groundScanner.mjs';
 import { playAcceptedTacticalShot } from '../isoTacticalShotAudio';
 import { playGameCue } from '../gameAudio';
 import { GroundShotEffects, GroundFirePose, GroundFallenContact, useGroundShotPlayback, useGroundFireAssets } from './GroundShotEffects';
@@ -38,11 +41,21 @@ import { groundRealtimeGroupFrame } from '../../../src/groundRealtimeGroupFrame.
 import type { GroundSnapshot } from '../groundSquadSession';
 import { isSelectionDrag, selectOfficer, selectOfficerRectangle } from '../../../src/tacticalSelection.mjs';
 import { GroundLootPanel, type GroundLootItem } from './GroundLootPanel';
+import { GroundTruceTerms, type GroundTruceTermsView } from './GroundTruceTerms';
+export type { GroundTruceTermsView };
+export type GroundCacheView = {
+  id:string; label:string; x:number; y:number; detectedBy:string;
+  recovered:(officerId:string)=>readonly GroundLootItem[];
+  preview:(officerId:string)=>{ok:boolean;reason?:string;items:readonly GroundLootItem[]};
+  take:(officerId:string,items:readonly string[])=>boolean;
+};
 import './groundSquadSelection.css';
 
 type Officer = { id: string; name: string };
 type Point = { x: number; y: number };
-type GroundMoveResult = boolean | { moved: boolean; walks: Array<{officerId: string; path: Point[]}> };
+// halted: a contact noticed a walker on the way and every walker stopped there.
+// heard: the contacts that only heard the team, and now watch (roadmap step 6).
+type GroundMoveResult = boolean | { moved: boolean; walks: Array<{officerId: string; path: Point[]}>; halted?: boolean; heard?: string[] };
 type WalkSession = {officerId:string; path:Point[]; started:number};
 type WalkPose = {officerId:string; x:number; y:number; gridX:number; gridY:number; frame:number; side:IsoSpriteSide|null};
 type Gesture = { startedAt:number; pointerId: number; start: Point; target: string | null; tile: string | null; additive: boolean; dragged: boolean };
@@ -62,8 +75,23 @@ const tileShape = (col: number, row: number) => {
 };
 // Authored hostile contacts stand on real floor and block movement exactly
 // like the engine's blockingTiles(); they are drawn only while in sight.
-export type SurfaceHostile = {id:string; label:string; x:number; y:number; heading:string; hp?:number};
+export type SurfaceHostile = {id:string; label:string; x:number; y:number; heading:string; hp?:number; alerted?:boolean};
+// The team's postures, in the order the dock cycles them.
+const STANCE_TEXT:Record<string,{label:string;name:string}>={
+  walk:{label:'Andar',name:'andando'},
+  crawl:{label:'Sigilo',name:'agachado'},
+  run:{label:'Correr',name:'corriendo'},
+};
+const NEXT_STANCE:Record<string,string>={walk:'crawl',crawl:'run',run:'walk'};
+/** What a posture costs and risks, from the same rules the orders use. */
+function stanceRule(stance:string){
+  const rule=(GROUND_STANCES as Record<string,{cellsPerBeat:number;hearing:number;sight:number}>)[stance];
+  return rule.cellsPerBeat+' casillas por turno; '+
+    (rule.hearing?'lo oyen a '+rule.hearing+(rule.hearing===1?' casilla':' casillas'):'nadie lo oye')+
+    ' y lo ven a '+rule.sight;
+}
 const surfaceHostiles: readonly SurfaceHostile[] = (scene as {hostiles?:SurfaceHostile[]}).hostiles ?? [];
+const NO_CACHES: readonly GroundCacheView[] = [];
 // In-place turn-based combat on this same board (src/groundCombat.mjs).
 // FirstPersonView owns the rules and the journal; this view only presents
 // the encounter and turns clicks into the same engine commands.
@@ -88,7 +116,9 @@ export type GroundCombatView = {
   sight:{now:readonly Point[];trail:readonly Point[]};
   log: readonly string[];
   events: readonly CombatLogEvent[];
-  shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string};
+  shot:(officerId:string,hostileId:string)=>{ok:boolean;damage?:number;remainingHp?:number;reason?:string;carbine?:boolean};
+  /** Officer carrying the Aegis pulse carbine in this encounter, if any. */
+  carbine?:string|null;
   parley:(officerId:string)=>{ok:boolean;radio?:boolean;reason?:string};
   treatTarget:(officerId:string)=>string|null;
   loot:(officerId:string,hostileId:string)=>{ok:boolean;reason?:string;items:readonly GroundLootItem[]};
@@ -158,8 +188,8 @@ const STATIC_GROUND_TILES=<>
 </>;
 
 export function GroundSquadSelection({
-  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onRealtimeToggle, disabled: externalDisabled = false,
-  hostiles=surfaceHostiles, fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
+  squad, position, officers, snapshot, onMove, previewMove, reachableMove, onInspectProbe, onAssistCivilians, onPerimeterContact, onRecoverArchive, fieldGear=[], truceTerms=null, caches=NO_CACHES, onEmergencyReturn, onReturnTransport, allowWholeMove, realtime=false, realtimeFog=null, realtimeMovingIds=[], onRealtimeStop, onWait, stance, onStance, onRealtimeToggle, disabled: externalDisabled = false,
+  hostiles=surfaceHostiles, patrolNext=[], fallenContacts=[], combat=null, salvage=null, mapWorld=world, missionTargetId=null,
 }: {
   squad: Officer[];
   position: { x: number; y: number };
@@ -174,16 +204,30 @@ export function GroundSquadSelection({
   onAssistCivilians: (officerId: string) => string;
   onPerimeterContact: (officerId: string) => string;
   onRecoverArchive?: (officerId:string)=>string;
+  // Identified devices aboard that change a field interaction.
+  fieldGear?: readonly string[];
+  truceTerms?: GroundTruceTermsView|null;
+  // Hidden caches already detected on this landing.
+  caches?: readonly GroundCacheView[];
+  /** Spends the Aegis energy cell and beams the team up; returns the notice. */
+  onEmergencyReturn?: () => string;
   onReturnTransport?: (officerId:string)=>string;
   allowWholeMove: boolean;
   realtime?: boolean;
   realtimeFog?: {visible:ReadonlySet<string>;explored:ReadonlySet<string>}|null;
   realtimeMovingIds?: string[];
   onRealtimeStop?:(ids:string[])=>boolean;
+  /** Hold position for one patrol beat (turn-based exploration only). */
+  onWait?:()=>boolean;
+  /** The team's posture while patrols walk the map; absent when time does not matter. */
+  stance?:string;
+  onStance?:(stance:string)=>boolean;
   onRealtimeToggle?:()=>void;
   disabled?: boolean;
   // Contacts still on the map (authored, or none once an encounter ends).
   hostiles?: readonly SurfaceHostile[];
+  /** The next pose of each patrolling contact, while exploring. */
+  patrolNext?: ReadonlyArray<{id:string; x:number; y:number; heading:string}>;
   fallenContacts?: readonly SurfaceHostile[];
   combat?: GroundCombatView|null;
   salvage?: GroundSalvageView|null;
@@ -195,7 +239,7 @@ export function GroundSquadSelection({
   const disabled=externalDisabled||settling;
   // During combat the encounter's live contacts are authoritative.
   const liveHostiles=combat?hostiles.filter(hostile=>(hostile.hp??1)>0):hostiles;
-  const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+(h.hp??'')).join('|');
+  const hostilesKey=liveHostiles.map(h=>h.id+':'+h.x+':'+h.y+':'+h.heading+':'+(h.hp??'')+(h.alerted?':alerted':'')).join('|');
   const shotPlayback=useGroundShotPlayback(combat?.events,officers,hostiles);
   const fireAssets=useGroundFireAssets();
   const hostileAt=useMemo(()=>new Map(liveHostiles.map(hostile=>[hostile.x+','+hostile.y,hostile])),
@@ -378,17 +422,38 @@ export function GroundSquadSelection({
   // Only contacts in the squad's current line of sight are shown: the player
   // never learns a hostile position through fog.
   // Engaged contacts stay tracked for the whole encounter.
-  const visibleHostiles=useMemo(()=>[...hostileAt.values()]
-    .filter(hostile=>combat||displayedFog.visible.has(hostile.x+','+hostile.y))
-    .map(hostile=>({id:'hostile:'+hostile.id,hostile,...tile(hostile.x,hostile.y)})),
+  // The science officer's scanner reads contacts through fog and walls
+  // (decided 2026-12-16): shown as sensor readings, never during combat.
+  const scanKey=officers.map(unit=>unit.id+':'+unit.x+':'+unit.y).join('|');
+  const sensedIds=useMemo(()=>combat?new Set<string>():new Set(
+    groundScannerReadings(officers,liveHostiles).map(reading=>reading.hostile)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayedFog.visible,hostileAt,!!combat]);
+    [scanKey,hostilesKey,!!combat]);
+  const visibleHostiles=useMemo(()=>[...hostileAt.values()]
+    .filter(hostile=>combat||displayedFog.visible.has(hostile.x+','+hostile.y)||sensedIds.has(hostile.id))
+    .map(hostile=>({id:'hostile:'+hostile.id,hostile,...tile(hostile.x,hostile.y),
+      sensed:!combat&&!displayedFog.visible.has(hostile.x+','+hostile.y)})),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayedFog.visible,hostileAt,!!combat,sensedIds]);
   // Remembered (grey) terrain shows WHAT is there, never WHO: only a contact
   // in sight (or engaged) blocks a pick, gets named or can be targeted. An
   // unseen contact's cell answers like any other floor the crew cannot reach.
   const knownHostileAt=useMemo(()=>new Map(visibleHostiles.map(item=>
     [item.hostile.x+','+item.hostile.y,item.hostile])),[visibleHostiles]);
   const blocked=useMemo(()=>new Set([...wallCells,...knownHostileAt.keys()]),[knownHostileAt]);
+  // Where each contact in sight would notice the team: its 90° view cone and
+  // the cells it hears. Only for contacts the player can see, and only while
+  // exploring; the carried jammer and the team's posture shape it as the
+  // rules do (crouched: no hearing, seen at two cells; running: heard at three).
+  const watchedCells=useMemo(()=>combat?[]:visibleHostiles.map(({hostile})=>({id:hostile.id,
+    cells:groundNoticeCells(mapWorld,hostile,groundCombatGear(fieldGear),stance??'walk') as {x:number;y:number}[]})),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleHostiles,!!combat,mapWorld,fieldGear.join(),stance]);
+  // A patrol in sight shows its next step: a turn, or the cell it walks to.
+  const patrolHints=useMemo(()=>combat?[]:visibleHostiles.flatMap(({hostile})=>{
+    const next=patrolNext.find(pose=>pose.id===hostile.id);
+    return next?[{hostile,next}]:[];
+  }),[visibleHostiles,!!combat,patrolNext.map(pose=>pose.id+pose.x+pose.y+pose.heading).join()]);
   const castShadows=useMemo(()=>groundCastShadows(shadowCasters,displayedFog.explored,southCutaway),
     [displayedFog.explored]);
   const [additiveRoster, setAdditiveRoster] = useState(false);
@@ -615,6 +680,22 @@ export function GroundSquadSelection({
   const [queueFor,setQueueFor]=useState<string[]|null>(null);
   // A contextual body target is transient intent, not another inventory.
   const [lootTarget,setLootTarget]=useState<string|null>(null);
+  const [cacheTarget,setCacheTarget]=useState<string|null>(null);
+  const [confirmEvac,setConfirmEvac]=useState(false);
+  const targetedCache=!combat?caches.find(cache=>cache.id===cacheTarget):undefined;
+  useEffect(()=>{
+    if(cacheTarget&&(!targetedCache||disabled))setCacheTarget(null);
+  },[cacheTarget,targetedCache?.id,disabled]);
+  // Announce a new detection once; a restored journal (F5) is not news.
+  const announcedCaches=useRef(caches.length);
+  useEffect(()=>{
+    if(caches.length>announcedCaches.current){
+      const found=caches[caches.length-1];
+      setLastNotice('move');
+      setMoveNotice(officerName(found.detectedBy)+' detecta un alijo oculto: '+found.label+'.');
+    }
+    announcedCaches.current=caches.length;
+  },[caches.length]);
   const [moveNotice, setMoveNotice] = useState('Selecciona un oficial o todo el equipo para dar una orden.');
   const [orderedIds,setOrderedIds]=useState<string[]>([]);
   const [scienceNotice, setScienceNotice] = useState('Acerca un oficial a la sonda científica para investigarla.');
@@ -802,7 +883,18 @@ export function GroundSquadSelection({
     const name = selected.length === 1 ? squad.find(officer => officer.id === selected[0])?.name :
       'Formación de ' + selected.length + ' oficiales';
     if(success&&realtime)setOrderedIds([...selected]);
-    setMoveNotice(success ? name + (realtime?' en marcha hacia ':' en torno a ') +
+    // Noticed on the way: say where the walk really ended, not the order.
+    const halted=success&&typeof outcome!=='boolean'&&outcome.halted;
+    const stop=halted&&selected.length===1?outcome.walks.find(walk=>walk.officerId===selected[0])?.path.at(-1):null;
+    // Only heard: the contact comes to look where the noise was; no fight yet.
+    const heard=success&&typeof outcome!=='boolean'&&outcome.heard?.length?outcome.heard:null;
+    const watching=heard?(heard.join(' y ')+(heard.length>1?' han':' ha')+' oído algo y va'+
+      (heard.length>1?'n':'')+' a investigar.'):'';
+    setMoveNotice(heard ? (halted ? name+' se detiene'+(stop?' en '+stop.x+':'+stop.y:'')+': '+watching
+      : name+' en torno a '+x+':'+y+'. '+watching) :
+      halted ? (stop ? name+' se detiene en '+stop.x+':'+stop.y+': un contacto la ha detectado.'
+      : name+' se detiene: un contacto ha detectado al equipo.') :
+      success ? name + (realtime?' en marcha hacia ':' en torno a ') +
       (realtime?groundMoveTargetLabel(destination,selected.length):x+':'+y) :
       append?'No se pudo añadir el destino; se conserva la ruta anterior.':
       'No existe una formación segura: casilla ocupada o destino bloqueado.');
@@ -909,6 +1001,8 @@ export function GroundSquadSelection({
     if(!lootTarget)return;
     return pushEscapeLayer(()=>{setLootTarget(null);setPlanned(null);setHover(null);return true;});
   },[lootTarget]);
+  // Closing the terms only hides them for this visit; F5 offers them again.
+  const [termsClosed,setTermsClosed]=useState(false);
   const stationActions={
     probe:{order:'inspect-probe',action:'Investigar sonda',discipline:'science',label:'Ciencia'},
     'relief-point':{order:'assist-civilians',action:'Atender civiles',discipline:'medicine',label:'Medicina'},
@@ -1033,12 +1127,22 @@ export function GroundSquadSelection({
     if((shown.kind==='move'||shown.kind==='approach')&&shown.cell&&previewMove){
       const [x,y]=shown.cell.split(',').map(Number);
       const result=previewMove({x,y},[...selected]);
+      // While patrols walk the map the verdict says how long the order takes
+      // in the team's posture: one beat for every N cells of the longest walk.
+      let beats='';
+      if(result.ok&&stance&&!combat){
+        try{
+          const n=groundStanceBeats(Math.max(0,...result.paths.map(path=>path.length-1)),stance);
+          beats=' · '+n+(n===1?' turno':' turnos');
+        }catch{/* unknown posture: no estimate */}
+      }
       return {mode,ok:result.ok,target:shown.cell,stationCell,paths:result.ok?result.paths:[],
-        label:labelFor(result.ok),anchor:stationCell??shown.cell};
+        label:labelFor(result.ok)+beats,anchor:stationCell??shown.cell,
+        beats:beats?Number(beats.replace(/\D/g,'')):undefined};
     }
     return null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[shown,planned,disabled,selectionKey,unitsKey,previewMove,combat,knownHostileAt]);
+  },[shown,planned,disabled,selectionKey,unitsKey,previewMove,combat,knownHostileAt,stance]);
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     if (!gesture.current && event.pointerType==='mouse' && !disabled) {
       const onOfficer=!!(event.target as Element).closest('[data-officer-id]');
@@ -1080,6 +1184,15 @@ export function GroundSquadSelection({
       // Corpses remain passive SVG art and traversable terrain. Only the
       // exploration primary interaction targets a body; explicit move
       // mode, right click, officer selection and combat retain their rules.
+      // A detected cache opens its own panel, like a body, never a move.
+      const cacheHere=!combat&&!animating&&!start.target?
+        caches.find(cache=>cache.x+','+cache.y===start.tile):undefined;
+      if(cacheHere){
+        setContextStationId(null);setPlanned(null);setHover(null);setLootTarget(null);setCacheTarget(cacheHere.id);
+        setLastNotice('move');setMoveNotice('Abrir '+cacheHere.label+' · elige un oficial y la acción disponible.');
+        return;
+      }
+      setCacheTarget(null);
       const body=!combat&&salvage&&!animating&&!start.target?
         visibleBodies.find(contact=>contact.x+','+contact.y===start.tile):undefined;
       if(body){
@@ -1115,7 +1228,7 @@ export function GroundSquadSelection({
           setPlanned({key,kind:'blocked',cell:action.cell as string,station:null,order:null,exact:null});
           setMoveNotice(shot.ok
             ? 'Disparo de '+officerName(shooter)+' a '+contactHere.label+': −'+shot.damage+
-              ' (PV '+shot.remainingHp+'). Toca otra vez para disparar.'
+              ' (PV '+shot.remainingHp+')'+(shot.carbine?' · carabina de pulsos':'')+'. Toca otra vez para disparar.'
             : officerName(shooter)+' no puede disparar: '+(SHOT_REASONS[shot.reason??'']??shot.reason)+'.');
           return;
         }
@@ -1220,6 +1333,8 @@ export function GroundSquadSelection({
             setCameraPan(clampPan({x:target.x-cameraWidth/2-cameraX0,
               y:target.y-cameraHeight/2-cameraY0}));
           }}>Centrar objetivo</button>}
+      {onEmergencyReturn&&<button type="button" className="ground-emergency-return" data-testid="ground-emergency-return"
+        aria-expanded={confirmEvac} disabled={disabled||animating} onClick={()=>setConfirmEvac(open=>!open)}>Evacuar</button>}
       {compact&&!followSquad&&<label className="ground-squad-sector-picker">
         <span>Examinar</span>
         <select data-testid="ground-map-sector" aria-label="Examinar sector del mapa"
@@ -1260,6 +1375,9 @@ export function GroundSquadSelection({
             realtime?pickFreePoint(event.clientX,event.clientY):null);
         }}>
         <defs>
+          <marker id="ground-patrol-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10Z" fill="#ffd2a0"/>
+          </marker>
           {/* One material coordinate system across the whole explored
               installation. Tile IDs and all movement math stay identical. */}
           <linearGradient id="ground-continuous-colony"
@@ -1463,6 +1581,48 @@ export function GroundSquadSelection({
             !shotPlayback.some(shot=>shot.lethal&&!shot.enemy&&shot.target===contact.id))
             .map(contact=><GroundFallenContact key={contact.id} contact={contact}/>)}
         </g>
+        {/* Contact view cones: passive floor tint, under every unit and label. */}
+        <g pointerEvents="none" aria-hidden="true" data-testid="ground-hostile-watch">
+          {watchedCells.map(watch=><g key={watch.id} data-testid={'ground-hostile-watch-'+watch.id}
+            data-cells={watch.cells.map(cell=>cell.x+','+cell.y).join(' ')}>
+            {watch.cells.map(cell=><polygon key={cell.x+','+cell.y} points={tileShape(cell.x,cell.y)}
+              className="ground-hostile-watch-cell" fill="#ff4a3d" fillOpacity=".26" stroke="#ff8a7a"
+              strokeOpacity=".85" strokeWidth="1.5" strokeDasharray="6 4"/>)}
+          </g>)}
+          {patrolHints.map(({hostile,next})=>{
+            const from=tile(hostile.x,hostile.y), to=tile(next.x,next.y), step=HOSTILE_STEP[next.heading];
+            const walks=next.x!==hostile.x||next.y!==hostile.y;
+            const ahead=step?tile(next.x+step.x*.42,next.y+step.y*.42):to;
+            return <g key={'next-'+hostile.id} data-testid={'ground-hostile-next-'+hostile.id}
+              data-cell={next.x+','+next.y} data-heading={next.heading} className="ground-hostile-next">
+              <title>{hostile.label+(walks?' patrulla hacia aquí':' gira')+' tras la próxima orden'}</title>
+              {walks&&<><polygon points={tileShape(next.x,next.y)} fill="none" stroke="#ffd2a0"
+                strokeOpacity=".9" strokeWidth="2" strokeDasharray="3 5"/>
+                <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#ffd2a0" strokeOpacity=".8"
+                  strokeWidth="2" strokeDasharray="3 5"/></>}
+              <line x1={to.x} y1={to.y} x2={ahead.x} y2={ahead.y} stroke="#ffd2a0" strokeWidth="3"
+                strokeLinecap="round" markerEnd="url(#ground-patrol-arrow)"/>
+            </g>;
+          })}
+        </g>
+        {/* Detected caches: passive art on walkable floor; picking stays on cells. */}
+        <g pointerEvents="none" data-testid="ground-caches">
+          {caches.map(cache=>{
+            const at=tile(cache.x,cache.y);
+            return <g key={cache.id} data-testid={'ground-cache-'+cache.id} data-cell={cache.x+','+cache.y}
+              aria-label={cache.label} transform={`translate(${at.x} ${at.y})`}>
+              <ellipse cx="0" cy="4" rx="17" ry="7" fill="#06131a" opacity=".5"/>
+              <path d="M-13 -4 0 -11 13 -4 0 3Z" fill="#5c6f6a" stroke="#e4c990" strokeWidth="1.2"/>
+              <path d="M-13 -4v8l13 7V3Z" fill="#33433f" stroke="#e4c990" strokeWidth="1.2"/>
+              <path d="M13 -4v8L0 11V3Z" fill="#41534e" stroke="#e4c990" strokeWidth="1.2"/>
+              <path d="M-6.5 -7.5 6.5 -.5" stroke="#e4c990" strokeWidth="1.4"/>
+              <g transform="translate(0 -26)">
+                <rect x="-24" y="-8" width="48" height="15" rx="2" fill="#10262e" stroke="#e4c990"/>
+                <text y="3" textAnchor="middle" fill="#f3d697" fontSize="9" fontWeight="700" letterSpacing=".5">ALIJO</text>
+              </g>
+            </g>;
+          })}
+        </g>
         {realtime && <g data-testid="ground-route-preview-layer" pointerEvents="none" aria-hidden="true">
           {groundRoutePreviews(officers,selected,displayedFog.explored).map(preview=>{
             const signature=routeSignature(squad.findIndex(o=>o.id===preview.id));
@@ -1532,7 +1692,13 @@ export function GroundSquadSelection({
             // its sprite and name plate instead of drawing under the art.
             const lift=knownHostileAt.has(hoverPreview.anchor)
               ? -GROUND_OFFICER_PLATES.art.plateY+22 : 30;
-            return <g data-testid="ground-move-preview-label" transform={'translate('+p.x+' '+(p.y-lift)+')'}>
+            // Near the camera edge the verdict slides inward to stay legible;
+            // the target outline and the cell itself never move.
+            const [viewX,,viewW]=cameraView.split(' ').map(Number);
+            const labelX=viewW>w+8?Math.min(Math.max(p.x,viewX+w/2+4),viewX+viewW-w/2-4):p.x;
+            return <g data-testid="ground-move-preview-label" data-shifted={labelX!==p.x||undefined}
+              data-beats={(hoverPreview as {beats?:number}).beats}
+              transform={'translate('+labelX+' '+(p.y-lift)+')'}>
               <rect x={-w/2} y="-11" width={w} height="17" rx="4" fill="#0b1e2a" fillOpacity=".92"
                 stroke={hoverPreview.ok?'#9cf5bf':'#ff8a80'} strokeWidth="1.2"/>
               <text y="1" textAnchor="middle" className="ground-move-preview-text"
@@ -1559,13 +1725,19 @@ export function GroundSquadSelection({
         {orderGroundOfficersByDepth([...units,...visibleHostiles], realtime?null:[...walkPoses.values()]).map(unit => {
           if('hostile' in unit){
             const {hostile}=unit, step=HOSTILE_STEP[hostile.heading];
+            const sensed='sensed' in unit&&unit.sensed;
             const side=step?isoSpriteSideFromPoints(hostile,{x:hostile.x+step.x,y:hostile.y+step.y}):null;
-            const name=hostile.label.split(' ').at(-1)!, width=Math.max(34,name.length*6.4+14);
+            // An alerted contact says so on its plate: it investigates, not fighting.
+            const alerted=!combat&&!!hostile.alerted;
+            const name=hostile.label.split(' ').at(-1)!+(sensed?' · sensor':'')+(alerted?' · alerta':''),
+              width=Math.max(34,name.length*6.4+14);
             return <g key={unit.id} data-testid={'ground-hostile-'+hostile.id}
               data-hostile-id={hostile.id} data-grid-x={hostile.x} data-grid-y={hostile.y}
-              data-heading={hostile.heading} data-hp={hostile.hp} className="ground-hostile"
+              data-heading={hostile.heading} data-hp={hostile.hp} data-sensed={sensed?'true':undefined}
+              data-alerted={alerted?'true':undefined}
+              className={'ground-hostile'+(sensed?' ground-hostile-sensed':'')+(alerted?' ground-hostile-alerted':'')} opacity={sensed?.72:undefined}
               transform={'translate('+unit.x+' '+unit.y+')'} pointerEvents="none">
-              <title>{hostile.label}</title>
+              <title>{hostile.label+(sensed?' · lectura del escáner científico':'')+(alerted?' · alerta: investiga de dónde vino el ruido':'')}</title>
               <ellipse cx={OFFICER_SHADOW.cx} cy={OFFICER_SHADOW.cy} rx={OFFICER_SHADOW.rx} ry={OFFICER_SHADOW.ry}
                 transform={'rotate('+OFFICER_SHADOW.rotate+' '+OFFICER_SHADOW.cx+' '+OFFICER_SHADOW.cy+')'}
                 fill="#02080c" opacity=".42"/>
@@ -1741,6 +1913,10 @@ export function GroundSquadSelection({
               <button type="button" key={o.id} data-testid={'ground-transport-select-'+o.id}
                 onClick={()=>{setSelected([o.id]);setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);}}>{o.name}</button>)}
           </div>}
+          {fieldGear.includes('access-datapad')&&stationDetails.order==='recover-archive'&&
+            <p className="ground-station-credentials" data-testid="ground-station-credentials">Credenciales del datapad: cualquier oficial puede procesarlo.</p>}
+          {fieldGear.includes('field-medkit')&&stationDetails.order==='assist-civilians'&&
+            <p className="ground-station-credentials" data-testid="ground-station-medkit">Botiquín de campaña: +1 a Medicina para atender a los civiles.</p>}
           {recommended&&<p><small>Especialista recomendado</small><strong>{recommended.name}</strong>
             <small>{stationDetails.label} base · {contextSkill(recommended.id)}/5</small></p>}
           {!selectedUnit||recommended&&selectedUnit.id!==recommended.id?
@@ -1760,7 +1936,49 @@ export function GroundSquadSelection({
             }}>{contextAtHand?stationDetails.action:'Acercarse · '+stationDetails.action}</button>}
           <small>{!selectedUnit?'Elige un oficial para operar.':contextAtHand?'Estación al alcance.':contextApproach?'Se utilizará al llegar.':'No hay una ruta conocida disponible.'}</small>
         </section>}
-      {(combat||salvage)&&!settling&&!animating&&(()=>{
+      {truceTerms&&!termsClosed&&!combat&&!animating&&!contextStation&&!lootTarget&&
+        <GroundTruceTerms terms={truceTerms} negotiatorName={officerName(truceTerms.negotiator)} disabled={disabled}
+          onClose={()=>setTermsClosed(true)}
+          onSettled={message=>{setLastNotice('move');setMoveNotice(message);}}/>}
+      {confirmEvac&&onEmergencyReturn&&<section className="ground-station-context ground-emergency-context" role="dialog"
+        aria-label="Evacuación de emergencia" data-testid="ground-emergency-context"
+        onKeyDown={event=>{if(event.key==='Escape')setConfirmEvac(false);}}>
+        <header><span><small>CÉLULA ENERGÉTICA · UN SOLO USO</small><strong>Evacuación de emergencia</strong></span>
+          <button type="button" aria-label="Cerrar evacuación" onClick={()=>setConfirmEvac(false)}>×</button></header>
+        <p>La célula alimenta el anclaje del transportador: todo el equipo vuelve al puente desde donde está, sin llegar a la plataforma.</p>
+        {combat&&<p data-testid="ground-emergency-combat">Se abandona el combate: el equipo recogido durante el enfrentamiento se queda en tierra.</p>}
+        <button type="button" autoFocus data-testid="ground-emergency-confirm" disabled={disabled}
+          onClick={()=>{setConfirmEvac(false);setLastNotice('move');setMoveNotice(onEmergencyReturn());}}>Usar la célula y evacuar</button>
+      </section>}
+      {targetedCache&&!animating&&(()=>{
+        const actor=selected.length===1?selected[0]:null;
+        if(!actor)return <section className="ground-station-context" role="region" aria-label="Abrir alijo" data-testid="ground-cache-context">
+          <header><span><small>ALIJO DETECTADO</small><strong>{targetedCache.label}</strong></span>
+            <button type="button" aria-label="Cerrar alijo" onClick={()=>setCacheTarget(null)}>×</button></header>
+          <p>Selecciona un oficial para abrirlo.</p>
+          {squad.map(o=><button type="button" key={o.id} data-testid={'ground-cache-select-'+o.id}
+            onClick={()=>{setSelected([o.id]);setPlanned(null);setHover(null);setMoveMode(false);setQueueFor(null);}}>{o.name}</button>)}
+        </section>;
+        const preview=targetedCache.preview(actor);
+        const cell=targetedCache.x+','+targetedCache.y;
+        return <div className="ground-combat-hud ground-resolved-loot-hud" data-testid="ground-cache-hud"
+          role="region" aria-label="Alijo detectado">
+          <GroundLootPanel key={actor+'-cache'} officer={actor} officerName={officerName(actor)}
+            status="Alijo detectado" inCombat={false}
+            sources={preview.ok?[{id:targetedCache.id,label:targetedCache.label,items:preview.items}]:[]}
+            approaches={preview.reason==='too-far'&&!disabled?[{id:targetedCache.id,label:targetedCache.label,cell}]:[]}
+            requestedSource={preview.ok?targetedCache.id:null} onCloseRequest={()=>setCacheTarget(null)}
+            onApproach={target=>{
+              setPlanned(null);setHover(null);
+              const id=targetedCache.id;
+              if(requestMove(target))setCacheTarget(id);
+            }}
+            recovered={targetedCache.recovered(actor)} disabled={disabled}
+            onTake={(_source,item)=>targetedCache.take(actor,[item])}
+            onTakeAll={(_source,items)=>targetedCache.take(actor,items)}/>
+        </div>;
+      })()}
+      {(combat||salvage)&&!settling&&!animating&&!targetedCache&&(()=>{
         const actor=selected.length===1?selected[0]:null;
         const parley:{ok:boolean;radio?:boolean;reason?:string}=actor&&combat?combat.parley(actor):{ok:false,reason:'select-one'};
         const treat=actor&&combat?combat.treatTarget(actor):null;
@@ -1827,6 +2045,8 @@ export function GroundSquadSelection({
           <p className="ground-combat-log" data-testid="ground-combat-log" role="status" aria-live="polite">
             {combat.log.slice(-2).map((line,i)=><span key={i}>{line}</span>)}
           </p>
+          {combat.phase==='squad'&&combat.carbine&&<p className="ground-combat-gear" data-testid="ground-combat-carbine">
+            Carabina de pulsos: {officerName(combat.carbine)} · disparo pesado</p>}
           {combat.phase==='squad'&&<div className="ground-combat-actions">
             <button type="button" data-testid="ground-combat-parley" disabled={disabled||!parley.ok}
               title={parley.ok?'Negociar un alto el fuego':SHOT_REASONS[parley.reason??'']??'Elige un oficial'}
@@ -1938,6 +2158,30 @@ export function GroundSquadSelection({
           setLastNotice('move');
           setMoveNotice(selectedUnit?selectedUnit.name+' se ha detenido.':'Formación de '+selected.length+' oficiales detenida.');
         }}>Detener</button>}
+      {/* Only while a patrol is in sight: the team can let it walk on. */}
+      {onWait && !realtime && patrolHints.length>0 && <button type="button" data-testid="ground-wait"
+        disabled={disabled} aria-label="Esperar un turno sin moverse"
+        title="El equipo se queda quieto mientras las patrullas dan un paso"
+        onClick={()=>{
+          if(!onWait())return;
+          setQueueFor(null);
+          setMoveMode(false);
+          setLastNotice('move');
+          setMoveNotice('El equipo espera en posición.');
+        }}>Esperar</button>}
+      {/* While patrols walk the map: the team's posture, cycled walk → crouched
+          → run. Free to change; it times and voices every later order. */}
+      {onStance && stance && !realtime && Object.hasOwn(STANCE_TEXT,stance) && <button type="button"
+        data-testid="ground-stance" data-stance={stance} disabled={disabled}
+        aria-label={'Postura: '+STANCE_TEXT[stance].name+' · cambiar a '+STANCE_TEXT[NEXT_STANCE[stance]].name}
+        title={stanceRule(stance)}
+        onClick={()=>{
+          const next=NEXT_STANCE[stance];
+          if(!onStance(next))return;
+          setQueueFor(null);
+          setLastNotice('move');
+          setMoveNotice('El equipo avanza '+STANCE_TEXT[next].name+': '+stanceRule(next)+'.');
+        }}>{STANCE_TEXT[stance].label}</button>}
       <button type="button" data-testid="ground-inspect-probe"
         disabled={disabled || !probeAtHand}
         aria-label={'Investigar sonda ' + (probeAtHand ? 'con ' + selectedUnit?.name : '· requiere proximidad')}
@@ -1958,7 +2202,7 @@ export function GroundSquadSelection({
       {perimeterAtHand && selectedUnit && <button type="button"
         data-testid="ground-perimeter-contact" disabled={disabled}
         aria-label={'Establecer contacto en la baliza con ' + selectedUnit.name}
-        title="Abrir el encuentro táctico opcional desde este oficial"
+        title="Abrir canal: los contactos responden y el encuentro empieza aquí"
         onClick={() => { runStationOrder('perimeter-contact'); }}>Baliza</button>}
     </div>
     <div className="ground-squad-event-strip" aria-label="Estado del equipo y órdenes">

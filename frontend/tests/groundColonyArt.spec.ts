@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {waitForAegisRound} from './fixtures/browserStartProfiles';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
@@ -43,13 +44,20 @@ for(const width of [390,1280]){
   await page.getByTestId('ground-camera-toggle').click();
   if(width<=520)await page.getByTestId('ground-map-sector').selectOption('all');
   await board.screenshot({path:'test-results/away-colony-initial-'+width+'.png'});
-  await orderCell(page,9,4);
+  // At its post Aegis watches every way east, and a walk stops where it is
+  // seen: Venn reads it with her scanner from 8,4, the team holds until it
+  // walks its round, and she crosses to 10,5 unseen.
   const venn=page.getByTestId('ground-unit-venn');
-  await expect(venn).toHaveAttribute('data-grid-x','9');
+  await orderCell(page,8,4);
+  await expect(venn).toHaveAttribute('data-grid-x','8',{timeout:18_000});
+  await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:18_000});
+  await waitForAegisRound(page);
+  await orderCell(page,10,5);
+  await expect(venn).toHaveAttribute('data-grid-x','10');
   await expect(venn).toHaveAttribute('data-walk-phase','idle',{timeout:18_000});
   await expect(page.getByTestId('ground-dressing-9,4')).toHaveAttribute('data-fog','visible');
   await expect(page.getByTestId('ground-corridor-deck-9,4-to-9,5')).toHaveAttribute('data-fog','visible');
-  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','4');
+  await expect(page.getByTestId('ground-unit-venn')).toHaveAttribute('data-grid-y','5');
   await expect(page.getByTestId('ground-cargo-10,2')).toHaveCount(1);
   await board.screenshot({path:'test-results/away-colony-discovered-'+width+'.png'});
   await orderCell(page,4,5);

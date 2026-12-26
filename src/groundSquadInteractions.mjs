@@ -67,3 +67,17 @@ export function groundReturnOffer(world,away,snapshot,anchor,officerId) {
     version:1,area:'surface',x:officer.x,y:officer.y,heading:direction.heading,pending:null,
   });
 }
+
+/** Emergency return: a spent energy cell powers the transport lock from
+ * wherever the team stands, even mid-encounter. The caller must have spent
+ * the cell first (src/shipConsumables.mjs); confirmation is unchanged. */
+export function emergencyReturnOffer(world, anchor) {
+  validateExploration(world, anchor);
+  if(anchor.area!=='surface'||anchor.pending!==null)
+    throw new RangeError('Emergency return requires an idle surface party');
+  const pad=world.scenes.surface.objects.find(item=>item.id==='beam-out'&&item.type==='transition'&&item.to==='bridge');
+  if(!pad)throw new RangeError('No return transporter');
+  const state={...anchor,pending:{id:pad.id,to:pad.to}};
+  validateExploration(world,state);
+  return {state,event:{type:'transition-offered',target:pad.to,label:pad.label}};
+}

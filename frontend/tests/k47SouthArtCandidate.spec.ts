@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {stepMiraAside} from './fixtures/browserStartProfiles';
 import {readFileSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -45,6 +46,7 @@ for(const width of [390,1280]){
   await expect(court).toHaveAttribute('data-published-art-slots','1');
   await expect(court).toHaveAttribute('data-renderer-state','ready',{timeout:20000});
   // No test-only fog reveal. Normal player orders must discover all cells.
+  await stepMiraAside(page);
   await board.locator('[data-cell-id="5,6"]').click({button:'right'});
   await expect(page.getByTestId('ground-unit-venn'))
     .toHaveAttribute('data-grid-y','6');

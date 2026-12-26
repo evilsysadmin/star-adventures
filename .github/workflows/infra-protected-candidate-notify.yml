@@ -46,8 +46,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${GH_TOKEN:-}" ]]; then
-            echo '::warning::STARADVS_PROTECTED_CANDIDATE_DISPATCH_NOT_CONFIGURED; Infra has daily/main manual fallback'
-            exit 0
+            echo '::error::STARADVS_PROTECTED_CANDIDATE_DISPATCH_NOT_CONFIGURED; fix credential and rerun signal or dispatch manually'
+            exit 1
           fi
           # Infra performs independent exact-game-SHA/green-CI admission and
           # creates only a time-limited artifact. No Cloudflare or Pages write.
@@ -56,5 +56,6 @@ jobs:
               -f ref=main; then
             echo "STARADVS_PROTECTED_CANDIDATE_DISPATCH_ACCEPTED source_sha=$SOURCE_SHA deployment=not-attempted"
           else
-            echo '::warning::Protected candidate dispatch unavailable; Infra daily/manual fallback required'
+            echo '::error::Protected candidate dispatch unavailable; inspect dispatch result and recover explicitly'
+            exit 1
           fi

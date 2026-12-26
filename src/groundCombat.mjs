@@ -5,6 +5,7 @@
 // so the same encounter plays differently with different away teams.
 import { OFFICERS } from './crew.mjs';
 import { groundSalvageCatalog } from './groundSalvage.mjs';
+import { groundPatrolWorld } from './groundPatrol.mjs';
 
 export const GROUND_COMBAT_RULES = Object.freeze({
   actionsPerRound: 3,
@@ -14,14 +15,41 @@ export const GROUND_COMBAT_RULES = Object.freeze({
   officerHp: 3,
   hostileHp: 2,
   hostileMove: 3,
-  contactRange: 2,
 });
-// Recovered devices the ship has identified. They travel with the team and
-// both make a fight easier to avoid; neither adds damage or protection.
+// Perception (decided 2026-12-15): a contact sees ahead of itself, in a 90°
+// cone up to `sight` cells with line of sight, and hears anyone within
+// `hearing` cells (Manhattan) in any direction. Approaching from behind or
+// the side is a real stealth route.
+export const GROUND_PERCEPTION = Object.freeze({ sight: 3, hearing: 1 });
+// The team's posture (Away Team roadmap step 5, decided 2026-12-16): how far
+// it moves in one beat of the patrols, how far its noise carries and how far
+// a contact can make it out. Walking is the original rule, unchanged.
+export const DEFAULT_GROUND_STANCE = 'walk';
+export const GROUND_STANCES = Object.freeze({
+  walk: Object.freeze({ cellsPerBeat: 4, hearing: 1, sight: 3 }),
+  run: Object.freeze({ cellsPerBeat: 8, hearing: 3, sight: 3 }),
+  crawl: Object.freeze({ cellsPerBeat: 2, hearing: 0, sight: 2 }),
+});
+/** The posture's rules; throws on an unknown posture. */
+export function groundStance(stance = DEFAULT_GROUND_STANCE) {
+  if (!Object.hasOwn(GROUND_STANCES, stance)) fail('Invalid stance');
+  return GROUND_STANCES[stance];
+}
+const FACING = Object.freeze({ N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] });
+// Recovered devices the ship has identified. They travel with the team.
+// Comms and jammer make a fight easier to avoid; the Aegis carbine (decided
+// 2026-12-15) lets one officer without heavy-fire training hit as hard.
+export const PULSE_CARBINE = 'pulse-carbine';
 export const GROUND_FIELD_GEAR = Object.freeze({
   'encrypted-comms': Object.freeze({ radioParley: true }),
-  'sensor-jammer': Object.freeze({ contactRange: 1 }),
+  // Blinds the contacts' sensors (sight 3 → 1); it cannot stop them hearing.
+  'sensor-jammer': Object.freeze({ sightPenalty: 2 }),
+  [PULSE_CARBINE]: Object.freeze({ heavyFire: true }),
 });
+/** The carried devices that matter in an encounter, in recorded order. */
+export function groundCombatGear(gear) {
+  return Object.freeze(gear.filter(id => Object.hasOwn(GROUND_FIELD_GEAR, id)));
+}
 // Skill thresholds (crew.mjs scale 1-5).
 const HEAVY_FIRE_TACTICAL = 4;
 const PARLEY_DIPLOMACY = 2;
@@ -114,26 +142,97 @@ function unitBlockers(scene, state, except) {
   return blocked;
 }
 
-/** How close a contact notices the team, with the devices it carries. */
-export function groundContactRange(gear = []) {
-  return Math.min(GROUND_COMBAT_RULES.contactRange,
-    ...gear.map(id => GROUND_FIELD_GEAR[id]?.contactRange ?? Infinity));
+/** How far contacts see and hear the team, with the devices it carries. */
+export function groundPerception(gear = []) {
+  const penalty = Math.max(0, ...gear.map(id => GROUND_FIELD_GEAR[id]?.sightPenalty ?? 0));
+  return { sight: Math.max(0, GROUND_PERCEPTION.sight - penalty), hearing: GROUND_PERCEPTION.hearing };
 }
 
-/** Officer/contact pairs close enough (Manhattan) and in sight to engage. */
+/**
+ * How a contact notices this officer — 'heard', 'seen' — or null. The
+ * officer's posture (officer.stance, walking when absent) sets how far it is
+ * heard and caps how far it is seen; devices only ever blind sight.
+ */
+export function groundNotice(world, hostile, officer, gear = []) {
+  const posture = groundStance(officer.stance ?? DEFAULT_GROUND_STANCE);
+  const hearing = posture.hearing;
+  const sight = Math.min(groundPerception(gear).sight, posture.sight);
+  if (manhattan(officer, hostile) <= hearing) return 'heard';
+  const [fx, fy] = FACING[hostile.heading] ?? [0, 0];
+  const dx = officer.x - hostile.x, dy = officer.y - hostile.y;
+  const ahead = dx * fx + dy * fy, aside = Math.abs(dx * fy - dy * fx);
+  if (ahead > 0 && aside <= ahead && inRange(officer, hostile, sight) &&
+      groundLineOfSight(world, hostile, officer)) return 'seen';
+  return null;
+}
+
+/** The cells a contact would notice an officer in this posture on, for the map. */
+export function groundNoticeCells(world, hostile, gear = [], stance = DEFAULT_GROUND_STANCE) {
+  groundStance(stance);
+  const scene = surface(world), cells = [];
+  for (let y = 0; y < scene.height; y++) for (let x = 0; x < scene.width; x++)
+    if ((x !== hostile.x || y !== hostile.y) && groundNotice(world, hostile, { x, y, stance }, gear))
+      cells.push({ x, y });
+  return cells;
+}
+
+/** Officer/contact pairs where the contact notices the officer. */
 export function groundContacts(world, officers, hostiles = surface(world).hostiles ?? [], gear = []) {
   const pairs = [];
   for (const officer of officers) for (const hostile of hostiles) {
     if ((hostile.hp ?? 1) <= 0) continue;
-    if (manhattan(officer, hostile) <= groundContactRange(gear) &&
-        groundLineOfSight(world, officer, hostile)) pairs.push({ officer: officer.id, hostile: hostile.id });
+    if (groundNotice(world, hostile, officer, gear)) pairs.push({ officer: officer.id, hostile: hostile.id });
   }
   return pairs;
+}
+
+/**
+ * What the contacts do about these officers, in a world posed for the beat
+ * (Away Team roadmap step 6, decided 2026-12-17). Seen by any contact, or
+ * heard by one already alerted, is combat. Heard alone alerts that contact:
+ * { combat: false, heard: [{ hostile, officer, x, y }] }, one entry per
+ * contact, at the first officer it heard. Nobody noticed: heard is empty.
+ * @param {any} world @param {any[]} officers @param {string[]} [gear]
+ * @returns {{combat: boolean, heard: Array<{hostile: string, officer: string, x: number, y: number}>}}
+ */
+export function groundAlarm(world, officers, gear = []) {
+  const heard = [];
+  for (const hostile of surface(world).hostiles ?? []) {
+    if ((hostile.hp ?? 1) <= 0) continue;
+    for (const officer of officers) {
+      const how = groundNotice(world, hostile, officer, gear);
+      if (how === 'seen' || (how && hostile.alerted)) return { combat: true, heard: [] };
+      if (how && !heard.some(entry => entry.hostile === hostile.id))
+        heard.push({ hostile: hostile.id, officer: officer.id, x: officer.x, y: officer.y });
+    }
+  }
+  return { combat: false, heard };
 }
 
 /** Index of the first cell of a walk where that officer would make contact, or -1. */
 export function firstContactOnPath(world, officerId, path, hostiles = surface(world).hostiles ?? []) {
   return path.findIndex(cell => groundContacts(world, [{ id: officerId, ...cell }], hostiles).length > 0);
+}
+
+/**
+ * A walk that meets a contact on the way stops there (Away Team roadmap,
+ * perception step). The walking officers advance one cell per step
+ * together; the first step at which any of them is seen or heard is where
+ * every walker stops. Returns { step, stops } or null if the whole walk
+ * stays unnoticed. walks: [{ officerId, path: [start, ..., end] }].
+ */
+export function groundWalkContact(world, walks, gear = []) {
+  if (!Array.isArray(walks)) fail('Invalid walks');
+  for (const walk of walks)
+    if (!walk || typeof walk.officerId !== 'string' || !Array.isArray(walk.path) || !walk.path.length) fail('Invalid walks');
+  const at = (walk, step) => walk.path[Math.min(step, walk.path.length - 1)];
+  const longest = Math.max(0, ...walks.map(walk => walk.path.length - 1));
+  for (let step = 1; step <= longest; step++) {
+    const officers = walks.map(walk => ({ id: walk.officerId, ...at(walk, step) }));
+    if (groundContacts(world, officers, undefined, gear).length)
+      return { step, stops: walks.map(walk => ({ officerId: walk.officerId, x: at(walk, step).x, y: at(walk, step).y })) };
+  }
+  return null;
 }
 
 /** Contact: the squad, where it actually stands, meets the authored hostiles. */
@@ -160,6 +259,13 @@ export function startGroundCombat(world, officers, gear = []) {
     log: [{ type: 'contact', round: 1 }],
     ...(gear.length ? { gear: Object.freeze([...gear]) } : {}),
   });
+}
+
+/** Who carries the carbine: the first officer of the landing order who
+ *  lacks heavy-fire training. Fixed at contact; it is not handed over. */
+export function groundCarbineCarrier(state) {
+  if (!state.gear?.includes(PULSE_CARBINE)) return null;
+  return state.officers.find(unit => skills(unit.id).tactical < HEAVY_FIRE_TACTICAL)?.id ?? null;
 }
 
 function actor(state, officerId) {
@@ -237,8 +343,10 @@ export function combatShotPreview(world, state, officerId, hostileId) {
   if (!hostile || hostile.hp <= 0) return { ok: false, reason: 'target-down' };
   if (!inRange(officer, hostile, GROUND_COMBAT_RULES.fireRange)) return { ok: false, reason: 'out-of-range' };
   if (!groundLineOfSight({ scenes: { surface: scene } }, officer, hostile)) return { ok: false, reason: 'no-line-of-sight' };
-  const damage = skills(officerId).tactical >= HEAVY_FIRE_TACTICAL ? 2 : 1;
-  return { ok: true, damage, remainingHp: Math.max(0, hostile.hp - damage) };
+  const trained = skills(officerId).tactical >= HEAVY_FIRE_TACTICAL;
+  const carbine = !trained && groundCarbineCarrier(state) === officerId;
+  const damage = trained || carbine ? 2 : 1;
+  return { ok: true, damage, remainingHp: Math.max(0, hostile.hp - damage), ...(carbine ? { carbine: true } : {}) };
 }
 
 export function combatFire(world, state, officerId, hostileId) {
@@ -389,9 +497,16 @@ const COMMANDS = {
   loot: (world, state, c) => combatLoot(world, state, c.officer, c.hostile, c.item),
 };
 /** Rebuild combat from the contact positions and the order journal. */
-export function replayGroundCombat(world, officers, commands, gear = []) {
+/**
+ * Replays an encounter that began at patrol `beat` (0: the authored poses),
+ * with the contacts posed by the landing's alerts up to then.
+ * @param {any} world @param {any[]} officers @param {any[]} commands
+ * @param {string[]} [gear] @param {number} [beat]
+ * @param {Array<{hostile: string, beat: number, x: number, y: number}>} [alerts]
+ */
+export function replayGroundCombat(world, officers, commands, gear = [], beat = 0, alerts = []) {
   if (!Array.isArray(commands) || commands.length > 2048) fail('Invalid combat journal');
-  let state = startGroundCombat(world, officers, gear);
+  let state = startGroundCombat(groundPatrolWorld(world, beat, alerts), officers, gear);
   for (const command of commands) {
     const apply = COMMANDS[command?.type];
     if (!apply) fail('Unknown combat command');

@@ -7,7 +7,8 @@ test.use({storageState:{cookies:[],origins:[]}});
 async function land(page:Page){
  await page.goto('/');
  await expect(page.getByTestId('captain-controls')).toBeVisible({timeout:25000});
- await page.getByTestId('captain-transport').click();
+ // The first click can wait on a main thread still starting the bridge.
+ await page.getByTestId('captain-transport').click({timeout:25000});
  await page.getByTestId('transport-confirm').click();
  const board=page.getByTestId('ground-squad-board');
  await expect(board).toBeVisible();
