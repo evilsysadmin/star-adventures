@@ -74,6 +74,8 @@ test.describe('puesto del capitán: tres finales reales', () => {
 });
 
 test('keyboard choices and skip-navigation work', async ({ page }) => {
+  // Full keyboard mission, restart and reload run alongside heavy Chrome shards.
+  test.setTimeout(75_000);
   await page.goto('/');
   await page.keyboard.press('1');
   await expect(page.getByTestId('diplomacy-score')).toHaveText('00');
@@ -92,6 +94,9 @@ test('keyboard choices and skip-navigation work', async ({ page }) => {
 
 
 test('a saved command history restores the same decision after refresh', async ({ page }) => {
+  // This real bridge/F5/reopen journey approaches 30s when two WebGL contexts
+  // share a CI runner; preserve its assertions without a spurious retry.
+  test.setTimeout(60_000);
   await page.goto('/');
   await openStation(page, 'communications');
   await page.getByTestId('choice-hail').click();
@@ -100,7 +105,10 @@ test('a saved command history restores the same decision after refresh', async (
   await expect(page.getByTestId('console-locked')).toBeVisible();
   await expect(page.getByTestId('explore-heading')).toContainText('RUMBO N · 5:3');
   await page.getByTestId('explore-use').click();
-  await expect(page.getByTestId('choice-mediate')).toBeVisible();
+  // After restoring WebGL + local history on a contended CI worker, opening
+  // the real console may take longer than Playwright's default 5s assertion.
+  // Keep the actual mission choice and diplomacy assertions intact.
+  await expect(page.getByTestId('choice-mediate')).toBeVisible({timeout:15_000});
   await expect(page.getByTestId('diplomacy-score')).toHaveText('02');
   await page.getByTestId('choice-mediate').click();
   await page.reload();
@@ -134,6 +142,8 @@ test('station swaps change narrative outcomes and survive reload', async ({ page
 });
 
 test('crew XP survives a new mission and F5', async ({ page }) => {
+  // Includes science, ending, new mission, reload and expanding the roster.
+  test.setTimeout(75_000);
   await page.goto('/');
   await openStation(page, 'science');
   await page.getByTestId('choice-scan').click();
@@ -208,12 +218,14 @@ test('walk the first-person bridge, operate a console, and cancel/confirm transp
   await page.getByTestId('explore-right').click();
   await expect(page.getByTestId('explore-target')).toContainText('sala de transporte');
   await page.getByTestId('explore-use').click();
-  await expect(page.getByRole('dialog')).toContainText('Confirmar cambio de área');
+  await expect(page.getByRole('dialog')).toContainText('Confirmar desembarco');
   await page.screenshot({ path: 'test-results/transport-confirm-390.png', fullPage: true });
   await page.getByTestId('transport-decline').click();
   await expect(page.getByTestId('explore-heading')).toContainText('4:5');
   await page.getByTestId('explore-use').click();
   await page.getByTestId('transport-confirm').click();
+  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+  await page.getByTestId('ground-squad-toggle').click();
   await expect(page.getByTestId('explore-area')).toContainText('Superficie planetaria');
   await expect(page.getByTestId('explore-heading')).toContainText('RUMBO N');
   await page.screenshot({ path: 'test-results/away-surface-390.png', fullPage: true });
@@ -335,6 +347,8 @@ test('away team area, heading and location survive F5; return remains possible',
   await page.getByTestId('explore-right').click();
   await page.getByTestId('explore-use').click();
   await page.getByTestId('transport-confirm').click();
+  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+  await page.getByTestId('ground-squad-toggle').click();
   await page.getByTestId('explore-forward').click();
   await page.getByTestId('explore-forward').click();
   await expect(page.getByTestId('explore-heading')).toContainText('4:3');
@@ -343,6 +357,8 @@ test('away team area, heading and location survive F5; return remains possible',
   await expect(page.getByTestId('explore-area')).toContainText('Superficie planetaria');
   await expect(page.getByTestId('explore-heading')).toContainText('RUMBO N · 4:3');
   await expect(page.getByTestId('console-locked')).toContainText('Las operaciones de la nave');
+  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+  await page.getByTestId('ground-squad-toggle').click();
   await page.getByTestId('explore-right').click();
   await page.getByTestId('explore-right').click();
   await page.getByTestId('explore-forward').click();
@@ -399,6 +415,10 @@ async function beamDown(page: Page) {
 }
 
 async function inspectProbe(page: Page) {
+  // This legacy route tests the classic spatial station contract explicitly;
+  // landing now defaults to the selectable isometric squad.
+  await expect(page.getByTestId('ground-squad-board')).toBeVisible();
+  await page.getByTestId('ground-squad-toggle').click();
   await page.getByTestId('explore-forward').click();
   await page.getByTestId('explore-forward').click();
   await expect(page.getByTestId('explore-target')).toContainText('Sonda científica');

@@ -12,14 +12,13 @@ for (const width of [390, 1280]) {
     await expect(bridge).toHaveAttribute('data-bridge-officer-captain', 'varela');
     await page.screenshot({ path: `test-results/captain-hair-${width}.png` });
     if (width === 1280) {
-      const head = { x: 590, y: 282, width: 100, height: 90 };
-      const before = await page.screenshot({ clip: head });
+      const before = await bridge.screenshot();
       await page.getByTestId('game-journal-toggle').click();
       await page.getByTestId('crew-roster').locator('summary').click();
       await page.getByTestId('station-command').selectOption('rhee');
       await expect(bridge).toHaveAttribute('data-bridge-officer-captain', 'rhee');
       await page.getByTestId('game-journal-close').click();
-      const after = await page.screenshot({ clip: head });
+      const after = await bridge.screenshot();
       expect(after.equals(before)).toBe(false);
     }
     await page.getByTestId('captain-science').click();

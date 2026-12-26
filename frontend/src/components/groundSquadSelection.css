@@ -1,0 +1,440 @@
+.ground-squad{background:#101b28;color:#d9e8e7;min-width:0}
+.ground-squad-viewport{position:relative;overflow:hidden;background:#172a32}
+.ground-squad-viewport > svg{display:block;width:100%;height:auto;aspect-ratio:1120/550;touch-action:none;user-select:none;cursor:crosshair}
+/* Swap only fully visible blocked hangar spans AFTER the real 3D canvas
+   has painted that exact visibility set. WebGL failure/remembered walls keep SVG. */
+[data-testid="ground-squad-board"]:has([data-testid="ground-landing-court-3d"][data-hangar-ready="true"])
+  [data-testid="ground-south-industrial-wing"] [data-hangar-3d-eligible="true"]{
+  visibility:hidden;
+}
+.ground-object-label{font:700 14px sans-serif;fill:#e7d4ac;paint-order:stroke;stroke:#182e35;stroke-width:3px}
+.ground-unit{cursor:pointer}
+.ground-unit.is-selected{filter:drop-shadow(0 0 6px #c4dfab88)}
+.ground-unit-name{font:700 8.6px 'Space Grotesk',sans-serif;letter-spacing:.03em;fill:#edf4ec;pointer-events:none}
+/* Away Team direction: the world shows officers, not captions. Selection
+   is read from the gold ground ring and the crew rail, which always carries
+   every full name. Only a pointer hovering a genuine officer reveals its
+   callsign. These SVG marks are passive: hit rectangles and focus intact. */
+.ground-officer-nameplate-full{opacity:0;transition:opacity .12s ease-out}
+.ground-officer-nameplate-initial{opacity:0}
+.ground-unit:hover .ground-officer-nameplate-full{opacity:1}
+@media (prefers-reduced-motion:reduce){
+ .ground-officer-nameplate-full,.ground-officer-nameplate-initial{transition:none}
+}
+.ground-selection-marquee{position:absolute;pointer-events:none;border:1px solid #e8ca82;background:#b6d6bd30;box-shadow:0 0 14px #b6d6bd22}
+.ground-squad-toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:#132a35;border-top:1px solid #40616a}
+.ground-squad-toolbar button{min-height:44px;padding:7px 12px;flex:1 1 105px;min-width:0;border:1px solid #52717a;background:#203e4a;color:#e0eae6;cursor:pointer;font:600 11px/1.3 'DM Sans',sans-serif}
+.ground-squad-toolbar button[aria-pressed=true]{background:#476252;border-color:#d8c38f;color:#fff4dc}
+.ground-squad-toolbar button:disabled{opacity:.5;cursor:not-allowed}
+.ground-squad-status{margin:0;padding:9px 12px 0;color:#dfc992;font:700 11px 'DM Sans',sans-serif}
+.ground-squad-help{font:11px/1.5 'DM Sans',sans-serif;color:#abc5c7;margin:0;padding:5px 12px 12px}
+@media(max-width:520px){.ground-unit-name{font-size:8.6px}.ground-squad-toolbar{padding:7px}.ground-squad-toolbar button{font-size:11px;flex-basis:100px}}
+
+/* Readable away-team framing at phone widths; full map stays one tap away. */
+.ground-squad-viewbar{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:7px 10px;background:#182e3b;border-bottom:1px solid #4a6872;
+  font:700 10px 'Space Grotesk',sans-serif;letter-spacing:.04em;color:#bed5ce}
+.ground-squad-viewbar button{min-height:44px;flex:none;padding:8px 12px;
+  border:1px solid #72999a;background:#294957;color:#f6e8bd;
+  font:700 11px 'DM Sans',sans-serif;cursor:pointer}
+.ground-squad-viewbar button:focus-visible{outline:2px solid #f0d49a;outline-offset:2px}
+@media(max-width:520px){
+  .ground-squad svg.ground-squad-board-focused{aspect-ratio:440/300}
+}
+
+
+/* Keep advanced controls discoverable but off the default golden path:
+   expanded help remains keyboard/screen-reader accessible. */
+.ground-squad-instructions{flex-shrink:0;border-top:1px solid #40616a;background:#101b28}
+.ground-squad-instructions summary{display:list-item;min-height:34px;cursor:pointer;
+  padding:8px 12px;color:#abc5c7;font:700 11px/1.5 'DM Sans',sans-serif}
+.ground-squad-instructions summary:focus-visible{outline:2px solid #f0d49a;outline-offset:-2px}
+.ground-squad-instructions .ground-squad-help{padding:0 12px 12px}
+
+/* Landscape labels belong to the original authored objectives, not fake
+   numbered terminals. The SVG scene remains the same interactive grid. */
+.ground-landmark-name{
+  font:700 8px 'Space Grotesk',sans-serif;letter-spacing:.7px;
+  fill:#dfe3d2;pointer-events:none;
+}
+/* Quiet wayfinding: a low, translucent steel tag instead of a bright HUD
+   card, so architecture and crew read first (Away Team direction). Geometry,
+   anchoring, fog and picking are unchanged. */
+.ground-waypoint-label{opacity:.82}
+.ground-waypoint-face{fill-opacity:.52;stroke-opacity:.3}
+.ground-waypoint-finish{opacity:.4}
+.ground-squad-board [data-cell-id]:hover{
+  stroke:#d6deb6;stroke-opacity:.62;stroke-width:2;
+}
+@media(max-width:520px){
+  .ground-landmark-name{font-size:9px;letter-spacing:.5px}
+}
+
+/* At desktop widths the mission transmission floats over the top-right
+   corner. Put full-map controls next to their label, not underneath the
+   actionable mission panel. Never disable pointer events to hide collisions. */
+@media(min-width:701px){
+  .ground-squad-viewbar{justify-content:flex-start;gap:22px}
+  .ground-squad-viewbar button{margin-left:0}
+}
+
+/* Status messages must not eat four entire rows of the tactical viewport.
+   Preserve their live regions and complete text for assistive technologies,
+   while returning vertical space to the actual scene on wide screens. */
+.ground-squad-event-strip{
+  display:grid;grid-template-columns:minmax(120px,.75fr) minmax(180px,1.15fr)
+    minmax(165px,1fr) minmax(165px,1fr);
+  gap:6px;padding:6px 10px;background:#101e2a;border-top:1px solid #37535a;
+  flex-shrink:0;min-width:0;
+}
+.ground-squad-event-strip .ground-squad-status{
+  padding:5px 7px;margin:0;min-width:0;overflow:hidden;
+  white-space:nowrap;text-overflow:ellipsis;
+  font:600 11px/1.4 'DM Sans',sans-serif;
+}
+@media(max-width:700px){
+  .ground-squad-event-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:5px 7px}
+  .ground-squad-event-strip .ground-squad-status{padding:4px 5px;font-size:10px}
+}
+
+
+/* Authentic squad selection lives in one rail: recorded names, canonical
+   ranks and replayed tile positions. Monograms are deliberate UI markers,
+   never simulated portraits or fabricated HP/ammunition gauges. */
+.ground-squad-crew-rail{
+  min-width:0;padding:9px;background:#112631;
+  border-top:1px solid #40616a;
+}
+.ground-squad-crew-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  margin-bottom:7px;color:#c4d6cf;
+  font:700 9px/1.3 'Space Grotesk',sans-serif;letter-spacing:.12em;
+}
+.ground-squad-crew-heading span:last-child{color:#e6c78d;letter-spacing:0}
+.ground-squad-crew-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.ground-squad-crew-entry{
+  display:flex;align-items:center;gap:8px;min-width:0;min-height:51px;
+  border:1px solid #456672;border-left:3px solid transparent;
+  border-radius:3px;padding:6px 8px;
+  background:#18313bcc;color:#dfe9e3;text-align:left;
+  font:600 11px/1.3 'DM Sans',sans-serif;cursor:pointer;
+}
+.ground-squad-crew-entry:hover:not(:disabled){background:#2a4650;border-color:#90b5ac}
+.ground-squad-crew-entry[aria-pressed=true]{
+  border-color:#e1c88d;border-left-color:#e9cf99;
+  background:linear-gradient(90deg,#405d53,#1c3a43);
+  color:#fff7e6;box-shadow:inset 0 0 16px #e8d4a419;
+}
+.ground-squad-crew-entry:focus-visible{outline:2px solid #f5dfa3;outline-offset:2px}
+.ground-squad-crew-entry:disabled{opacity:.55;cursor:default}
+.ground-squad-crew-portrait{
+  display:grid;place-items:center;flex:0 0 34px;width:34px;height:38px;
+  border:1px solid #6e9391;border-radius:3px;
+  background:linear-gradient(140deg,#294953,#101f2a);
+  color:#e1d3b8;font:800 13px 'Space Grotesk',sans-serif;letter-spacing:.02em;
+}
+.ground-squad-crew-entry[aria-pressed=true] .ground-squad-crew-portrait{
+  border-color:#ddc99c;background:linear-gradient(140deg,#52665b,#273e43);
+}
+.ground-squad-crew-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.ground-squad-crew-copy strong{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ground-squad-crew-copy small{font-size:9px;line-height:1.3;font-weight:500;color:#a9c5c3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ground-squad-crew-indicator{font-size:12px;color:#95b0b0;flex:none}
+.ground-squad-crew-entry[aria-pressed=true] .ground-squad-crew-indicator{color:#f1d396}
+@media(max-width:520px){
+  .ground-squad-crew-rail{padding:6px}
+  .ground-squad-crew-list{gap:4px}
+  .ground-squad-crew-entry{padding:4px;min-height:48px;gap:5px}
+  .ground-squad-crew-portrait{flex-basis:26px;width:26px;height:32px;font-size:10px}
+  .ground-squad-crew-copy strong{font-size:10px}
+  .ground-squad-crew-copy small{font-size:8px}
+  .ground-squad-crew-indicator{display:none}
+}
+
+/* Experimental free-walk lives behind the existing disclosure; it must not
+   steal height from the normal away-team golden path on mobile. */
+.ground-realtime-toggle{min-height:44px;margin:4px 12px 8px;padding:8px 12px;
+  border:1px solid #769fa2;border-radius:3px;background:#284956;color:#e7f2e8;
+  font:700 11px/1.3 'DM Sans',sans-serif;cursor:pointer}
+.ground-realtime-toggle[aria-pressed=true]{border-color:#e8c98e;
+  background:#415b51;color:#fff0cf}
+.ground-realtime-toggle:focus-visible{outline:2px solid #f0d49a;outline-offset:2px}
+.ground-realtime-toggle:disabled{opacity:.5;cursor:not-allowed}
+
+/* Explored-but-out-of-sight is a dark, remembered solid environment rather
+   than transparent wireframe debris. Unknown cells remain fully shrouded.
+   Paint properties only: no heavy CSS filters per tile, no pointer changes. */
+[data-testid="ground-squad-board"] [data-fog="remembered"]{opacity:.68}
+/* Fog memory must preserve the *mass* of a discovered building.
+   The old .28 alpha exposed background and adjacent roof/facade outlines
+   through one another: the explored colony read as transparent wireframe.
+   Keep passive SVG architecture nearly opaque but unlit and darkened, so
+   it reads as a coherent distant silhouette instead. This selector never
+   reveals unknown cells, targets, paths, R2 meshes or interactive units. */
+[data-testid="ground-squad-board"] [data-testid="ground-colony-walls"]
+  [data-fog="remembered"]{
+    opacity:.88;
+    filter:brightness(.52) saturate(.62) contrast(1.12);
+  }
+
+/* The northern retaining wall belongs to the original BLOCKED y=0 cells,
+   but unlike the main building group it is painted by GroundColonyFloor.
+   The generic .68 remembered alpha made this long wall semi-transparent,
+   exposing the sky and unrelated foreground edges through its panels.
+   Remember it as a DARK SOLID industrial mass. Only already explored
+   segments receive this styling; unknown/unseen geography stays opaque.
+   No interaction, LOS, material asset or mesh topology is changed. */
+[data-testid="ground-squad-board"]
+  [data-testid="ground-north-industrial-retaining"] [data-fog="remembered"]{
+    opacity:.91;
+    filter:brightness(.51) saturate(.6) contrast(1.1);
+  }
+
+/* The fully mapped 18×12 colony cannot fill a portrait display without
+   cropping or distorting it. Offer deliberate, touch-friendly zoomed sectors
+   only when the actual full overview is open. Never add a fake mission marker. */
+.ground-squad-sector-picker{
+  display:inline-flex;align-items:center;gap:6px;min-width:0;
+  font:600 10px 'DM Sans',sans-serif;color:#b9cfc8;
+}
+.ground-squad-sector-picker select{
+  min-height:44px;max-width:160px;min-width:118px;
+  padding:7px 24px 7px 8px;border:1px solid #72999a;
+  border-radius:3px;background:#233f4a;color:#f6e8bd;
+  font:600 11px 'DM Sans',sans-serif;cursor:pointer;
+}
+.ground-squad-sector-picker select:focus-visible{
+  outline:2px solid #f0d49a;outline-offset:2px;
+}
+@media(max-width:520px){
+  .ground-squad-viewbar:has(.ground-squad-sector-picker){
+    flex-wrap:wrap;justify-content:flex-start;gap:5px 9px;
+    max-width:calc(100% - 16px);
+  }
+  .ground-squad-viewbar:has(.ground-squad-sector-picker)>span{
+    flex:1 1 100%;
+  }
+  .ground-squad-sector-picker select{
+    min-width:118px;max-width:min(46vw,160px);
+  }
+}
+
+
+/* This is one world-aligned PBR replacement for the original 2D rescue bay
+   floor. Only when a real WebGL frame is ready should the opaque SVG material
+   give way to the 3D concrete. All route hatches, station markings and
+   handrails remain SVG above it. The untouched SVG floor remains the fallback
+   when WebGL cannot initialize (or the sector has not yet been discovered). */
+[data-testid="ground-squad-board"]:has(
+  [data-testid="ground-landing-court-3d"][data-renderer-state="ready"][data-floor-visual-source="webgl"]
+) [data-testid="ground-bay-continuous-floor"] [data-testid^="ground-bay-floor-"]{
+  opacity:.08;
+}
+
+
+/* Only a VERIFIED, PRESENT authored R2 GLB may supersede the matching tiny
+   vector boxes. WebGL-ready alone never hides the working SVG. A CDN failure,
+   corrupt GLB, out-of-footprint mesh, missing WebGL or unvisited wall retains
+   the original architectural art, signs and tactical picking. */
+[data-testid="ground-squad-board"]:has(
+  [data-testid="ground-landing-court-3d"][data-authored-art-ready~="south-industrial-shell"]
+) :is(
+  [data-testid="ground-architecture-wall-3,7"],
+  [data-testid="ground-architecture-wall-4,7"],
+  [data-testid="ground-architecture-wall-5,7"],
+  [data-testid="ground-architecture-wall-6,7"],
+  [data-testid="ground-architecture-wall-7,7"],
+  [data-testid="ground-colony-roof-3,7-to-4,7"],
+  [data-testid="ground-colony-roof-4,7-to-5,7"],
+  [data-testid="ground-colony-roof-5,7-to-6,7"],
+  [data-testid="ground-colony-roof-6,7-to-7,7"]
+){
+  opacity:0;
+}
+
+
+/* A published, checksum-verified authored south industrial shell replaces
+   the vector hangar on exactly the same real blocked wall footprint.
+   Never double-paint them. Unpublished, loading, broken or absent GLB means
+   this original SVG factory remains the fully playable visual fallback. */
+[data-testid="ground-squad-board"]:has(
+  [data-testid="ground-landing-court-3d"][data-authored-art-ready~="south-industrial-shell"]
+) [data-testid="ground-south-industrial-wing"]{
+  opacity:0;
+}
+
+/* Only a real, hash-verified archive GLB replaces the old separate WebGL
+   volume; missing CDN, undiscovered cells or no WebGL preserve fallback. */
+[data-testid="ground-squad-board"]:has([data-testid="ground-landing-court-3d"][data-authored-art-ready~="west-archive-shell"])
+ [data-testid="ground-archive-volume-3d"]{visibility:hidden}
+
+/* A VERIFIED and genuinely explored east utilities GLB supersedes the
+   blocked SVG science-facility shell. Never suppress this fallback when
+   asset bytes/geometry fail, when WebGL fails, or before LOS discovery. */
+[data-testid="ground-squad-board"]:has(
+ [data-testid="ground-landing-court-3d"][data-authored-art-ready~="east-utilities-shell"]
+) :is(
+ [data-testid="ground-architecture-wall-8,1"],
+ [data-testid="ground-architecture-wall-8,2"],
+ [data-testid="ground-architecture-wall-8,3"],
+ [data-testid="ground-colony-roof-8,1-to-8,2"],
+ [data-testid="ground-colony-roof-8,2-to-8,3"]
+){opacity:0}
+
+
+/* K-47 realtime only: keep the decoded idle art fully opaque underneath
+   while walking art fades in. At arrival restore idle immediately before
+   fading walking art away. Never fade both layers to partial opacity. */
+.ground-officer-walk-blend{
+  visibility:hidden;
+  transition:opacity 120ms ease-out,visibility 0s linear 120ms;
+}
+.ground-officer-walk-blend.is-walking{
+  visibility:visible;
+  transition-delay:0s,0s;
+}
+.ground-officer-idle-blend{transition:opacity 0s linear}
+.ground-officer-idle-blend.is-walking{transition-delay:120ms}
+@media(prefers-reduced-motion:reduce){
+  .ground-officer-walk-blend,.ground-officer-idle-blend,
+  .ground-officer-walk-blend.is-walking,.ground-officer-idle-blend.is-walking{
+    transition:none;
+  }
+}
+/* Hover feedback for the selected crew's default order. */
+[data-testid=ground-squad-board][data-hover-action=allowed]{cursor:pointer}
+[data-testid=ground-squad-board][data-hover-action=blocked]{cursor:not-allowed}
+.ground-move-preview-text{font:700 9px/1 system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+
+/* Away Team-style hotkey badge on each crew portrait (1, 2, 3...). */
+.ground-squad-crew-portrait{position:relative}
+.ground-squad-crew-hotkey{position:absolute;left:2px;top:2px;min-width:14px;height:14px;
+  padding:0 3px;border-radius:3px;border:1px solid #c9b07a99;background:#07141bd9;
+  color:#f1d396;font:700 10px/12px ui-monospace,monospace;text-align:center;pointer-events:none}
+.ground-squad-toolbar-hotkey{display:inline-block;margin-left:6px;min-width:14px;height:14px;
+  padding:0 3px;border-radius:3px;border:1px solid #c9b07a99;background:#07141bd9;
+  color:#f1d396;font:700 10px/12px ui-monospace,monospace;text-align:center;vertical-align:1px}
+@media (hover:none) and (pointer:coarse),(max-width:700px){.ground-squad-crew-hotkey,.ground-squad-toolbar-hotkey{display:none}}
+/* Movement legibility: reachable floor for the selected officers. */
+.ground-walkable-area{fill:#19c99a;fill-opacity:.2;stroke:#3ff2c0;stroke-opacity:.9;stroke-width:1.4;
+  stroke-linejoin:round;vector-effect:non-scaling-stroke;
+  filter:drop-shadow(0 0 1.5px rgba(10,40,34,.85))}
+.ground-squad-crew-enroute{font-weight:700;white-space:nowrap}
+/* Confirmed classic order: the destination tile breathes until arrival. */
+.ground-classic-route-goal{animation:ground-route-goal 1.2s ease-in-out infinite alternate}
+@keyframes ground-route-goal{from{fill-opacity:.08}to{fill-opacity:.3}}
+@media (prefers-reduced-motion:reduce){.ground-classic-route-goal{animation:none}}
+/* Hostile contacts on the landing map: red, never mistaken for crew. */
+.ground-hostile-name{fill:#ffd6cf}
+/* Alerted (roadmap step 6): an amber plate while it investigates the noise. */
+.ground-hostile-alerted .ground-hostile-plate rect{stroke:#ffc04d;fill:#2e1d08}
+.ground-hostile-alerted .ground-hostile-name{fill:#ffe2a6}
+
+/* In-place turn-based combat on the landing map. */
+.ground-combat-hud{position:absolute;left:8px;top:8px;z-index:4;display:grid;gap:6px;
+  width:min(330px,calc(100% - 16px));padding:8px 10px;border:1px solid #ff7a6b;border-radius:6px;
+  background:rgba(24,8,10,.9);color:#ffe3dc;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.ground-combat-hud[data-phase="truce"],.ground-combat-hud[data-phase="victory"]{border-color:#8fd3a6;background:rgba(8,24,16,.92);color:#dcf5e5}
+.ground-combat-title{letter-spacing:.08em;font-size:12px}
+.ground-combat-log{margin:0;display:grid;gap:2px;line-height:1.3}
+.ground-combat-log span:last-child{font-weight:700}
+/* One row whatever the label or font: a long order breaks inside its button. */
+.ground-combat-actions{display:flex;gap:6px}
+.ground-combat-actions button{flex:1 1 auto;min-width:0}
+.ground-combat-hud button{min-height:32px;padding:4px 10px;border:1px solid currentColor;border-radius:4px;
+  background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.ground-combat-hud button:disabled{opacity:.45;cursor:not-allowed}
+.ground-combat-down{color:#ff8b7d;font-weight:700}
+@media (max-width:520px){
+  .ground-combat-hud{top:auto;bottom:8px;font-size:11px;padding:6px 8px}
+  .ground-combat-hud button{min-height:36px}
+}
+
+/* One current mission destination on the existing world plaque. Its
+   hitbox and geometry remain exactly the same; fog opacity still belongs
+   to the station. Quiet, restrained animation, with reduced-motion support. */
+.ground-waypoint-label[data-active-objective="true"]{opacity:1}
+.ground-waypoint-label[data-active-objective="true"] .ground-waypoint-face{fill:#344338;fill-opacity:.96;stroke:#f2d89d;stroke-opacity:1;stroke-width:1.6}
+.ground-waypoint-label[data-active-objective="true"] .ground-landmark-name{fill:#fff0c1;font-weight:800}
+.ground-waypoint-label[data-active-objective="true"] .ground-waypoint-finish{opacity:.9}
+.ground-active-objective{animation:ground-objective-breathe 2.8s ease-in-out infinite}
+@keyframes ground-objective-breathe{0%,100%{opacity:.7}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.ground-active-objective{animation:none}}
+
+/* Only present while the known destination is outside the camera. It shares
+   the camera bar rather than turning a passive map marker into a hit target. */
+.ground-squad-viewbar .ground-objective-focus{
+  min-height:44px;background:#233b3d;color:#f5ddb0;border-color:#a48d62;
+}
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+.ground-squad-viewbar button.ground-objective-focus{
+  min-height:44px;color:#f5ddb0;background:#233b3d;border-color:#a48d62;
+}
+@media(max-width:520px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+ .ground-squad-viewbar:has(.ground-objective-focus):not(:has(.ground-squad-sector-picker)){
+   flex-wrap:wrap;max-width:min(210px,calc(100% - 166px));gap:3px;
+ }
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+ .ground-squad-viewbar button.ground-objective-focus{font-size:10px;padding:4px 7px}
+}
+
+/* Station disclosure exists only during inspection. Keep it away from the
+   center and preserve original board picking and the regular command bar. */
+.ground-station-context{position:absolute;z-index:7;right:12px;bottom:132px;width:min(270px,calc(100% - 24px));box-sizing:border-box;padding:10px;display:grid;gap:6px;border:1px solid #799e99;background:#10262ef5;color:#e1eee8;border-radius:8px;box-shadow:0 6px 22px #0007;font-size:12px;pointer-events:auto}
+.ground-station-context header{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.ground-station-context header span,.ground-station-context p{display:grid;gap:3px;margin:0}
+.ground-station-context small{font-size:10px;color:#b5cbc7}
+.ground-station-context header small{color:#e4c990;letter-spacing:.07em}
+.ground-station-context header strong{font-size:15px}
+.ground-station-context button{min-height:44px;background:#1a3842;color:#e1eee8;border:1px solid #749b98;border-radius:4px;padding:5px 8px;font:700 12px 'DM Sans',sans-serif;cursor:pointer}
+.ground-station-context button:disabled{opacity:.55;cursor:default}
+.ground-station-context .ground-station-credentials{padding:5px 7px;border-left:3px solid #e4c990;background:#e4c99014;color:#f3e3bd}
+.ground-station-context button.ground-station-primary{background:#d6bf8c;color:#182a2b;border-color:#e6d3a6}
+.ground-station-context header button{min-width:44px}
+.ground-station-context button:focus-visible{outline:2px solid #efd29a;outline-offset:2px}
+.ground-transport-operators{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.ground-squad:has(.ground-loot-panel) .ground-station-context{display:none}
+@media(max-width:700px){.ground-station-context{right:8px;bottom:126px;width:min(270px,calc(100% - 16px));max-height:42vh;overflow-y:auto;overscroll-behavior:contain}}
+
+/* Inspect on the lower-left desktop flank, not on top of the mission
+   dock. On phones the command rail stays visible but help/status yield
+   their space for the duration of this explicit disclosure. */
+@media(min-width:1000px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context{
+   left:175px;right:auto;bottom:132px;width:270px;max-height:calc(100% - 210px);overflow-y:auto;
+ }
+}
+@media(min-width:701px) and (max-width:999px){
+ .game-shell[data-interface=game][data-location=surface]:has(.ground-station-context) .mission-transmission{
+   top:64px;bottom:auto;max-height: min(160px,24vh);overflow-y:auto;
+ }
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context{
+   max-height: min(280px,calc(100% - 320px));overflow-y:auto;
+ }
+}
+@media(max-width:700px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad:has(.ground-station-context) .ground-squad-instructions,
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-squad:has(.ground-station-context) .ground-squad-event-strip{
+   visibility:hidden;pointer-events:none;
+ }
+}
+
+/* The single-use evacuation is a deliberate, two-step order. */
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+.ground-squad-viewbar button.ground-emergency-return{
+  min-height:44px;color:#ffd9c7;background:#3a2424;border-color:#c07a5e;
+}
+.ground-emergency-context,
+.game-shell[data-interface=game][data-location=surface] .firstperson-is-squad .ground-station-context.ground-emergency-context{
+  z-index:9;top:64px;bottom:auto;align-content:start;
+}
+.ground-emergency-context button[data-testid=ground-emergency-confirm]{
+  min-height:44px;background:#e0bd84;color:#1b1a14;border:0;border-radius:4px;font-weight:700;
+}
+@media(max-width:520px){
+ .game-shell[data-interface=game][data-location=surface] .firstperson-is-squad
+ .ground-squad-viewbar button.ground-emergency-return{font-size:10px;padding:4px 7px}
+}
+
+.ground-combat-gear{margin:0;font-size:11px;color:#f3d697}

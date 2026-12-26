@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import {legacyDiagnosticsStorageState} from './tests/fixtures/browserStartProfiles';
+
+const pinnedCi = process.env.STAR_CI_PINNED_CHROMIUM === '1';
 
 export default defineConfig({
   testDir: './tests',
@@ -10,10 +13,13 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     // Most browser specs exercise an explicitly selected diagnostics view.
     // Product default remains the playable mission for an unconfigured player.
-    storageState: './tests/tactical-existing.storageState.json',
+    storageState: legacyDiagnosticsStorageState,
     ...devices['Desktop Chrome'],
-    channel: 'chrome',
-    launchOptions: process.env.PLAYWRIGHT_CHROME_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } : undefined,
+    // General CI uses the Chromium revision resolved by the existing Playwright lockfile.
+    // Local Chrome and the independent K-47 Chrome visual gate remain unchanged.
+    channel: pinnedCi ? 'chromium' : 'chrome',
+    launchOptions: pinnedCi ? { args: ['--enable-unsafe-swiftshader'] }
+      : process.env.PLAYWRIGHT_CHROME_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } : undefined,
   },
   webServer: {
     command: 'npm run dev -- --port 4173 --strictPort',

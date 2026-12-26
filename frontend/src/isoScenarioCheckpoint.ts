@@ -71,25 +71,37 @@ export function replayScenarioCommands(scenarioId: ScenarioId, input: readonly M
   return { scenarioId, actions, state };
 }
 
+// All tactical checkpoint versions share the same envelope. The caller must
+// replay its own action grammar after parsing, never trust derived state.
+export function readScenarioEnvelope(raw: string, version: number, label: string): {
+  scenarioId: ScenarioId; actions: unknown[];
+} {
+  if (typeof raw !== 'string' || raw.length > MAX_SCENARIO_CHECKPOINT_BYTES)
+    throw new TypeError('Invalid ' + label + ' checkpoint size');
+  let data: unknown;
+  try { data = JSON.parse(raw); }
+  catch { throw new TypeError('Malformed ' + label + ' checkpoint'); }
+  if (!isRecord(data) || !exactKeys(data, ['version', 'scenarioId', 'actions']) ||
+      data.version !== version || !isScenarioId(data.scenarioId) || !Array.isArray(data.actions))
+    throw new TypeError('Incompatible ' + label + ' checkpoint');
+  return { scenarioId: data.scenarioId, actions: data.actions };
+}
+
+export function writeScenarioEnvelope(version: number, history: {
+  scenarioId: ScenarioId; actions: readonly unknown[];
+}, label: string): string {
+  const raw = JSON.stringify({ version, scenarioId: history.scenarioId, actions: history.actions });
+  if (raw.length > MAX_SCENARIO_CHECKPOINT_BYTES)
+    throw new RangeError(label + ' checkpoint too large');
+  return raw;
+}
+
 export function serializeScenarioCheckpoint(scenarioId: ScenarioId, commands: readonly MissionAction[]): string {
   const history = replayScenarioCommands(scenarioId, commands);
-  const payload = JSON.stringify({
-    version: SCENARIO_CHECKPOINT_VERSION,
-    scenarioId: history.scenarioId,
-    actions: history.actions,
-  });
-  if (payload.length > MAX_SCENARIO_CHECKPOINT_BYTES) throw new RangeError('Tactical checkpoint too large');
-  return payload;
+  return writeScenarioEnvelope(SCENARIO_CHECKPOINT_VERSION, history, 'Tactical');
 }
 
 export function deserializeScenarioCheckpoint(raw: string): ScenarioHistory {
-  if (typeof raw !== 'string' || raw.length > MAX_SCENARIO_CHECKPOINT_BYTES)
-    throw new TypeError('Invalid tactical checkpoint size');
-  let data: unknown;
-  try { data = JSON.parse(raw); } catch { throw new TypeError('Malformed tactical checkpoint'); }
-  if (!isRecord(data) || !exactKeys(data, ['version', 'scenarioId', 'actions']) ||
-      data.version !== SCENARIO_CHECKPOINT_VERSION || !isScenarioId(data.scenarioId) ||
-      !Array.isArray(data.actions))
-    throw new TypeError('Incompatible tactical checkpoint');
-  return replayScenarioCommands(data.scenarioId, data.actions);
+  const { scenarioId, actions } = readScenarioEnvelope(raw, SCENARIO_CHECKPOINT_VERSION, 'tactical');
+  return replayScenarioCommands(scenarioId, actions as MissionAction[]);
 }

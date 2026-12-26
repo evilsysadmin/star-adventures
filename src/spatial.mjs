@@ -14,10 +14,30 @@ const tileId = (x, y) => `${x},${y}`;
 function validCoordinate(scene, x, y) {
   return integer(x) && integer(y) && x >= 0 && y >= 0 && x < scene.width && y < scene.height;
 }
+// Every tile that movement can never enter in exploration: walls, stations,
+// transitions and stationary hostile contacts (optional per scene).
+export function blockingTiles(scene) {
+  return [...scene.walls, ...scene.objects, ...(scene.hostiles ?? [])];
+}
 function hasBlockingTile(scene, x, y) {
   if (!validCoordinate(scene, x, y)) return true;
-  return scene.walls.some(tile => tile.x === x && tile.y === y) ||
-    scene.objects.some(item => item.x === x && item.y === y);
+  return blockingTiles(scene).some(tile => tile.x === x && tile.y === y);
+}
+
+// A patrol is a cycle of poses that starts at the authored pose and moves at
+// most one cell per beat (back to its start too) over real, open floor.
+function validatePatrol(scene, hostile, terrainCells) {
+  const patrol = hostile.patrol;
+  if (!Array.isArray(patrol) || patrol.length < 2 || patrol.length > 16) fail('Invalid patrol');
+  patrol.forEach((pose, index) => {
+    if (!object(pose) || Object.keys(pose).sort().join() !== 'heading,x,y' ||
+      !validCoordinate(scene, pose.x, pose.y) || !HEADINGS.includes(pose.heading) ||
+      terrainCells.has(tileId(pose.x, pose.y))) fail('Invalid patrol');
+    const next = patrol[(index + 1) % patrol.length];
+    if (Math.abs(pose.x - next.x) + Math.abs(pose.y - next.y) > 1) fail('Invalid patrol');
+  });
+  if (patrol[0].x !== hostile.x || patrol[0].y !== hostile.y || patrol[0].heading !== hostile.heading)
+    fail('Invalid patrol');
 }
 
 export function validateWorld(world) {
@@ -50,6 +70,40 @@ export function validateWorld(world) {
       if (item.type === 'station' && !string(item.action)) fail('Station needs real action ID');
       if (item.type === 'transition' &&
         (!string(item.to) || !Object.hasOwn(world.scenes, item.to))) fail('Invalid destination');
+    }
+    // Optional authored hostile contacts: unique IDs, real floor, facing.
+    if (scene.hostiles !== undefined) {
+      if (!Array.isArray(scene.hostiles) || scene.hostiles.length > 32) fail('Invalid hostiles');
+      const terrainCells = new Set(occupied);
+      for (const hostile of scene.hostiles) {
+        if (object(hostile) && hostile.patrol !== undefined) validatePatrol(scene, hostile, terrainCells);
+        if (!object(hostile) || !/^[a-z][a-z0-9-]{0,31}$/.test(hostile.id ?? '') ||
+          !string(hostile.label) || !validCoordinate(scene, hostile.x, hostile.y) ||
+          !HEADINGS.includes(hostile.heading)) fail('Invalid hostile');
+        const key = tileId(hostile.x, hostile.y);
+        if (occupied.has(key) || ids.has(hostile.id)) fail('Duplicate hostile/tile');
+        occupied.add(key);
+        ids.add(hostile.id);
+      }
+      // Two patrols never share a cell at the same beat of their cycles.
+      const cycles = scene.hostiles.map(hostile => hostile.patrol ?? [hostile]);
+      const span = cycles.reduce((total, cycle) => total * cycle.length, 1);
+      if (span > 4096) fail('Invalid patrol');
+      for (let beat = 0; beat < span; beat++) {
+        const cells = new Set(cycles.map(cycle => tileId(cycle[beat % cycle.length].x, cycle[beat % cycle.length].y)));
+        if (cells.size !== cycles.length) fail('Patrols collide');
+      }
+    }
+    // Optional hidden caches: unique IDs on real, unoccupied floor. They do
+    // not block movement or sight and stay invisible until detected.
+    if (scene.caches !== undefined) {
+      if (!Array.isArray(scene.caches) || scene.caches.length > 8) fail('Invalid caches');
+      for (const cache of scene.caches) {
+        if (!object(cache) || !/^[a-z][a-z0-9-]{0,31}$/.test(cache.id ?? '') ||
+          !string(cache.label) || !validCoordinate(scene, cache.x, cache.y)) fail('Invalid cache');
+        if (occupied.has(tileId(cache.x, cache.y)) || ids.has(cache.id)) fail('Duplicate cache/tile');
+        ids.add(cache.id);
+      }
     }
     if (!validCoordinate(scene, scene.spawn.x, scene.spawn.y) ||
       !HEADINGS.includes(scene.spawn.heading) ||

@@ -8,7 +8,7 @@ import {
   MandateError, startMandate, applyMandateAction, publicMandateReport,
   classifiedMandateReport, serializeMandateCheckpoint, deserializeMandateCheckpoint,
 } from '../src/dualMandate.mjs';
-import { recoverSensorCore, CORE_STATION_ACTION, CORE_INCIDENT } from '../src/sensorCoreRecovery.mjs';
+import { recoverSensorCore, CORE_STATION_ACTION, CORE_INCIDENT, ARCHIVE_CREDENTIALS } from '../src/sensorCoreRecovery.mjs';
 
 const definition = JSON.parse(readFileSync(new URL('../content/mandates/outpost-orders.json', import.meta.url)));
 const originalWorld = JSON.parse(readFileSync(new URL('../content/scenes/meridian.json', import.meta.url)));
@@ -46,6 +46,31 @@ test('retrieval genuinely requires a technically skilled deployed officer', () =
   const expert = selectAwayOfficer(away, 2, 'rhee', bridge);
   const restored = perform(startMandate(definition), expert);
   assert.deepEqual(restored.report, { result: 'core-recovered', officerId: 'rhee', skill: 4 });
+});
+
+test('identified datapad credentials let any deployed officer process the archive, and only that', () => {
+  let away = startAwayTeam();
+  away = selectAwayOfficer(away, 0, 'varela', bridge);
+  away = selectAwayOfficer(away, 2, 'solan', bridge);
+  const gear = [ARCHIVE_CREDENTIALS];
+  const run = (officerId, carried, mandate = startMandate(definition), position = atCore) =>
+    recoverSensorCore(definition, mandate, world, position, startCrew(), away, officerId, carried);
+  // Combat gear does not open the archive.
+  const jammer = run('dorn', ['sensor-jammer', 'encrypted-comms']);
+  assert.equal(jammer.report.result, 'insufficient-technical');
+  // The credentials do: the operator is the witness who knows.
+  const opened = run('varela', gear);
+  assert.deepEqual(opened.report, { result: 'core-recovered', officerId: 'varela', skill: 1, credentials: true });
+  assert.equal(opened.state.orders['recover-core'], 'completed');
+  assert.deepEqual(opened.state.incidents[0].witnesses, ['varela']);
+  // A real specialist does not need them, and the report does not claim it.
+  const expert = recoverSensorCore(definition, startMandate(definition), world, atCore, startCrew(), startAwayTeam(), 'venn', gear);
+  assert.deepEqual(expert.report, { result: 'core-recovered', officerId: 'venn', skill: 4 });
+  // Credentials are not a remote key, nor a second extraction, nor for absent officers.
+  assert.throws(() => run('dorn', gear, startMandate(definition), bridge));
+  assert.throws(() => run('dorn', gear, opened.state));
+  assert.throws(() => run('venn', gear));
+  assert.throws(() => run('dorn', 'access-datapad'));
 });
 
 test('remote retrieval, wrong heading, wrong station and pending transport cannot mint evidence', () => {
@@ -96,4 +121,28 @@ test('classified retrieval and public rescue are independent, regardless of orde
   assert.equal(both.orders['recover-core'], 'completed');
   assert.deepEqual(publicMandateReport(definition, both).incidents,
     [{ id: 'rescued-later', kind: 'rescue', orderId: 'evacuate' }]);
+});
+
+
+test('a tactical archive operator cannot borrow a distant specialist or use an undeployed officer', () => {
+  const before = startMandate(definition), away = startAwayTeam(), crew = startCrew();
+  const attempt = (operator, pose = atCore, mandate = before) =>
+    recoverSensorCore(definition, mandate, world, pose, crew, away, operator);
+  const denied = attempt('dorn');
+  assert.deepEqual(denied.report, { result: 'insufficient-technical', officerId: 'dorn', skill: 2 });
+  assert.equal(denied.state, before);
+  assert.throws(() => attempt('rhee'), /not deployed/);
+  assert.throws(() => attempt('unknown'), /not deployed/);
+  assert.throws(() => attempt(null), /not deployed/);
+  assert.throws(() => attempt('venn', { ...atCore, heading:'E' }), /physically faced/);
+  const success = attempt('venn');
+  assert.deepEqual(success.report, { result:'core-recovered', officerId:'venn', skill:4 });
+  assert.deepEqual(classifiedMandateReport(definition, success.state).incidents[0].knownBy, ['captain','venn']);
+  assert.deepEqual(publicMandateReport(definition, success.state).incidents, []);
+  assert.throws(() => attempt('venn', atCore, success.state), /No active covert/);
+  // A qualified alternate operator is the actual witness, not Venn.
+  const medical = attempt('mira');
+  assert.deepEqual(medical.report, {result:'core-recovered',officerId:'mira',skill:3});
+  assert.deepEqual(classifiedMandateReport(definition, medical.state).incidents[0].knownBy, ['captain','mira']);
+  assert.deepEqual(before.actions, []);
 });

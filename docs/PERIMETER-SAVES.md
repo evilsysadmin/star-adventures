@@ -1,5 +1,16 @@
 # Physical perimeter checkpoint v1
 
+> **2026-12-15 — retired entry.** The beacon no longer opens the separate
+> tactical board. Hailing at the beacon starts the in-place landing encounter,
+> and the perimeter outcome is now the resolved landing encounter itself:
+> - stored under `shadowops.star-adventures.perimeter-encounter.v1`;
+> - written by `frontend/src/perimeterOutcomeSession.ts`;
+> - validated by replay in `src/perimeterOutcome.mjs`;
+> - covered by `tests/perimeterOutcome.test.mjs` and `beaconEncounter.spec.ts`.
+>
+> A v1 checkpoint described below is still read so that an old resolved save
+> keeps its result, but it can no longer reopen the board.
+
 The optional encounter at the outpost security uplink belongs to the current
 physical rescue. Laboratory combat, training records and extraction ledgers do
 not establish its outcome.
@@ -14,8 +25,12 @@ not establish its outcome.
   damage, ceasefire and victory. No stored health, outcome flags or extra keys
   are accepted. The v4 command/byte caps also bound the physical checkpoint.
 - `active` restores panel visibility only. It cannot award any achievement.
-  The panel reopens only if the validated spatial save is on the surface,
-  facing the actual authored security uplink, without a pending transition.
+  The panel reopens if the validated spatial save is on the surface without
+  a pending transition **and either** (a) the classic camera faces the real
+  authored security uplink, **or** (b) a compatible saved `ground-squad.v1`
+  replay proves that a deployed officer is physically adjacent to the same
+  uplink. Missing, corrupt, stale-origin or differently rostered squad saves
+  cannot open an encounter; selection state itself is never trusted.
 
 The same replay drives the live board, the surface perimeter message and the
 bridge return report. Refresh never creates a new enemy turn, replays hit/shot
@@ -54,9 +69,8 @@ protects normal restart/reload journeys, not arbitrary edits to browser storage.
 
 - `perimeterSession.test.mjs`: actual command replay, injuries, truce vs victory,
   rejected forged/future payloads, run changes, laboratory isolation, storage
-  failures and physical station gating.
-- `fieldPerimeterEncounter.spec.ts`: real bridge travel, live orders, refresh
-  during contact, pause/resume, negotiated rescue and bridge debrief after F5,
-  fresh replay, plus a real firefight whose damage/victory survives refresh.
+  failures and physical station gating **through the classic camera and a
+  replay-validated nearby squad officer**.
+- `groundPerimeterContact.spec.ts` and `fieldPerimeterEncounter.spec.ts` were removed with the separate board (2026-12-15).
 - Inspect real desktop/mobile captures; retain the existing tactical camera,
   picking, keyboard and encounter checks. No camera or art changes are required.

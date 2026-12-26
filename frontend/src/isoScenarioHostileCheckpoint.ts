@@ -2,10 +2,10 @@
 // reinterpreted as hostile-occupied missions. Derived positions are replayed,
 // never accepted from storage. No browser, renderer or network dependency.
 import {
-  SCENARIOS, type MissionAction, type ScenarioId,
+  type MissionAction, type ScenarioId,
 } from './isoScenarioCampaign.ts';
 import {
-  MAX_SCENARIO_CHECKPOINT_BYTES, replayScenarioCommands,
+  readScenarioEnvelope, writeScenarioEnvelope, replayScenarioCommands,
 } from './isoScenarioCheckpoint.ts';
 import { replayHostileEncounter, type HostileEncounter } from './isoScenarioHostileEncounter.ts';
 
@@ -17,9 +17,6 @@ export type HostileEncounterHistory = Readonly<{
   actions: readonly MissionAction[];
   encounter: HostileEncounter;
 }>;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function replayHostileEncounterCommands(
   scenarioId: ScenarioId, commands: readonly MissionAction[],
@@ -39,29 +36,10 @@ export function serializeHostileEncounterCheckpoint(
   scenarioId: ScenarioId, commands: readonly MissionAction[],
 ): string {
   const history = replayHostileEncounterCommands(scenarioId, commands);
-  const raw = JSON.stringify({
-    version: HOSTILE_ENCOUNTER_CHECKPOINT_VERSION,
-    scenarioId: history.scenarioId,
-    actions: history.actions,
-  });
-  if (raw.length > MAX_SCENARIO_CHECKPOINT_BYTES)
-    throw new RangeError('Hostile encounter checkpoint too large');
-  return raw;
+  return writeScenarioEnvelope(HOSTILE_ENCOUNTER_CHECKPOINT_VERSION, history, 'Hostile encounter');
 }
 
 export function deserializeHostileEncounterCheckpoint(raw: string): HostileEncounterHistory {
-  if (typeof raw !== 'string' || raw.length > MAX_SCENARIO_CHECKPOINT_BYTES)
-    throw new TypeError('Invalid hostile encounter checkpoint size');
-  let data: unknown;
-  try { data = JSON.parse(raw); }
-  catch { throw new TypeError('Malformed hostile encounter checkpoint'); }
-  if (!isRecord(data) ||
-      Object.keys(data).length !== 3 ||
-      !['version', 'scenarioId', 'actions'].every(key => Object.hasOwn(data, key)) ||
-      data.version !== HOSTILE_ENCOUNTER_CHECKPOINT_VERSION ||
-      typeof data.scenarioId !== 'string' ||
-      !Object.hasOwn(SCENARIOS, data.scenarioId) ||
-      !Array.isArray(data.actions))
-    throw new TypeError('Incompatible hostile encounter checkpoint');
-  return replayHostileEncounterCommands(data.scenarioId as ScenarioId, data.actions as MissionAction[]);
+  const { scenarioId, actions } = readScenarioEnvelope(raw, HOSTILE_ENCOUNTER_CHECKPOINT_VERSION, 'hostile encounter');
+  return replayHostileEncounterCommands(scenarioId, actions as MissionAction[]);
 }

@@ -73,7 +73,7 @@ export function DualMandatePanel({ awayTeam, exploration, accessedStationId, man
     <details className="mandate-archive" data-testid="mandate-archive">
       <summary>ARCHIVO DE ÓRDENES <span>Servicio real · archivo reservado ▾</span></summary>
       <div className="mandate-archive-body">
-        <p className="mandate-caveat">El estudio, la evacuación y la recuperación del núcleo exigen acciones reales en superficie. La negativa a la directiva y la publicación son decisiones del capitán; «Ecos en la frontera» conserva su partida independiente.</p>
+        <p className="mandate-caveat">El estudio, la evacuación y la recuperación del núcleo exigen acciones reales en superficie. La negativa a la directiva y la publicación son decisiones del capitán.</p>
         <section className="mandate-record" data-testid="mandate-public-log" aria-label="Registro de servicio público">
           <h3>Registro de servicio <span>OFICIAL</span></h3>
           <p className="mandate-order">{openOrder.title}</p>

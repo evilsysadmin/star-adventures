@@ -1,4 +1,5 @@
 import { startCrewSession, serializeCrewCheckpoint, deserializeCrewCheckpoint, migrateLegacyCheckpoint } from '../../src/crewSession.mjs';
+import { gameStorageOrNull } from './identityStorage.ts';
 import { startExploration } from '../../src/spatial.mjs';
 import { recoverSpatialCheckpoint, serializeSpatialCheckpoint } from '../../src/spatialCheckpoint.mjs';
 
@@ -11,7 +12,7 @@ export type SessionState = {
     log: Array<{ nodeId: string; choiceId: string; next: string; effects: Record<string, number>; officerId?: string; station?: string; skill?: number; check?: string }>;
   };
   crew: { version: number; assignments: Record<string, string>; progression: Record<string, { xp: number; level: number }> };
-  actions: Array<{ type: string; choiceId?: string; station?: string; officerId?: string }>;
+  actions: Array<{ type: string; fact?: string; choiceId?: string; station?: string; officerId?: string }>;
 };
 export const CHECKPOINT_KEY = 'shadowops.star-adventures.border-signal.v2';
 export const LEGACY_CHECKPOINT_KEY = 'shadowops.star-adventures.border-signal.v1';
@@ -52,7 +53,7 @@ export function persistSession(episode: Parameters<typeof startCrewSession>[0], 
 }
 
 export function localStorageOrNull(): Storage | null {
-  try { return window.localStorage; } catch { return null; }
+  return gameStorageOrNull();
 }
 
 /** Standalone v1 location snapshot. The mission/crew v2 checkpoint is never altered. */

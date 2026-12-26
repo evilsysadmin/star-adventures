@@ -8,7 +8,8 @@
       "choices": [
         { "id": "scan", "label": "Examine the anomalous readings", "next": "analysis", "effects": { "science": 1 } },
         { "id": "hail", "label": "Open a diplomatic channel", "next": "parley", "effects": { "diplomacy": 1 } },
-        { "id": "intercept", "label": "Move to shield the vessel", "next": "intervention", "effects": { "shipDamage": 1 } }
+        { "id": "intercept", "label": "Move to shield the vessel", "next": "intervention", "effects": { "shipDamage": 1 } },
+        { "id": "open-shelter", "label": "Take the civilian crew to the K-47 shelter", "next": "sheltered", "effects": { "diplomacy": 1 }, "requires": "array-shelter-powered" }
       ]
     },
     "analysis": {
@@ -22,6 +23,7 @@
       "text": "Both captains agree to a brief ceasefire if you can establish neutral communication.",
       "choices": [
         { "id": "mediate", "label": "Broker a mutual rescue operation", "next": "peace", "effects": { "diplomacy": 2 } },
+        { "id": "present-samples", "label": "Present the verified array samples", "next": "peace", "effects": { "science": 2 }, "requires": "array-samples-verified" },
         { "id": "ultimatum", "label": "Issue an ultimatum", "next": "intervention" }
       ]
     },
@@ -29,11 +31,14 @@
       "text": "Your defensive interception saves the civilian crew, but a stray burst damages your ship.",
       "choices": [
         { "id": "disable", "label": "Disable the aggressor's engines", "next": "costly", "effects": { "shipDamage": 2 } },
-        { "id": "disengage", "label": "Disengage and escape", "next": "withdrawal" }
+        { "id": "disengage", "label": "Disengage and escape", "next": "withdrawal" },
+        { "id": "present-samples", "label": "Present the verified array samples", "next": "peace", "effects": { "science": 2 }, "requires": "array-samples-verified" },
+        { "id": "open-shelter", "label": "Take the civilian crew to the K-47 shelter", "next": "sheltered", "effects": { "diplomacy": 1 }, "requires": "array-shelter-powered" }
       ]
     },
     "peace": { "text": "Evidence and diplomacy avert the fight. Both crews survive.", "outcome": "peaceful-resolution" },
     "costly": { "text": "The threat ends, but your ship needs repairs.", "outcome": "tactical-resolution" },
+    "sheltered": { "text": "The civilian crew is safe in the K-47 shelter. The dispute goes on without them in the line of fire.", "outcome": "civilians-sheltered" },
     "withdrawal": { "text": "You survive, but the dispute remains unresolved.", "outcome": "withdrawal" }
   }
 }

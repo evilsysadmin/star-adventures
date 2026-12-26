@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { currentNode } from '../src/episode.mjs';
 import { replayCommands, serializeSave } from '../src/save.mjs';
 import { officerAt } from '../src/crew.mjs';
-import { applyCrewAction, startCrewSession, replayCrewActions, serializeCrewCheckpoint, deserializeCrewCheckpoint, migrateLegacyCheckpoint, CrewSaveError } from '../src/crewSession.mjs';
+import { applyCrewAction, campaignFacts, startCrewSession, replayCrewActions, serializeCrewCheckpoint, deserializeCrewCheckpoint, migrateLegacyCheckpoint, CrewSaveError } from '../src/crewSession.mjs';
 
 const episode = JSON.parse(readFileSync(new URL('../content/episodes/border-signal.json', import.meta.url), 'utf8'));
 const order = choiceId => ({ type: 'order', choiceId });
@@ -68,4 +68,28 @@ test('unknown orders, invalid actors, bogus versions and oversized checkpoint da
   }
   assert.throws(() => replayCrewActions(episode, Array(513).fill({ type: 'restart' })), CrewSaveError);
   assert.deepEqual(initial.actions, []);
+});
+
+test('array outcomes open different orders, replay after reload and are forgotten on restart', () => {
+  const learn = fact => ({ type: 'learn', fact });
+  // Either outcome turns an armed interception into a nonviolent ending, even
+  // with an unqualified officer: the evidence or the shelter does the work.
+  const unskilled = [{ type: 'assign', station: 'science', officerId: 'dorn' }];
+  const proof = replayCrewActions(episode, [...unskilled, learn('array-samples-verified'), order('intercept'), order('present-samples')]);
+  assert.equal(currentNode(episode, proof.episodeState).outcome, 'peaceful-resolution');
+  const shelter = replayCrewActions(episode, [learn('array-shelter-powered'), order('intercept'), order('open-shelter')]);
+  assert.equal(currentNode(episode, shelter.episodeState).outcome, 'civilians-sheltered');
+  for (const session of [proof, shelter])
+    assert.deepEqual(deserializeCrewCheckpoint(episode, serializeCrewCheckpoint(episode, session)), session);
+  // One outcome never grants the other, and nothing is granted for free.
+  assert.throws(() => replayCrewActions(episode, [order('intercept'), order('present-samples')]), CrewSaveError);
+  assert.throws(() => replayCrewActions(episode, [learn('array-shelter-powered'), order('hail'), order('present-samples')]), CrewSaveError);
+  const known = replayCrewActions(episode, [learn('array-samples-verified')]);
+  assert.deepEqual(campaignFacts(known), ['array-samples-verified']);
+  assert.deepEqual(known.episodeState, startCrewSession(episode).episodeState);
+  for (const bad of [learn('array-samples-verified'), learn('invented'), { type: 'learn' }, { ...learn('array-shelter-powered'), extra: 1 }])
+    assert.throws(() => applyCrewAction(episode, known, bad), CrewSaveError);
+  const restarted = applyCrewAction(episode, known, { type: 'restart' });
+  assert.deepEqual(campaignFacts(restarted), []);
+  assert.throws(() => replayCrewActions(episode, [...restarted.actions, order('intercept'), order('present-samples')]), CrewSaveError);
 });

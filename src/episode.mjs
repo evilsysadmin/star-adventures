@@ -42,6 +42,8 @@ export function validateEpisode(episode) {
       }
       if (choiceIds.has(choice.id)) fail('Duplicate choice: ' + choice.id);
       choiceIds.add(choice.id);
+      // Optional: only offered once the campaign has really established a fact.
+      if (choice.requires !== undefined && !nonempty(choice.requires)) fail('Invalid requirement: ' + choice.id);
       if (choice.effects !== undefined) {
         if (!plain(choice.effects)) fail('Invalid effects: ' + choice.id);
         for (const [key, delta] of Object.entries(choice.effects)) {
@@ -68,7 +70,9 @@ export function validateEpisode(episode) {
     if (visiting.has(id)) return false;
     const next = new Set(visiting);
     next.add(id);
-    return episode.nodes[id].choices.some((choice) => canFinish(choice.next, next));
+    // Never rely on a fact the player may not have: that would be a dead end.
+    return episode.nodes[id].choices.some((choice) =>
+      choice.requires === undefined && canFinish(choice.next, next));
   };
   for (const [id] of entries) {
     if (!canFinish(id)) fail('Node cannot reach an outcome: ' + id);
@@ -95,10 +99,16 @@ export function currentNode(episode, state) {
   return episode.nodes[state.nodeId];
 }
 
-export function choose(episode, state, choiceId) {
+/** Choices open to a captain who knows these facts. */
+export function availableChoices(node, facts = []) {
+  return (node.choices ?? []).filter((choice) =>
+    choice.requires === undefined || facts.includes(choice.requires));
+}
+
+export function choose(episode, state, choiceId, facts = []) {
   const node = currentNode(episode, state);
   if (node.outcome !== undefined) fail('Episode already finished');
-  const selected = node.choices.find((choice) => choice.id === choiceId);
+  const selected = availableChoices(node, facts).find((choice) => choice.id === choiceId);
   if (!selected) fail('Choice is not available');
   const stats = { ...state.stats };
   for (const [key, delta] of Object.entries(selected.effects ?? {})) {

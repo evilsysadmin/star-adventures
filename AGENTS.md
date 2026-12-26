@@ -2,6 +2,12 @@
 
 This is an independent ShadowOps game. Follow these rules for every repository change.
 
+## GitHub account routing (mandatory)
+
+- For every operation on `evilsysadmin/*` repositories (reads, writes, PRs, checks, merges, workflows), explicitly select the connected GitHub account named **ShadowOps** (profile `evilsysadmin`). If a tool exposes `link_id`, use the **current session's** identifier advertised for `link_name: ShadowOps`; do not omit it when multiple accounts are connected.
+- The **Nullforge** connection (profile `nullforgeops`) is separate. Never use it for ShadowOps or silently fall back to it. If ShadowOps fails, verify the account-specific link selection and report the blocker rather than assuming GitHub is disconnected.
+- Verify the repository owner/name before acting. Never persist a `link_id`, OAuth token or other credentials in Git; connection identifiers may change after reconnection.
+
 ## Product
 - Build one complete playable episode before generating more sectors, ships or lore.
 - Exploration, science and diplomacy must be real alternatives to combat.
@@ -39,6 +45,6 @@ Read docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/ROADMAP.md and docs/CONTENT-AND
 
 ## Tactical combat camera — mandatory skill
 - For elevated combat, orthographic projection, picking, camera controls or 3D combat QA, read `.agents/skills/tactical-camera/SKILL.md` and `docs/TACTICAL-CAMERA-GATE.md` first.
-- Ground exploration remains first-person; tactical elevated view is only for turn-based combat.
+- Bridge exploration remains first-person. **Planetary away-team exploration targets a fixed elevated/isometric view with visible, individually selectable officers and point-and-click squad orders**; turn-based combat takes over on hostile contact. See issue #202. Preserve current first-person ground gameplay and saves as a rollback until the replacement passes browser, persistence and visual gates.
 - Prove grid-cell ID selection by browser tests on mobile and desktop *before* introducing 3D combat art or a free-rotating camera.
 - External community skills are references, not silently installed code or authority to expand task scope.

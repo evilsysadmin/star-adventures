@@ -1,5 +1,5 @@
 // Independent, immutable crew model. No React, browser API, or franchise dependency.
-import { choose, currentNode } from './episode.mjs';
+import { availableChoices, choose, currentNode } from './episode.mjs';
 
 export class CrewError extends Error {
   constructor(message) { super(message); this.name = 'CrewError'; }
@@ -23,6 +23,7 @@ const DEFAULT_ASSIGNMENTS = Object.freeze({
 const CHECK_STATIONS = Object.freeze({
   scan: 'science', broadcast: 'science', hail: 'diplomacy', mediate: 'diplomacy',
   intercept: 'tactical', disable: 'tactical', disengage: 'command', withdraw: 'command', ultimatum: 'command',
+  'present-samples': 'science', 'open-shelter': 'diplomacy',
 });
 const CHECKPOINT_CHOICES = new Set(['broadcast', 'mediate', 'disable']);
 const MAX_LEVEL = 5;
@@ -81,16 +82,16 @@ export function stationForChoice(choiceId) {
 
 // Skill checks are resolved only by real assigned officers and stored in the event log.
 // A poorly staffed key action may cause withdrawal instead of success.
-export function issueCrewOrder(episode, episodeState, crew, choiceId) {
+export function issueCrewOrder(episode, episodeState, crew, choiceId, facts = []) {
   validateCrew(crew);
   const node = currentNode(episode, episodeState);
-  const command = (node.choices ?? []).find(choice => choice.id === choiceId);
+  const command = availableChoices(node, facts).find(choice => choice.id === choiceId);
   if (!command) invalid('Unavailable mission order');
   const station = stationForChoice(choiceId);
   const officer = officerAt(crew, station);
   const passed = officer.skill >= SKILL_PASS;
   const checkpoint = CHECKPOINT_CHOICES.has(choiceId);
-  const base = choose(episode, episodeState, choiceId);
+  const base = choose(episode, episodeState, choiceId, facts);
   const nodeId = checkpoint && !passed ? 'withdrawal' : base.nodeId;
   if (!Object.hasOwn(episode.nodes, nodeId)) invalid('Missing fallback outcome in episode');
   const stats = { ...base.stats };
