@@ -22,8 +22,19 @@ test('contact starts turn-based combat in place; ceasefire returns to exploratio
   const hud=page.getByTestId('ground-combat-hud');
   // The stealthy approach: past Aegis during its round, Dorn up behind,
   // then Venn steps into its view once it is back at its post.
+  await page.evaluate(() => {
+    const alerts: number[] = [];
+    Object.assign(window, {alerts});
+    const set = AudioParam.prototype.setValueAtTime;
+    AudioParam.prototype.setValueAtTime = function(value, at) {
+      if (value === 392) alerts.push(at);
+      return set.call(this, value, at);
+    };
+  });
   await engageAegisAtPost(page);
   await expect(hud).toHaveAttribute('data-phase','squad');
+  await expect.poll(() => page.evaluate(() =>
+    (window as unknown as {alerts: number[]}).alerts.length)).toBe(2);
   await expect(hud).toHaveAttribute('data-round','1');
   await expect(page.getByTestId('ground-combat-officer-venn')).toHaveAttribute('data-ap','3');
   await expect(page.getByTestId('ground-unit-dorn')).toHaveAttribute('data-grid-x','8');

@@ -15,6 +15,7 @@ import { readOuterArray, clearOuterArray, outerArrayFact } from './outerArraySes
 import { GameShell, useGamePresentation } from './components/GameShell';
 import world from '../../content/scenes/meridian.json';
 import { startExploration } from '../../src/spatial.mjs';
+import { playGameCue, setBridgeAmbience } from './gameAudio';
 import { shipFieldGear } from '../../src/shipResearch.mjs';
 import { captainOrders, issueCaptainOrder } from '../../src/captainOrders.mjs';
 import { availableConsoleOrders, issueConsoleOrder } from '../../src/consoleOrders.mjs';
@@ -102,6 +103,8 @@ export function App() {
   const crewRoster = useRef<HTMLDetailsElement>(null);
   const transportRequest = useRef<((site?: LandingSite) => void) | null>(null);
   useEffect(() => { if (game.paused) setStatusOpen(false); }, [game.paused]);
+  useEffect(() => { setBridgeAmbience(exploration.area === 'bridge' && !game.atTitle); },
+    [exploration.area, game.atTitle]);
   const [explorationKey, setExplorationKey] = useState(0);
   // Cargo is banked in storage just before the return to the bridge is
   // published, so entering the bridge is the moment to read it again.
@@ -349,9 +352,12 @@ export function App() {
       target?.focus({ preventScroll: true });
     });
   };
-  const select = (id: string) => setSession(prev => seated
-    ? issueCaptainOrder(world, exploration, episode, prev, activeStation, id)
-    : issueConsoleOrder(world, exploration, episode, prev, id));
+  const select = (id: string) => {
+    playGameCue('order');
+    setSession(prev => seated
+      ? issueCaptainOrder(world, exploration, episode, prev, activeStation, id)
+      : issueConsoleOrder(world, exploration, episode, prev, id));
+  };
 
   useEffect(() => {
     const keyHandler = (event: KeyboardEvent) => {

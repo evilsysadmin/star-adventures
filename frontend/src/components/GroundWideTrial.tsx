@@ -24,6 +24,7 @@ import {WideOfficerFigure} from './WideOfficerFigure';
 import {isoSpriteSideFromPoints} from '../isoActorFacing';
 import {orderGroundOfficersByDepth} from '../../../src/groundIsoDepth.mjs';
 import {pushEscapeLayer} from '../escapeLayer';
+import {playGameCue} from '../gameAudio';
 import './groundWideTrial.css';
 
 type Point={x:number;y:number};
@@ -164,6 +165,7 @@ export function GroundWideTrial({squad,paused:suspended=false,onExtract}:{
        ? orderGroundRealtimeWorld(wideWorld,current.current,selected[0],{x,y})
        : orderGroundRealtimeFormation(wideWorld,current.current,selected,{x,y})) as WideState;
      replace(next);save(next);setFollowing(true);setTouchOrder(false);
+     playGameCue('order');
      setKeyboardCell({x,y});
      setNotice(selected.length===1?'Oficial avanzando hacia '+x+':'+y
        :'Formación de '+selected.length+' hacia '+x+':'+y);
@@ -181,6 +183,7 @@ export function GroundWideTrial({squad,paused:suspended=false,onExtract}:{
      missionRef.current=next;
      setMission(next);
      setMissionExpanded(false);
+     playGameCue('order');
      const persisted=save(current.current,next); // atomic mission+position write
      if(!persisted){
        setNotice('Acción aplicada en esta sesión, pero no se pudo guardar: revisa almacenamiento local.');

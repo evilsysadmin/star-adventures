@@ -21,6 +21,7 @@ import {
   loadGroundCombat, saveGroundCombat, clearGroundCombat, combatState, explorationWorld,
   describeCombatEvent, combatSight, COMBAT_RULES, type CombatRecord, type CombatCommand,
 } from '../groundCombatSession';
+import { playGameCue } from '../gameAudio';
 import { SHOT_DURATION_MS } from '../isoFirePlayback';
 import { resolvedLootPreview, appendResolvedSalvage, truceTermsPreview, appendTruceTerms } from '../../../src/groundResolvedSalvage.mjs';
 import { emergencyReturnOffer } from '../../../src/groundSquadInteractions.mjs';
@@ -611,6 +612,12 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
     setEvent(result.event);
     onSpatialEvent?.(result.state, result.event);
   }, [onSpatialEvent]);
+  // Every beam-down, return or recall: the team has really changed place.
+  const heardArea = useRef(exploration.area);
+  useEffect(() => {
+    if (heardArea.current !== exploration.area) playGameCue('transport');
+    heardArea.current = exploration.area;
+  }, [exploration.area]);
   // The ground sidecar is invalidated only after the classic group anchor
   // actually moves, or when the team changes/returns to the ship.
   useEffect(() => {
@@ -693,6 +700,7 @@ export function FirstPersonView({ alert, terminal, initialState, onSpatialEvent,
       saveGroundCombat(record, localStorageOrNull());
       combatRef.current = record;
       setCombatRecord(record);
+      playGameCue('alert');
       return true;
     } catch { return false; /* not a valid encounter: exploration continues */ }
   };

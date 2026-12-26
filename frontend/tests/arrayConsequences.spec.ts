@@ -54,6 +54,8 @@ test.describe('after '+route,()=>{
 test.describe('with the array still undecided',()=>{
  test.use({storageState:completedRescueStorageState()});
  test('neither order is offered',async({page})=>{
+  // Two station visits after a cold start exceed the 30 s default on CI.
+  test.setTimeout(90_000);
   await page.goto('/');
   await page.getByTestId('captain-tactical').click({timeout:25_000});
   await page.getByTestId('choice-intercept').click();

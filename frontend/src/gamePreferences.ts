@@ -3,9 +3,11 @@ export type GamePreferences = {
   version: 1; layout: 'game' | 'journal'; hints: boolean; muted: boolean; volume: number;
   /** Opt-in: earlier views and the tactical lab, outside the mission flow. */
   prototypes: boolean;
+  /** Quiet hum of the bridge, independent of the effects. */
+  ambience: boolean;
 };
 export const DEFAULT_GAME_PREFERENCES: GamePreferences = {
-  version: 1, layout: 'game', hints: true, muted: false, volume: .6, prototypes: false,
+  version: 1, layout: 'game', hints: true, muted: false, volume: .6, prototypes: false, ambience: true,
 };
 type PreferencesStorage = Pick<Storage, 'getItem' | 'setItem'> | null;
 
@@ -20,7 +22,7 @@ export function readGamePreferences(storage: PreferencesStorage): GamePreference
       return { ...DEFAULT_GAME_PREFERENCES };
     return { version: 1, layout: value.layout, hints: value.hints, muted: value.muted, volume: value.volume,
       // Added later: records without it stay valid and keep their other options.
-      prototypes: value.prototypes === true };
+      prototypes: value.prototypes === true, ambience: value.ambience !== false };
   } catch { return { ...DEFAULT_GAME_PREFERENCES }; }
 }
 

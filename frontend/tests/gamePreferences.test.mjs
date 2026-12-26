@@ -9,7 +9,7 @@ const storage = () => {
 test('presentation defaults to the full game and restores only a supported complete preference record', () => {
   const store = storage();
   assert.deepEqual(readGamePreferences(store), DEFAULT_GAME_PREFERENCES);
-  const preferences = { version: 1, layout: 'journal', hints: false, volume: .25, muted: true, prototypes: true };
+  const preferences = { version: 1, layout: 'journal', hints: false, volume: .25, muted: true, prototypes: true, ambience: false };
   assert.equal(saveGamePreferences(store, preferences), true);
   assert.deepEqual(readGamePreferences(store), preferences);
   assert.notEqual(readGamePreferences(null), DEFAULT_GAME_PREFERENCES);
@@ -19,7 +19,7 @@ test('options saved before prototype views existed keep their values and stay hi
   const saved = { version: 1, layout: 'game', hints: false, muted: true, volume: .25 };
   for (const extra of [{}, { prototypes: 'yes' }, { prototypes: 1 }]) {
     store.setItem(GAME_PREFERENCES_KEY, JSON.stringify({ ...saved, ...extra }));
-    assert.deepEqual(readGamePreferences(store), { ...saved, prototypes: false });
+    assert.deepEqual(readGamePreferences(store), { ...saved, prototypes: false, ambience: true });
   }
 });
 test('malformed, future, oversized and invalid audio records recover without adopting unsafe values', () => {
