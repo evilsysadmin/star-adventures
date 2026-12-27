@@ -1,0 +1,12 @@
+[
+  {
+    "id": "release-notice-details",
+    "kind": "new",
+    "text": "El aviso de actualización resume las novedades de la siguiente versión."
+  },
+  {
+    "id": "captain-hair-detail",
+    "kind": "improvement",
+    "text": "El capitán del puente tiene el cabello más detallado."
+  }
+]

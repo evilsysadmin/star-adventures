@@ -48,3 +48,7 @@ Read docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/ROADMAP.md and docs/CONTENT-AND
 - Bridge exploration remains first-person. **Planetary away-team exploration targets a fixed elevated/isometric view with visible, individually selectable officers and point-and-click squad orders**; turn-based combat takes over on hostile contact. See issue #202. Preserve current first-person ground gameplay and saves as a rollback until the replacement passes browser, persistence and visual gates.
 - Prove grid-cell ID selection by browser tests on mobile and desktop *before* introducing 3D combat art or a free-rotating camera.
 - External community skills are references, not silently installed code or authority to expand task scope.
+
+## Player-facing release notes
+- Update `frontend/src/player-release-journal.json` with a new stable newest-first ID for visible game changes. Use concise Spanish copy, never raw commits or private data. Keep at most 12 entries; never reuse an ID for different copy.
+- For a source change with no player-visible effect, write `Player notes: none - <concrete reason>` in the PR body. The existing core CI checks this choice.
